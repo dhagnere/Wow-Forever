@@ -8,6 +8,7 @@ import { VILLES, lignes, lireCsv, lireDump, n, preparerPositions, slugLieu, type
 import { lireQuestie, type LieuQuestie } from "./_questie";
 import { CARTES_JEU } from "@/content/cartes-jeu";
 import { CLASSES_QUETES_FOREVER } from "@/content/classes-quetes-forever";
+import { meilleuresSources, regrouperSecteurs, type ObjectifSecteurs, type PointPese } from "@/lib/secteurs";
 
 /**
  * Guides de quêtes : quêtes de classe (chaînes, donneurs, objectifs, récompenses) et parcours de montée en niveau
@@ -184,6 +185,8 @@ lancer("base:quetes", async () => {
     prev: number; suite: number; objectifs: string[];
     /** Cibles des objectifs : créatures à vaincre ou qui lâchent l'objet demandé, objets du décor à activer ou à fouiller. */
     ciblesPnj: number[]; ciblesDecor: number[]; objetsRequis: number[];
+    /** Chaque objectif à part, avec ses cibles pesées (objet : qui le lâche ; créature ou décor : elle-même). */
+    detail: { k: "o" | "t" | "d"; id: number; nom: string; pnj: [number, number][]; decor: [number, number][] }[];
     objets: { id: number; n: string; q: number; choix: boolean; b: boolean }[]; sorts: string[]; argent: number;
   };
   const quetes = new Map<number, Q>();
@@ -201,10 +204,12 @@ lancer("base:quetes", async () => {
     const ciblesPnj: number[] = [];
     const ciblesDecor: number[] = [];
     const objetsRequis: number[] = [];
+    const detail: Q["detail"] = [];
     for (let k = 1; k <= 4; k++) {
       const item = n(l[`ReqItemId${k}`]);
       const nb = n(l[`ReqItemCount${k}`]);
       if (item && nb) objetsRequis.push(item);
+      if (item && nb) detail.push({ k: "o", id: item, nom: nomsObjets.get(item) ?? "", pnj: [], decor: [] });
       if (item && nb) objectifs.push(`${V.rapporter} ${nb > 1 ? `${nb} × ` : ""}${nomsObjets.get(item) ?? `${V.objet} ${item}`}`);
     }
     for (let k = 1; k <= 4; k++) {
@@ -215,6 +220,7 @@ lancer("base:quetes", async () => {
       const nom = cible > 0 ? creatures.get(cible)?.nom : decor.get(-cible);
       if (!nom) continue;
       if (cible > 0) ciblesPnj.push(cible); else ciblesDecor.push(-cible);
+      detail.push(cible > 0 ? { k: "t", id: cible, nom, pnj: [[cible, 1]], decor: [] } : { k: "d", id: -cible, nom, pnj: [], decor: [[-cible, 1]] });
       if (sort) objectifs.push(`${V.utiliser} ${nomsSorts.get(sort) ?? V.sortDemande} ${V.sur} ${nb > 1 ? `${nb} × ` : ""}${nom}`);
       else if (cible > 0) objectifs.push(`${V.vaincre} ${nb > 1 ? `${nb} × ` : ""}${nom}`);
       else objectifs.push(`${V.activer} ${nb > 1 ? `${nb} × ` : ""}${nom}`);
@@ -235,7 +241,7 @@ lancer("base:quetes", async () => {
     quetes.set(id, {
       id, titre: titres.get(id) ?? String(l.Title ?? ""), niveau: n(l.QuestLevel), min: n(l.MinLevel), classes: n(l.RequiredClasses),
       races: n(l.RequiredRaces), type: n(l.Type), zone: n(l.ZoneOrSort), prev: n(l.PrevQuestId), suite: n(l.NextQuestInChain),
-      objectifs, ciblesPnj, ciblesDecor, objetsRequis, objets, sorts: [...new Set(sorts)], argent: Math.max(0, n(l.RewOrReqMoney)),
+      objectifs, ciblesPnj, ciblesDecor, objetsRequis, detail, objets, sorts: [...new Set(sorts)], argent: Math.max(0, n(l.RewOrReqMoney)),
     });
   }
   // --- Quêtes ajoutées par Forever : relevés en jeu des joueurs de Questie.
@@ -273,18 +279,23 @@ lancer("base:quetes", async () => {
       ];
       const ciblesPnj = [...rq.cibles.pnj];
       const ciblesDecor = [...rq.cibles.decor];
+      const detail: Q["detail"] = [];
       for (const item of rq.cibles.objets) {
         const o = releve.objets.get(item);
         if (o && o.pnj.length <= 25) ciblesPnj.push(...o.pnj);
         if (o && o.decor.length <= 25) ciblesDecor.push(...o.decor);
+        // relevés en jeu : qui a lâché l'objet, sans chance de butin (poids égal)
+        detail.push({ k: "o", id: item, nom: nomsObjets.get(item) ?? "", pnj: (o?.pnj ?? []).slice(0, 25).map((id) => [id, 1]), decor: (o?.decor ?? []).slice(0, 25).map((id) => [id, 1]) });
       }
+      for (const id of rq.cibles.pnj) detail.push({ k: "t", id, nom: creatures.get(id)?.nom ?? "", pnj: [[id, 1]], decor: [] });
+      for (const id of rq.cibles.decor) detail.push({ k: "d", id, nom: decor.get(id) ?? "", pnj: [], decor: [[id, 1]] });
       const donjon = enInstance(ciblesPnj);
       if (donjon) compte.donjons++;
       const premier = releve.pnj.get(rq.donneurs.pnj[0] ?? -1);
       quetes.set(rq.id, {
         id: rq.id, titre: rq.nom, niveau: rq.niveau, min: 0, classes: CLASSES_QUETES_FOREVER[rq.id] ?? 0, races: rq.races,
         type: donjon ? 81 : 0, zone: premier?.zone ?? 0, prev: rq.prev, suite: rq.suite,
-        objectifs, ciblesPnj, ciblesDecor, objetsRequis: [...rq.cibles.objets], objets: [], sorts: [], argent: 0,
+        objectifs, ciblesPnj, ciblesDecor, objetsRequis: [...rq.cibles.objets], detail, objets: [], sorts: [], argent: 0,
       });
       compte.ajoutees++;
     }
@@ -297,15 +308,31 @@ lancer("base:quetes", async () => {
   const sourcesDecor = new Map<number, Set<number>>();
   const lootVersPnj = new Map<number, number[]>();
   for (const [id, c] of creatures) if (c.loot) lootVersPnj.set(c.loot, [...(lootVersPnj.get(c.loot) ?? []), id]);
+  /** Chance de butin (en %) de chaque source d'un objet demandé : objet → source → chance (la meilleure si plusieurs). */
+  const chancesPnj = new Map<number, Map<number, number>>();
+  const chancesDecor = new Map<number, Map<number, number>>();
+  const noterChance = (m: Map<number, Map<number, number>>, item: number, source: number, chance: number) => {
+    const s = m.get(item) ?? new Map<number, number>();
+    const avant = s.get(source);
+    const c = chance === 0 ? 100 : Math.abs(chance);
+    if (avant === undefined || c > avant) s.set(source, c);
+    m.set(item, s);
+  };
   for (const l of lignes(sql, "creature_loot_template")) {
     const item = n(l.item);
     if (!requis.has(item) || n(l.mincountOrRef) < 0) continue;
-    for (const c of lootVersPnj.get(n(l.entry)) ?? []) sourcesPnj.set(item, (sourcesPnj.get(item) ?? new Set()).add(c));
+    for (const c of lootVersPnj.get(n(l.entry)) ?? []) {
+      sourcesPnj.set(item, (sourcesPnj.get(item) ?? new Set()).add(c));
+      noterChance(chancesPnj, item, c, n(l.ChanceOrQuestChance));
+    }
   }
   for (const l of lignes(sql, "gameobject_loot_template")) {
     const item = n(l.item);
     if (!requis.has(item) || n(l.mincountOrRef) < 0) continue;
-    for (const g of lootDecor.get(n(l.entry)) ?? []) sourcesDecor.set(item, (sourcesDecor.get(item) ?? new Set()).add(g));
+    for (const g of lootDecor.get(n(l.entry)) ?? []) {
+      sourcesDecor.set(item, (sourcesDecor.get(item) ?? new Set()).add(g));
+      noterChance(chancesDecor, item, g, n(l.ChanceOrQuestChance));
+    }
   }
   for (const q of quetes.values()) {
     for (const item of q.objetsRequis) {
@@ -317,6 +344,12 @@ lancer("base:quetes", async () => {
     }
     q.ciblesPnj = [...new Set(q.ciblesPnj)];
     q.ciblesDecor = [...new Set(q.ciblesDecor)];
+    // Objectif par objectif : les sources les plus sûres de chaque objet, pesées par leur chance de butin.
+    for (const o of q.detail) {
+      if (o.k !== "o") continue;
+      if (chancesPnj.has(o.id)) o.pnj = meilleuresSources(chancesPnj.get(o.id)!);
+      if (chancesDecor.has(o.id)) o.decor = meilleuresSources(chancesDecor.get(o.id)!);
+    }
   }
   console.log(`${quetes.size} quêtes de l'Azeroth d'origine présentes dans Forever (${quetesForever.size} dans ses fichiers).`);
 
@@ -394,6 +427,10 @@ lancer("base:quetes", async () => {
     if (!q.classes || nbClasses(q.classes) <= 2) {
       q.ciblesPnj.forEach((id) => pnjCites.add(id));
       q.ciblesDecor.forEach((id) => decorCites.add(id));
+      for (const o of q.detail) {
+        o.pnj.forEach(([id]) => pnjCites.add(id));
+        o.decor.forEach(([id]) => decorCites.add(id));
+      }
     }
   }
 
@@ -496,6 +533,25 @@ lancer("base:quetes", async () => {
   const source = `CMaNGOS classic-db (GPL v3), titres et noms français AzerothCore (GPL v2)${releve ? ", quêtes de Forever relevées en jeu par les joueurs de Questie (QuestieDB, GPL v3)" : ""}`;
   const donnees = { version: { jeu: version, source }, classes, quetes: fiches, parcours };
   await writeFile(path.join(process.cwd(), `content/quetes-jeu${suffixe}.json`), JSON.stringify(donnees));
+
+  // --- Secteurs de chaque objectif, pour l'addon (flèche et Shortest Path Forever) : content/objectifs-jeu.json,
+  // lu par npm run addon:base. Toutes les zones comptent (une quête donnée à Brill peut se faire dans les Pins-Argentés).
+  const idCarte = (lieu: string) => CARTES_JEU[lieu]?.id ?? 0;
+  const pointsDe = (pos: Map<number, Position>, sources: [number, number][]): PointPese[] =>
+    sources.flatMap(([id, w]) => Object.entries(pos.get(id)?.z ?? {}).flatMap(([lieu, pts]) => pts.map(([x, y]) => ({ carte: idCarte(lieu), x, y, w }))));
+  const objectifs: Record<string, ObjectifSecteurs[]> = {};
+  let nbObjectifs = 0;
+  for (const q of quetes.values()) {
+    if (q.classes && nbClasses(q.classes) > 2) continue;
+    const liste: ObjectifSecteurs[] = [];
+    for (const o of q.detail) {
+      const secteurs = regrouperSecteurs([...pointsDe(posPnj, o.pnj), ...pointsDe(posDecor, o.decor)]);
+      if (secteurs.length && o.nom) liste.push([o.k, o.nom, secteurs]);
+    }
+    if (liste.length) { objectifs[q.id] = liste; nbObjectifs += liste.length; }
+  }
+  await writeFile(path.join(process.cwd(), `content/objectifs-jeu${suffixe}.json`), JSON.stringify({ version: donnees.version, quetes: objectifs }));
+  console.log(`Secteurs des objectifs : ${nbObjectifs} objectifs placés dans ${Object.keys(objectifs).length} quêtes.`);
 
   // --- Entraîneurs de classe et leur position, pour l'addon (étapes « voir l'entraîneur » d'une autre classe que celle
   // qui a enregistré la route) : content/entraineurs-jeu.json, lu par npm run addon:base.

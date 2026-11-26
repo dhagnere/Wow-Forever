@@ -134,7 +134,9 @@ end
 --   /er state        analyse complète du moteur
 --   /er quests       statut détaillé des quêtes de l'étape
 --   /er debug        journalise les événements WoW dans le chat
---   /er fleche       renvoie le point à TomTom et affiche l'état de la flèche
+--   /er fleche       renvoie le point à TomTom (ou à Shortest Path Forever) et affiche l'état de la flèche
+--   /er secteurs     secteurs des objectifs de l'étape (source, distance), dans le chat
+--   /er spf oui|non  passe ou non le guidage à Shortest Path Forever quand il est installé
 --   /er importer     transforme l'enregistrement RouteProbe en route (gardée pour le compte)
 --   /er routes       liste les routes importées · /er supprimer <id> en retire une · /er restaurer <id> remet la précédente
 --   /er mini         bascule entre fenêtre complète et mode réduit
@@ -220,6 +222,17 @@ local function Commande(msg)
     end
     if msg == "trace" or msg:match("^trace%s") then
         if ns.Trace then ns.Trace.Commande(msg:match("^trace%s+(.+)$")) end
+        return
+    end
+    if msg == "secteurs" or msg == "sectors" then
+        local step = ns.TomTomBridge and ns.TomTomBridge.TargetStep and ns.TomTomBridge.TargetStep()
+        ns.lecture = true
+        ns.Print(step and ns.Secteurs and ns.Secteurs.Decrire(step) or ns.L.NO_STEP)
+        ns.lecture = false
+        return
+    end
+    if msg == "spf" or msg:match("^spf%s") then
+        if ns.SPF then ns.SPF.Commande(msg:match("^spf%s+(.+)$")) end
         return
     end
     if msg == "fleche" or msg == "flèche" or msg == "arrow" then

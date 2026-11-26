@@ -25,7 +25,9 @@ Inspiré de l'*approche* des guides RestedXP (étapes pas-à-pas, flèche de dir
 
 ## Installation
 
-1. Installer [TomTom (Classic)](https://www.curseforge.com/wow/addons/tomtom) — recommandé pour la flèche.
+1. Recommandés : [Shortest Path Forever](https://www.curseforge.com/wow/addons/shortest-path-forever) (trajet complet
+   jusqu'au point : chemins, vols, bateaux, zeppelins) et QuestieDB (secteurs exacts des objectifs). Sans eux,
+   [TomTom (Classic)](https://www.curseforge.com/wow/addons/tomtom) ou le repère du jeu donnent la flèche.
 2. Copier le dossier `EternalRoutes` dans `Interface/AddOns/` du client (chemin final : `Interface/AddOns/EternalRoutes/EternalRoutes.toc`).
 3. Redémarrer le jeu. `/er` ou `/eternalroutes` ouvre/ferme la fenêtre.
 
@@ -64,7 +66,9 @@ quêtes « Prendre » sont au journal avance automatiquement.
 | `/er mini` | bascule entre fenêtre complète et mode réduit |
 | `/er route` | vue du parcours |
 | `/er options` | réglages |
-| `/er fleche` | renvoie le point à TomTom et explique l'état de la flèche |
+| `/er fleche` | renvoie le point à Shortest Path Forever ou à TomTom et explique l'état de la flèche |
+| `/er secteurs` | secteurs des objectifs de l'étape « Faire » : nom, carte, position, rayon, distance, source |
+| `/er spf oui` / `/er spf non` | confie ou non le guidage à Shortest Path Forever (oui par défaut s'il est installé) |
 | `/er reset` | repart de l'étape 1 |
 
 ## Routes enregistrées avec RouteProbe
@@ -90,7 +94,7 @@ est placée d'après les monstres ciblés entre la prise et le rendu.
 
 ### Base de quêtes intégrée (QuestDB.lua)
 
-2 334 quêtes de l'Azeroth d'origine, en français et en anglais, générées par La Taverne Éternelle
+3 223 quêtes (Azeroth d'origine et quêtes de Forever relevées par Questie), en français et en anglais, générées par La Taverne Éternelle
 (`npm run addon:base -- <dossier>`) d'après les bases libres CMaNGOS classic-db (GPL v3) et AzerothCore (GPL v2) :
 titre, niveau, niveau minimal, quête préalable, donneur et receveur placés sur la carte, secteur des objectifs,
 objectifs rédigés par La Taverne (aucun texte de quête du jeu), restrictions de classe et de race.
@@ -100,6 +104,24 @@ objectifs rédigés par La Taverne (aucun texte de quête du jeu), restrictions 
   enregistrée. L'infobulle d'une quête indique l'origine de la position.
 - **Objectifs et titres** dans la langue choisie (bouton EN), quand le jeu ne les donne pas encore.
 - **Niveau et prérequis** : sous une quête pas encore prise, « Niveau 6 requis » ou « Il faut d'abord rendre … ».
+
+### Secteurs des objectifs et Shortest Path Forever (0.17)
+
+Une étape « Faire » ne vise plus un centre unique pour toute la quête, qui tombait souvent entre deux camps.
+Chaque objectif a ses **secteurs** (`Secteurs.lua`) : là où vit la créature à vaincre, là où vivent les créatures qui
+lâchent l'objet à rapporter (pesées par leur chance de butin), là où se trouvent les coffres ou plantes qui le
+contiennent. Les objectifs déjà terminés au journal sont écartés et la flèche mène au **secteur le plus proche** ; elle
+n'en change que si un autre devient nettement plus proche.
+
+Sources, de la plus exacte à la moins exacte : **Questie en jeu** (addon QuestieDB : apparitions de Forever et
+corrections de Questie, lues sur la machine du joueur), puis la base intégrée (champ `zo` de QuestDB.lua, produit par
+`npm run base:quetes` puis `npm run addon:base`), puis le repère de quête du client, puis le point de l'étape.
+
+Avec **Shortest Path Forever** (`ShortestPath.lua`, interface publique `ShortestPathForever.API`), EternalRoutes dit
+où aller et Shortest Path dit comment y aller. L'étape devient un arrêt tenu : `pickup` / `turnin` avec le nom du PNJ
+(son nom est mis en évidence), `objective` avec la quête, le rayon du secteur et tous les secteurs utiles : arrivé dans
+l'un d'eux, les indications s'effacent. Le tracé d'EternalRoutes s'efface pendant que Shortest Path guide. Un trajet
+effacé par le joueur n'est pas remis avant l'étape suivante.
 
 ### Une route par zone de départ, puis une route par faction
 
@@ -191,7 +213,9 @@ Une fois le fichier récupéré, on peut générer la table `nom → ID` et rend
 | `Data.lua` | Documentation du format de données |
 | `Guides.lua` | **Généré** par `tools/ingest.mjs` — guides réels |
 | `GuideEngine.lua` | Sélection, progression, détection (nom + arrivée) |
-| `TomTomIntegration.lua` | Flèche : TomTom, sinon waypoint natif Blizzard |
+| `Secteurs.lua` | Secteurs de chaque objectif (Questie en jeu, base intégrée, repère du client) et le plus proche du joueur |
+| `ShortestPath.lua` | Relais à Shortest Path Forever (arrêt tenu, quête, secteurs, PNJ) |
+| `TomTomIntegration.lua` | Point visé et flèche : Shortest Path Forever, sinon TomTom, sinon waypoint natif Blizzard |
 | `GuideWindow.lua` | Fenêtre principale, mode réduit, vue du parcours, réglages |
 | `Recorder.lua` | Mode sonde : enregistre les événements du jeu et les IDs de quête |
 | `Textures/logo.tga` | Logo converti en texture WoW (`tools/make-texture.py`) |
