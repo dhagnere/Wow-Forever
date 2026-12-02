@@ -131,3 +131,5 @@ export { deposerGuideProbe, guidesProbe, lireGuideProbe, majGuideProbe, publierG
 // Butin relevé en jeu par TaverneTrace (/admin/butin) : remplace le butin de l'Azeroth d'origine sur les fiches des donjons.
 export type { CreatureReleve, ObjetReleve, ReleveButin, SerieButin } from "./butin/releve";
 export { butinReleve, butinReleveInstance, enregistrerReleveButin, lireReleveButin, seriesButin, supprimerSerieButin } from "./butin/releve";
+export type { JournalImporte, JournalTrace, LieuTrace } from "./trace/journal";
+export { comptesLieuxTrace, enregistrerJournalTrace, journauxTrace, lieuxTrace, lireJournalTrace, supprimerJournalTrace } from "./trace/journal";

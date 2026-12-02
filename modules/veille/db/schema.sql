@@ -446,3 +446,34 @@ CREATE TABLE IF NOT EXISTS butin_releve_objets (
   PRIMARY KEY (serie, creature, objet),
   FOREIGN KEY (serie, creature) REFERENCES butin_releve_creatures (serie, creature) ON DELETE CASCADE
 );
+
+-- Journal complet de l'addon TaverneTrace (1.3 et plus, /admin/journal) : texte de /tt journal collé dans l'administration.
+-- Une ligne par route enregistrée (un nouvel import de la même route la remplace) ; genres : nombre d'événements par genre.
+CREATE TABLE IF NOT EXISTS trace_journaux (
+  route       TEXT PRIMARY KEY,
+  version     TEXT NOT NULL DEFAULT '',
+  race        TEXT NOT NULL DEFAULT '',
+  classe      TEXT NOT NULL DEFAULT '',
+  faction     TEXT NOT NULL DEFAULT '',
+  debut       TIMESTAMPTZ,
+  build       TEXT NOT NULL DEFAULT '',
+  evenements  INTEGER NOT NULL DEFAULT 0 CHECK (evenements >= 0),
+  genres      JSONB NOT NULL DEFAULT '{}'::jsonb,
+  texte       TEXT NOT NULL DEFAULT '',
+  recu_le     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- Position des PNJ (genre p) et des objets du décor (genre o) relevée en jeu là où le joueur était à portée
+-- (en leur parlant, en fouillant un corps, en ouvrant un coffre). x, y en % de la carte du jeu (UiMap).
+CREATE TABLE IF NOT EXISTS trace_lieux (
+  genre    CHAR(1) NOT NULL CHECK (genre IN ('p', 'o')),
+  ident    INTEGER NOT NULL,
+  carte    INTEGER NOT NULL,
+  x        REAL NOT NULL,
+  y        REAL NOT NULL,
+  releves  INTEGER NOT NULL DEFAULT 1 CHECK (releves >= 1),
+  nom      TEXT NOT NULL DEFAULT '',
+  route    TEXT NOT NULL DEFAULT '',
+  maj_le   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (genre, ident, carte, x, y)
+);
+CREATE INDEX IF NOT EXISTS trace_lieux_ident_idx ON trace_lieux (genre, ident);
