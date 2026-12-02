@@ -1,0 +1,1062 @@
+-- TaverneTrace - enregistreur de routes pour TaverneRoutes
+-- Capture les quêtes acceptées, terminées et rendues, les PNJ et les positions,
+-- puis fabrique un guide au format TaverneRoutes (utilisable directement ou exportable).
+
+local ADDON, TT = ...
+TaverneTrace = TT
+
+TT.version = "1.5.0"
+TT.recording = false
+TT.rec = nil
+TT.buttons = {}
+
+local DEFAULTS = {
+    routes = {},
+    buttons = {},
+    levels = true,
+    messages = true,   -- une ligne dans la discussion à chaque étape (/tt messages pour couper, utile en vidéo)
+    voyages = true,    -- vols, bateaux, zeppelins, pierre de foyer
+    maitres = true,    -- visites au maître de classe
+    journal = true,    -- journal complet de la partie pendant l'enregistrement (Journal.lua)
+    current = nil,
+    lastId = nil,
+}
+
+local function applyDefaults(dst, src)
+    for k, v in pairs(src) do
+        if type(v) == "table" then
+            if type(dst[k]) ~= "table" then dst[k] = {} end
+            applyDefaults(dst[k], v)
+        elseif dst[k] == nil then
+            dst[k] = v
+        end
+    end
+end
+
+local function notifyRoutes()
+    local PK = _G.TaverneRoutes
+    if PK and PK.RefreshHub then PK:RefreshHub() end
+end
+
+function TT:Print(msg)
+    if DEFAULT_CHAT_FRAME then
+        DEFAULT_CHAT_FRAME:AddMessage("|cffe0a23bTaverneTrace|r : " .. tostring(msg))
+    end
+end
+
+---------------------------------------------------------------------------
+-- Outils : position, PNJ, quêtes, noms de fichiers
+---------------------------------------------------------------------------
+
+local function posRound(v)
+    return math.floor(v * 1000 + 0.5) / 10
+end
+
+-- Position du joueur (ou d'une unité) sur la carte courante : map, x (0-100), y (0-100)
+local function Position(unit)
+    unit = unit or "player"
+    if C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition then
+        local map = C_Map.GetBestMapForUnit("player")
+        if map then
+            local ok, pos = pcall(C_Map.GetPlayerMapPosition, map, unit)
+            if ok and pos and pos.GetXY then
+                local x, y = pos:GetXY()
+                if x and y and x > 0 and y > 0 then
+                    return map, posRound(x), posRound(y)
+                end
+            end
+        end
+    end
+    if GetPlayerMapPosition then
+        local ok, x, y = pcall(GetPlayerMapPosition, unit)
+        if ok and x and y and x > 0 and y > 0 then
+            local map = (GetCurrentMapAreaID and GetCurrentMapAreaID()) or 0
+            return map, posRound(x), posRound(y)
+        end
+    end
+end
+
+local function NpcName()
+    for _, unit in ipairs({ "npc", "target", "mouseover" }) do
+        local name = UnitName(unit)
+        if name and name ~= "" and name ~= UNKNOWNOBJECT then
+            return name
+        end
+    end
+end
+
+local function QuestName(id)
+    if not id or id == 0 then return nil end
+    if C_QuestLog then
+        if C_QuestLog.GetTitleForQuestID then
+            local ok, name = pcall(C_QuestLog.GetTitleForQuestID, id)
+            if ok and name then return name end
+        end
+        if C_QuestLog.GetInfo and C_QuestLog.GetLogIndexForQuestID then
+            local i = C_QuestLog.GetLogIndexForQuestID(id)
+            local info = i and C_QuestLog.GetInfo(i)
+            if info and info.title then return info.title end
+        end
+    end
+    if GetQuestLogIndexByID and GetQuestLogTitle then
+        local ok, i = pcall(GetQuestLogIndexByID, id)
+        if ok and i and i > 0 then
+            local title = GetQuestLogTitle(i)
+            if title then return title end
+        end
+    end
+    if GetQuestInfo then
+        local ok, name = pcall(GetQuestInfo, id)
+        if ok and name then return name end
+    end
+end
+
+local ACCENTS = {
+    { "à", "a" }, { "á", "a" }, { "â", "a" }, { "ä", "a" }, { "ã", "a" }, { "å", "a" },
+    { "ç", "c" }, { "é", "e" }, { "è", "e" }, { "ê", "e" }, { "ë", "e" },
+    { "î", "i" }, { "ï", "i" }, { "í", "i" }, { "ì", "i" },
+    { "ô", "o" }, { "ö", "o" }, { "ó", "o" }, { "ò", "o" }, { "õ", "o" },
+    { "ù", "u" }, { "û", "u" }, { "ü", "u" }, { "ú", "u" },
+    { "ñ", "n" }, { "ÿ", "y" }, { "œ", "oe" }, { "æ", "ae" },
+}
+
+local function slug(text)
+    local s = string.lower(tostring(text or "route"))
+    for _, pair in ipairs(ACCENTS) do s = s:gsub(pair[1], pair[2]) end
+    s = s:gsub("[^%w]+", "-"):gsub("^%-+", ""):gsub("%-+$", "")
+    if s == "" then s = "route" end
+    return s
+end
+
+---------------------------------------------------------------------------
+-- Étapes : ajout, fusion, annulation
+---------------------------------------------------------------------------
+
+-- clé de dédoublonnage d'une étape de quête : genre et quête (une étape d'objectif : quête et rang de l'objectif)
+local function stepKey(step)
+    if step.complete and step.obj then return "obj", step.complete[1] .. "-" .. step.obj end
+    for _, kind in ipairs({ "accept", "complete", "turnin" }) do
+        if step[kind] then return kind, step[kind][1] end
+    end
+end
+
+local function rebuildSeen(rec)
+    rec.seen = {}
+    rec.objSteps = {}
+    for _, step in ipairs(rec.steps) do
+        local kind, q = stepKey(step)
+        if kind and q then
+            rec.seen[kind] = rec.seen[kind] or {}
+            rec.seen[kind][q] = true
+        end
+        if step.obj and step.complete then rec.objSteps[step.complete[1]] = true end
+    end
+end
+
+local function lastStep()
+    return TT.rec and TT.rec.steps[#TT.rec.steps]
+end
+
+local function stepLabel(step)
+    if step.obj and step.text then return step.text end
+    for _, kind in ipairs({ "accept", "complete", "turnin" }) do
+        if step[kind] then
+            local name = QuestName(step[kind][1]) or ("quête " .. tostring(step[kind][1]))
+            local verb = kind == "accept" and "Prendre" or (kind == "complete" and "Faire" or "Rendre")
+            if step.npc and step.action == "parler" then return verb .. " : " .. name .. " (parler à " .. step.npc .. ")" end
+            if step.npc and step.action == "cliquer" then return verb .. " : " .. name .. " (cliquer sur " .. step.npc .. ")" end
+            if step.action == "objet" then return verb .. " : " .. name .. " (objet des sacs)" end
+            return verb .. " : " .. name
+        end
+    end
+    if step.level then return "Niveau " .. step.level end
+    if step.bind then return "Lier la pierre de foyer : " .. tostring(step.bind[1]) end
+    if step.hearth then return step.text or "Pierre de foyer" end
+    return step.text or "Étape"
+end
+
+local function addStep(step)
+    local rec = TT.rec
+    if not rec then return end
+
+    local kind, qid = stepKey(step)
+    if kind and qid then
+        rec.seen = rec.seen or {}
+        rec.seen[kind] = rec.seen[kind] or {}
+        if rec.seen[kind][qid] then return end
+        rec.seen[kind][qid] = true
+    end
+
+    -- fusionne deux étapes identiques consécutives (double événement, reprise)
+    local prev = rec.steps[#rec.steps]
+    if prev then
+        local k1, q1 = stepKey(step)
+        local k2, q2 = stepKey(prev)
+        local same = k1 ~= nil and k1 == k2 and q1 == q2
+        if same then
+            prev.npc = prev.npc or step.npc
+            prev.npcid = prev.npcid or step.npcid
+            prev.map = prev.map or step.map
+            prev.at = prev.at or step.at
+            rec.updated = time()
+            TT.db.current = rec
+            if TT.RefreshButtons then TT:RefreshButtons() end
+            return
+        end
+    end
+
+    rec.steps[#rec.steps + 1] = step
+    rec.updated = time()
+    TT.db.current = rec
+    if TT.RefreshButtons then TT:RefreshButtons() end
+    if TT.db.messages ~= false then TT:Print(("%d. %s"):format(#rec.steps, stepLabel(step))) end
+end
+TT.AddStep = addStep
+TT.Position = Position
+TT.QuestName = QuestName
+
+---------------------------------------------------------------------------
+-- Enregistrement
+---------------------------------------------------------------------------
+
+local function newRecording()
+    local race = select(2, UnitRace("player"))
+    local level = UnitLevel("player") or 1
+    local map = Position("player")
+    local zone = (GetZoneText and GetZoneText()) or "Zone"
+    return {
+        id = "trace-" .. slug(zone) .. "-" .. tostring(time()),
+        startedAt = time(),
+        zone = zone,
+        faction = UnitFactionGroup("player"),
+        race = race,
+        classe = select(2, UnitClass("player")),
+        build = GetBuildInfo and (select(1, GetBuildInfo()) .. "." .. tostring(select(2, GetBuildInfo()))) or nil,
+        journal = {},
+        map = map,
+        startLevel = level,
+        maxLevel = level,
+        steps = {},
+        quests = {},
+        seen = {},
+    }
+end
+
+function TT:Start()
+    if self.recording then
+        self:Print("L'enregistrement est déjà en cours. /tt stop pour le terminer.")
+        return
+    end
+    if not (self.rec and #self.rec.steps > 0) then
+        self.rec = newRecording()
+    else
+        self:Print("Reprise de l'enregistrement en cours (" .. #self.rec.steps .. " étapes).")
+    end
+    self.db.current = self.rec
+    self.recording = true
+    if self.RefreshButtons then self:RefreshButtons() end
+    notifyRoutes()
+    self:Print("Enregistrement démarré. Les quêtes prises, faites et rendues sont notées automatiquement.")
+    self:Print("Icônes : clic sur la note pour arrêter. Commandes : /tt etape <texte>, /tt note <texte>, /tt stop.")
+end
+
+function TT:BuildGuide(rec)
+    local zone = rec.zone or "Zone"
+    local firstMap
+    for _, step in ipairs(rec.steps) do
+        if step.map then firstMap = step.map break end
+    end
+    local minL = rec.startLevel or 1
+    local maxL = rec.maxLevel or minL
+    if maxL < minL then maxL = minL end
+    local name = "Ma route — " .. zone .. " (" .. minL .. "-" .. maxL .. ")"
+    return {
+        id = rec.id or ("trace-" .. slug(zone) .. "-" .. tostring(rec.startedAt or time())),
+        name = name,
+        faction = rec.faction,
+        minLevel = minL,
+        maxLevel = maxL,
+        map = firstMap or rec.map,
+        rev = "tt-" .. tostring(rec.startedAt or time()),
+        quests = rec.quests or {},
+        steps = rec.steps,
+    }
+end
+
+function TT:RegisterGuide(guide)
+    local PK = _G.TaverneRoutes
+    if not (PK and PK.RegisterGuide) then return false end
+    local ok, err = pcall(PK.RegisterGuide, PK, guide)
+    if not ok then
+        self:Print("TaverneRoutes a refusé la route : " .. tostring(err))
+        return false
+    end
+    return true
+end
+
+function TT:UnregisterGuide(id)
+    local PK = _G.TaverneRoutes
+    if not PK then return end
+    if PK.guides then PK.guides[id] = nil end
+    if PK.guideOrder then
+        for i = #PK.guideOrder, 1, -1 do
+            if PK.guideOrder[i] == id then table.remove(PK.guideOrder, i) end
+        end
+    end
+    if PK.currentGuide and PK.currentGuide.id == id then
+        PK.currentGuide = nil
+        if PK.UpdateUI then PK:UpdateUI() end
+    end
+end
+
+function TT:Stop()
+    if not self.recording then
+        self:Print("Aucun enregistrement en cours.")
+        return
+    end
+    self.recording = false
+    local rec = self.rec
+    if not rec or #rec.steps == 0 then
+        self.db.current = nil
+        self.rec = nil
+        if self.RefreshButtons then self:RefreshButtons() end
+        self:Print("Enregistrement vide : rien à sauvegarder.")
+        return
+    end
+    local guide = self:BuildGuide(rec)
+    self.db.routes[guide.id] = guide
+    if self.GarderJournal then self:GarderJournal(rec, guide.id) end
+    self.db.lastId = guide.id
+    self.db.current = nil
+    self.rec = nil
+    self:RegisterGuide(guide)
+    if self.RefreshButtons then self:RefreshButtons() end
+    notifyRoutes()
+    self:Print(("Route « %s » enregistrée : %d étapes."):format(guide.name, #guide.steps))
+    if _G.TaverneRoutes and _G.TaverneRoutes.LoadGuide then
+        self:Print("Pour la suivre : /tr load " .. guide.id .. "  ·  Export : /tt export")
+    else
+        self:Print("TaverneRoutes n'est pas chargé : la route sera ajoutée à son prochain chargement.")
+    end
+end
+
+function TT:Toggle()
+    if self.recording then self:Stop() else self:Start() end
+end
+
+function TT:ManualStep(text)
+    if not self.recording then
+        self:Print("Démarre d'abord l'enregistrement : /tt start")
+        return
+    end
+    local map, x, y = Position("player")
+    local step = { text = (text ~= "" and text) or nil, manual = true }
+    if map then
+        step.map, step.at, step.manual = map, { x, y }, nil
+    end
+    addStep(step)
+end
+
+function TT:Note(text)
+    if not self.recording then
+        self:Print("Aucun enregistrement en cours.")
+        return
+    end
+    local step = lastStep()
+    if not step then
+        self:Print("Aucune étape à annoter.")
+        return
+    end
+    step.text = (text ~= "" and text) or nil
+    self.db.current = self.rec
+    self:Print("Note ajoutée à l'étape " .. #self.rec.steps .. ".")
+end
+
+function TT:CancelLast()
+    if not (self.rec and #self.rec.steps > 0) then
+        self:Print("Aucune étape à retirer.")
+        return
+    end
+    table.remove(self.rec.steps)
+    rebuildSeen(self.rec)
+    self.db.current = self.rec
+    if self.RefreshButtons then self:RefreshButtons() end
+    self:Print("Dernière étape retirée (" .. #self.rec.steps .. " restantes).")
+end
+
+function TT:Discard()
+    self.recording = false
+    self.rec = nil
+    self.db.current = nil
+    if self.RefreshButtons then self:RefreshButtons() end
+    self:Print("Enregistrement abandonné.")
+end
+
+---------------------------------------------------------------------------
+-- Export Lua pour TaverneRoutes/Guides/
+---------------------------------------------------------------------------
+
+local function qstr(s)
+    local out = string.format("%q", tostring(s))
+    return (out:gsub("\\\n", "\\n"))
+end
+
+local function num(v)
+    if type(v) ~= "number" then return tostring(v) end
+    if v == math.floor(v) then return tostring(math.floor(v)) end
+    return string.format("%.1f", v)
+end
+
+local function arraySource(t)
+    local out = {}
+    for i = 1, #t do out[i] = num(t[i]) end
+    return "{ " .. table.concat(out, ", ") .. " }"
+end
+
+function TT:StepSource(step)
+    local parts = {}
+    if step.accept then parts[#parts + 1] = "accept = " .. arraySource(step.accept) end
+    if step.complete then parts[#parts + 1] = "complete = " .. arraySource(step.complete) end
+    if step.turnin then parts[#parts + 1] = "turnin = " .. arraySource(step.turnin) end
+    if step.level then parts[#parts + 1] = "level = " .. num(step.level) end
+    if step.obj then parts[#parts + 1] = "obj = " .. num(step.obj) end
+    if step.action then parts[#parts + 1] = "action = " .. qstr(step.action) end
+    if step.spots then
+        local sp = {}
+        for i, p in ipairs(step.spots) do sp[i] = ("{ %s, %s, %s }"):format(num(p[1]), num(p[2]), num(p[3])) end
+        parts[#parts + 1] = "spots = { " .. table.concat(sp, ", ") .. " }"
+    end
+    if step.talk then parts[#parts + 1] = "talk = " .. num(step.talk) end
+    if step.kill then parts[#parts + 1] = "kill = " .. arraySource(step.kill) end
+    if step.loot then parts[#parts + 1] = "loot = " .. num(step.loot) end
+    if step.from then
+        local f = {}
+        for i, v in ipairs(step.from) do f[i] = type(v) == "number" and num(v) or qstr(v) end
+        parts[#parts + 1] = "from = { " .. table.concat(f, ", ") .. " }"
+    end
+    if step.use then parts[#parts + 1] = "use = " .. num(step.use) end
+    if step.npc then parts[#parts + 1] = "npc = " .. qstr(step.npc) end
+    if step.npcid then parts[#parts + 1] = "npcid = " .. num(step.npcid) end
+    if step.fly then parts[#parts + 1] = "fly = " .. num(step.fly) end
+    if step.map then parts[#parts + 1] = "map = " .. num(step.map) end
+    if step.at then parts[#parts + 1] = ("at = { %s, %s }"):format(num(step.at[1]), num(step.at[2])) end
+    if step.class then parts[#parts + 1] = "class = " .. qstr(step.class) end
+    if type(step.race) == "table" then
+        local r = {}
+        for i, v in ipairs(step.race) do r[i] = qstr(v) end
+        parts[#parts + 1] = "race = { " .. table.concat(r, ", ") .. " }"
+    elseif step.race then
+        parts[#parts + 1] = "race = { " .. qstr(step.race) .. " }"
+    end
+    if step.bind then
+        local b = {}
+        for i, v in ipairs(step.bind) do b[i] = qstr(v) end
+        parts[#parts + 1] = "bind = { " .. table.concat(b, ", ") .. " }"
+    end
+    if step.hearth then parts[#parts + 1] = "hearth = true" end
+    if step.text then parts[#parts + 1] = "text = " .. qstr(step.text) end
+    if step.manual then parts[#parts + 1] = "manual = true" end
+    return "        { " .. table.concat(parts, ", ") .. " },"
+end
+
+function TT:SourceFor(guide)
+    local out = {}
+    out[#out + 1] = "-- TaverneRoutes - route enregistrée avec TaverneTrace"
+    out[#out + 1] = "local _, PK = ..."
+    out[#out + 1] = ""
+    out[#out + 1] = "PK:RegisterGuide({"
+    out[#out + 1] = "    id = " .. qstr(guide.id) .. ","
+    out[#out + 1] = "    name = " .. qstr(guide.name) .. ","
+    if guide.faction then out[#out + 1] = "    faction = " .. qstr(guide.faction) .. "," end
+    if guide.minLevel then out[#out + 1] = "    minLevel = " .. num(guide.minLevel) .. "," end
+    if guide.maxLevel then out[#out + 1] = "    maxLevel = " .. num(guide.maxLevel) .. "," end
+    if guide.map then out[#out + 1] = "    map = " .. num(guide.map) .. "," end
+    if guide.rev then out[#out + 1] = "    rev = " .. qstr(guide.rev) .. "," end
+
+    local ids = {}
+    for id in pairs(guide.quests or {}) do ids[#ids + 1] = id end
+    table.sort(ids)
+    if #ids > 0 then
+        out[#out + 1] = "    quests = {"
+        for _, id in ipairs(ids) do
+            out[#out + 1] = ("        [%d] = %s,"):format(id, qstr(guide.quests[id]))
+        end
+        out[#out + 1] = "    },"
+    end
+
+    out[#out + 1] = "    steps = {"
+    for _, step in ipairs(guide.steps) do out[#out + 1] = self:StepSource(step) end
+    out[#out + 1] = "    },"
+    out[#out + 1] = "})"
+    return table.concat(out, "\n")
+end
+
+function TT:Export(id)
+    id = id or self.db.lastId
+    local guide = id and self.db.routes[id]
+    if not guide and self.rec and #self.rec.steps > 0 then guide = self:BuildGuide(self.rec) end
+    if not guide then
+        self:Print("Aucune route à exporter. Enregistre une route ou tape /tt liste.")
+        return
+    end
+    if self.ShowExportWindow then
+        self:ShowExportWindow(guide)
+    else
+        self:Print("Fenêtre d'export indisponible.")
+    end
+end
+
+---------------------------------------------------------------------------
+-- Chargement dans TaverneRoutes
+---------------------------------------------------------------------------
+
+function TT:LoadRoute(id)
+    id = id or self.db.lastId
+    local guide = id and self.db.routes[id]
+    if not guide then
+        self:Print("Route inconnue : " .. tostring(id))
+        return
+    end
+    local PK = _G.TaverneRoutes
+    if not (PK and PK.LoadGuide and PK.char) then
+        self:Print("TaverneRoutes n'est pas chargé : impossible de suivre la route.")
+        return
+    end
+    self:RegisterGuide(guide)
+    PK.char.manualGuide = true
+    PK:LoadGuide(id, 1)
+    self:Print("Route chargée dans TaverneRoutes : " .. id)
+end
+
+function TT:ListRoutes()
+    local ids = {}
+    for id in pairs(self.db.routes) do ids[#ids + 1] = id end
+    if #ids == 0 then
+        self:Print("Aucune route enregistrée. /tt start pour enregistrer.")
+        return
+    end
+    table.sort(ids)
+    self:Print("Routes enregistrées (" .. #ids .. ") :")
+    for _, id in ipairs(ids) do
+        local g = self.db.routes[id]
+        self:Print(("  %s — %s (%d étapes)"):format(id, g.name or "?", #(g.steps or {})))
+    end
+    self:Print("Charger : /tt charger <id> · Exporter : /tt export <id>")
+end
+
+function TT:DeleteRoute(id)
+    if not id or not self.db.routes[id] then
+        self:Print("Route inconnue : " .. tostring(id))
+        return
+    end
+    self.db.routes[id] = nil
+    if self.db.lastId == id then self.db.lastId = nil end
+    self:UnregisterGuide(id)
+    notifyRoutes()
+    self:Print("Route supprimée : " .. id)
+end
+
+function TT:Status()
+    local state = self.recording and "enregistrement en cours" or (self.rec and "en pause" or "à l'arrêt")
+    local count = self.rec and #self.rec.steps or 0
+    self:Print(("État : %s, %d étape(s), %d route(s) enregistrée(s)."):format(state, count, (function()
+        local n = 0
+        for _ in pairs(self.db.routes) do n = n + 1 end
+        return n
+    end)()))
+end
+
+---------------------------------------------------------------------------
+-- Commandes
+---------------------------------------------------------------------------
+
+local function helpLines()
+    return {
+        "/tt start | stop | toggle — démarrer, arrêter ou basculer l'enregistrement",
+        "/tt etape <texte> — ajouter une étape à ta position",
+        "/tt note <texte> — ajouter une note à la dernière étape",
+        "/tt annuler — retirer la dernière étape",
+        "/tt abandonner — abandonner l'enregistrement en cours",
+        "/tt liste — routes enregistrées",
+        "/tt charger [id] — charger une route dans TaverneRoutes",
+        "/tt export [id] — code Lua à coller dans TaverneRoutes/Guides",
+        "/tt supprimer <id> — supprimer une route",
+        "/tt statut — état de l'enregistrement",
+        "/tt niveaux — enregistrer ou non les montées de niveau",
+        "/tt messages — une ligne dans la discussion à chaque étape, ou rien (pour filmer)",
+        "/tt voyages — noter ou non vols, bateaux, zeppelins et pierre de foyer",
+        "/tt maitres — noter ou non les visites au maître de classe",
+        "/tt journal [id] — journal complet (butin, PNJ, cibles, vols…) à copier pour le site ; off | on",
+        "/tt butin — butin relevé dans les donjons et raids, à copier pour le site",
+        "/tt butin off | on | oublier — arrêter, reprendre ou vider le relevé du butin",
+        "/tt boutons — afficher / masquer les icônes de la minicarte",
+        "/tt reset — replacer les icônes autour de la minicarte",
+    }
+end
+
+SLASH_TAVERNETRACE1 = "/tt"
+SLASH_TAVERNETRACE2 = "/tavernetrace"
+
+SlashCmdList.TAVERNETRACE = function(input)
+    local cmd, arg = (input or ""):match("^%s*(%S*)%s*(.-)%s*$")
+    cmd = (cmd or ""):lower()
+
+    if cmd == "" or cmd == "aide" or cmd == "help" then
+        TT:Print("TaverneTrace " .. TT.version .. " — enregistreur de routes pour TaverneRoutes")
+        for _, line in ipairs(helpLines()) do TT:Print("  " .. line) end
+    elseif cmd == "start" or cmd == "demarrer" or cmd == "démarrer" then
+        TT:Start()
+    elseif cmd == "stop" or cmd == "arreter" or cmd == "arrêter" then
+        TT:Stop()
+    elseif cmd == "toggle" or cmd == "basculer" then
+        TT:Toggle()
+    elseif cmd == "etape" or cmd == "étape" or cmd == "step" then
+        TT:ManualStep(arg)
+    elseif cmd == "note" then
+        TT:Note(arg)
+    elseif cmd == "annuler" or cmd == "undo" then
+        TT:CancelLast()
+    elseif cmd == "abandonner" or cmd == "discard" then
+        TT:Discard()
+    elseif cmd == "liste" or cmd == "routes" then
+        TT:ListRoutes()
+    elseif cmd == "charger" or cmd == "load" then
+        TT:LoadRoute(arg ~= "" and arg or nil)
+    elseif cmd == "export" or cmd == "exporter" then
+        TT:Export(arg ~= "" and arg or nil)
+    elseif cmd == "supprimer" or cmd == "delete" then
+        TT:DeleteRoute(arg ~= "" and arg or nil)
+    elseif cmd == "statut" or cmd == "status" then
+        TT:Status()
+    elseif cmd == "niveaux" or cmd == "levels" then
+        TT.db.levels = not TT.db.levels
+        TT:Print("Montées de niveau : " .. (TT.db.levels and "enregistrées" or "ignorées") .. ".")
+    elseif cmd == "messages" or cmd == "discret" then
+        TT.db.messages = not (TT.db.messages ~= false)
+        TT:Print("Étapes dans la discussion : " .. (TT.db.messages and "affichées" or "masquées (enregistrement silencieux)") .. ".")
+    elseif cmd == "voyages" or cmd == "travel" then
+        TT.db.voyages = not (TT.db.voyages ~= false)
+        TT:Print("Vols, bateaux, zeppelins et pierre de foyer : " .. (TT.db.voyages and "notés" or "ignorés") .. ".")
+    elseif cmd == "maitres" or cmd == "maîtres" or cmd == "trainers" then
+        TT.db.maitres = not (TT.db.maitres ~= false)
+        TT:Print("Visites au maître de classe : " .. (TT.db.maitres and "notées" or "ignorées") .. ".")
+    elseif cmd == "journal" or cmd == "log" then
+        TT:Journal(arg)
+    elseif cmd == "butin" or cmd == "loot" then
+        TT:Butin(arg)
+    elseif cmd == "boutons" or cmd == "icons" then
+        TT:ToggleButtons()
+    elseif cmd == "reset" then
+        TT:ResetButtons()
+    else
+        TT:Print("Commande inconnue. /tt aide")
+    end
+end
+
+---------------------------------------------------------------------------
+-- Événements du jeu
+---------------------------------------------------------------------------
+
+local frame = CreateFrame("Frame")
+TT.frame = frame
+
+local SORTS_FOYER = { [8690] = true, [556] = true }             -- pierre de foyer, rappel astral
+local SORTS_TELEPORT = {                                         -- téléportations et portails de mage
+    [3561] = true, [3562] = true, [3563] = true, [3565] = true, [3566] = true, [3567] = true,
+    [10059] = true, [11416] = true, [11417] = true, [11418] = true, [11419] = true, [11420] = true,
+}
+
+-- État du suivi, propre à la session (rien n'est gardé entre deux connexions)
+local suivi = {
+    progres = {},      -- [quête] = { points = { { map, x, y } }, faits = nombre d'objectifs déjà avancés }
+    retire = {},       -- [quête] = moment du retrait du journal (abandon ou rendu)
+    rendu = {},        -- [quête] = moment du rendu
+    foyer = 0,         -- dernier lancement de la pierre de foyer
+    teleport = 0,      -- dernière téléportation
+    lieuFoyer = nil,   -- lieu de la pierre de foyer connu
+    instance = nil,    -- continent courant (4e valeur de UnitPosition)
+    quai = nil,        -- dernière position où le joueur est resté immobile (embarcadère)
+    immobile = 0,
+    dernier = nil,
+    vol = nil,         -- vol en cours : { nom, map }
+    maitre = {},       -- [niveau] = vrai : visite au maître déjà notée à ce niveau
+}
+
+-- Identifiant de quête des événements : selon les versions du client, QUEST_ACCEPTED donne
+-- (index du journal, identifiant) ou (identifiant) seul. On garde l'identifiant, vérifié dans le journal.
+local function QuestIdFrom(a1, a2)
+    local a, b = tonumber(a1), tonumber(a2)
+    if b and b > 0 then return b end
+    if a and a > 0 then
+        -- un petit nombre peut être un index du journal : on vérifie qu'une quête porte bien cet identifiant
+        if C_QuestLog and C_QuestLog.GetLogIndexForQuestID and C_QuestLog.GetLogIndexForQuestID(a) then return a end
+        if a > 40 then return a end
+        if GetQuestLogTitle then
+            local _, _, _, _, _, _, _, id = GetQuestLogTitle(a)
+            if id and id > 0 then return id end
+        end
+        return a
+    end
+end
+
+-- Quêtes du journal : identifiant → { complete, objectifs avancés }
+local function LireJournal()
+    local out = {}
+    if C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo then
+        for i = 1, (C_QuestLog.GetNumQuestLogEntries() or 0) do
+            local info = C_QuestLog.GetInfo(i)
+            if info and info.questID and info.questID > 0 and not info.isHeader then
+                local id, faits, total = info.questID, 0, 0
+                local objs = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(id) or {}
+                local detail = {}
+                for j, o in ipairs(objs) do
+                    total = total + 1
+                    faits = faits + (o.numFulfilled or (o.finished and 1 or 0))
+                    detail[j] = { text = o.text, type = o.type, numFulfilled = o.numFulfilled or (o.finished and 1 or 0),
+                        numRequired = o.numRequired, finished = o.finished and true or false }
+                end
+                local complete = C_QuestLog.IsComplete and C_QuestLog.IsComplete(id) or false
+                out[id] = { complete = complete, faits = faits, total = total, objs = detail }
+            end
+        end
+        return out
+    end
+    if GetNumQuestLogEntries and GetQuestLogTitle then
+        for i = 1, (GetNumQuestLogEntries() or 0) do
+            local _, _, _, isHeader, _, isComplete, _, id = GetQuestLogTitle(i)
+            if not isHeader and id and id > 0 then
+                local faits, total = 0, (GetNumQuestLeaderBoards and GetNumQuestLeaderBoards(i)) or 0
+                for j = 1, total do
+                    local texte, _, fini = GetQuestLogLeaderBoard(j, i)
+                    local n = texte and tonumber(texte:match("(%d+)%s*/%s*%d+"))
+                    faits = faits + (n or (fini and 1 or 0))
+                end
+                out[id] = { complete = isComplete == 1 or isComplete == true, faits = faits, total = total }
+            end
+        end
+    end
+    return out
+end
+
+-- Centre du secteur où les objectifs ont avancé (sur la carte la plus présente)
+local function Secteur(points)
+    if not points or #points == 0 then return nil end
+    local parCarte = {}
+    for _, p in ipairs(points) do parCarte[p[1]] = (parCarte[p[1]] or 0) + 1 end
+    local carte, n = nil, 0
+    for m, k in pairs(parCarte) do if k > n then carte, n = m, k end end
+    local sx, sy, k = 0, 0, 0
+    for _, p in ipairs(points) do
+        if p[1] == carte then sx, sy, k = sx + p[2], sy + p[3], k + 1 end
+    end
+    return carte, math.floor(sx / k * 10 + 0.5) / 10, math.floor(sy / k * 10 + 0.5) / 10
+end
+
+-- Une quête dont tous les objectifs sont faits : étape « faire » au secteur des objectifs
+local function NoterFaite(qid)
+    -- objectifs notés un par un (tuer, récolter) : on complète ceux restés sans étape (quête rendue dans la foulée),
+    -- sans étape « faire » en plus
+    if TT.rec.objSteps and TT.rec.objSteps[qid] then
+        local seen = TT.rec.seen and TT.rec.seen.obj or {}
+        for rang in pairs(TT.rec.objectifs and TT.rec.objectifs[qid] or {}) do
+            if not seen[qid .. "-" .. rang] and TT.EtapeObjectif then TT:EtapeObjectif(qid, rang) end
+        end
+        return
+    end
+    local p = suivi.progres[qid]
+    local map, x, y = Secteur(p and p.points)
+    if not map then map, x, y = Position("player") end
+    local name = QuestName(qid)
+    if name then TT.rec.quests[qid] = name end
+    addStep({ complete = { qid }, map = map, at = map and { x, y } or nil })
+end
+
+local journal = {}
+local function SuivreJournal()
+    if not (TT.recording and TT.rec) then journal = LireJournal() return end
+    local avant, maintenant = journal, LireJournal()
+    for id, q in pairs(maintenant) do
+        local a = avant[id]
+        -- chaque objectif qui avance : ce qui l'a fait avancer (Journal.lua), et une étape quand il est fini
+        if a and q.objs and TT.ObjectifAvance then
+            for j, o in ipairs(q.objs) do
+                local ao = a.objs and a.objs[j]
+                if ao and (o.numFulfilled > ao.numFulfilled or (o.finished and not ao.finished)) then
+                    pcall(TT.ObjectifAvance, TT, id, j, o, ao)
+                end
+            end
+        end
+        -- un objectif a avancé : on note où
+        if a and q.faits > a.faits then
+            local map, x, y = Position("player")
+            if map then
+                suivi.progres[id] = suivi.progres[id] or { points = {} }
+                local pts = suivi.progres[id].points
+                pts[#pts + 1] = { map, x, y }
+                if #pts > 40 then table.remove(pts, 1) end
+            end
+        end
+        -- la quête vient d'être terminée (et elle avait des objectifs) : étape « faire »
+        if q.complete and q.total > 0 and not (a and a.complete) and a then NoterFaite(id) end
+    end
+    journal = maintenant
+end
+
+-- Quête retirée du journal sans être rendue : abandon. Ses étapes sortent de la route,
+-- et la reprendre plus tard la note de nouveau.
+local function OublierQuete(qid)
+    local rec = TT.rec
+    if not rec then return end
+    local retirees = 0
+    for i = #rec.steps, 1, -1 do
+        local st = rec.steps[i]
+        for _, k in ipairs({ "accept", "complete", "turnin" }) do
+            if st[k] and st[k][1] == qid then
+                table.remove(rec.steps, i)
+                retirees = retirees + 1
+                break
+            end
+        end
+    end
+    suivi.progres[qid] = nil
+    rebuildSeen(rec)
+    rec.updated = time()
+    TT.db.current = rec
+    if TT.RefreshButtons then TT:RefreshButtons() end
+    if retirees > 0 and TT.db.messages ~= false then
+        TT:Print(("Quête abandonnée : %s, retirée de la route."):format(QuestName(qid) or ("quête " .. qid)))
+    end
+end
+
+local function NomZone()
+    return (GetRealZoneText and GetRealZoneText()) or (GetZoneText and GetZoneText()) or nil
+end
+
+-- Vol pris chez un maître de vol : étape au maître de vol, avec la destination
+local function NoterVol(slot)
+    if not (TT.recording and TT.rec) or TT.db.voyages == false then return end
+    local dest = TaxiNodeName and TaxiNodeName(slot)
+    if dest then dest = dest:gsub(",.*$", "") end
+    local map, x, y = Position("player")
+    local _, noeud = TT.InfosVol and TT.InfosVol(slot)
+    addStep({ map = map, at = map and { x, y } or nil, npc = NpcName(), fly = noeud and noeud.id,
+        text = dest and ("Prendre le vol pour " .. dest) or "Prendre le vol" })
+    suivi.vol = { nom = dest, map = map }
+end
+if hooksecurefunc and TakeTaxiNode then hooksecurefunc("TakeTaxiNode", NoterVol) end
+
+-- Maître de classe : une visite par niveau
+local function NoterMaitre()
+    if not (TT.recording and TT.rec) or TT.db.maitres == false then return end
+    if IsTradeskillTrainer and IsTradeskillTrainer() then return end
+    local _, classe = UnitClass("player")
+    local nom = NpcName()
+    local niveau = UnitLevel("player") or 1
+    if suivi.maitre[niveau] then return end
+    suivi.maitre[niveau] = true
+    local map, x, y = Position("player")
+    addStep({ manual = true, class = classe, npc = nom, map = map, at = map and { x, y } or nil,
+        text = ("Maître de classe (niveau %d) : apprends tes nouveaux sorts."):format(niveau) })
+end
+
+-- Pierre de foyer liée chez un aubergiste
+local function SuivreFoyer()
+    if not GetBindLocation then return end
+    local lieu = GetBindLocation()
+    if lieu and suivi.lieuFoyer and lieu ~= suivi.lieuFoyer and TT.recording and TT.rec and TT.db.voyages ~= false then
+        local map, x, y = Position("player")
+        addStep({ bind = { lieu }, npc = NpcName(), map = map, at = map and { x, y } or nil })
+    end
+    suivi.lieuFoyer = lieu or suivi.lieuFoyer
+end
+
+-- Changement de continent sans pierre, sans téléportation ni donjon : bateau ou zeppelin.
+-- L'étape se place à l'embarcadère, là où le joueur a attendu.
+local function SuivreContinent()
+    if not UnitPosition then return end
+    local y, x, _, instance = UnitPosition("player")
+    if not instance then return end
+    local t = GetTime and GetTime() or 0
+    -- immobilité : au moins 8 s au même endroit, hors vol et hors combat
+    if y and x then
+        local d = suivi.dernier
+        if d and math.abs(d[1] - y) < 1.5 and math.abs(d[2] - x) < 1.5 then
+            if t - suivi.immobile >= 8 and not (UnitOnTaxi and UnitOnTaxi("player")) then
+                local map, px, py = Position("player")
+                if map then suivi.quai = { map = map, x = px, y = py, zone = NomZone(), t = t } end
+            end
+        else
+            suivi.immobile = t
+        end
+        suivi.dernier = { y, x }
+    end
+    local avant = suivi.instance
+    suivi.instance = instance
+    if not avant or avant == instance then return end
+    if not (TT.recording and TT.rec) or TT.db.voyages == false then return end
+    if IsInInstance and IsInInstance() then return end
+    if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then return end
+    if t - suivi.foyer < 60 or t - suivi.teleport < 60 then return end
+    local quai = suivi.quai
+    if not quai or t - quai.t > 600 then return end
+    local arrivee = NomZone()
+    addStep({ map = quai.map, at = { quai.x, quai.y },
+        text = arrivee and ("Embarquer pour " .. arrivee .. " (bateau ou zeppelin), au quai de " .. tostring(quai.zone or "départ"))
+            or "Embarquer (bateau ou zeppelin)" })
+    suivi.quai = nil
+end
+
+local function SortLance(unite, sort)
+    if unite ~= "player" then return end
+    local t = GetTime and GetTime() or 0
+    if SORTS_TELEPORT[sort] then suivi.teleport = t end
+    if SORTS_FOYER[sort] then
+        suivi.foyer = t
+        if TT.recording and TT.rec and TT.db.voyages ~= false then
+            local map, x, y = Position("player")
+            local lieu = GetBindLocation and GetBindLocation()
+            addStep({ hearth = true, map = map, at = map and { x, y } or nil,
+                text = lieu and ("Pierre de foyer vers " .. lieu) or "Pierre de foyer" })
+        end
+    end
+end
+
+for _, event in ipairs({
+    "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_LEVEL_UP", "PLAYER_ENTERING_WORLD",
+    "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "QUEST_LOG_UPDATE", "UNIT_QUEST_LOG_CHANGED",
+    "TRAINER_SHOW", "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_CONTROL_GAINED",
+}) do
+    pcall(frame.RegisterEvent, frame, event)
+end
+
+local ecoule = 0
+frame:SetScript("OnUpdate", function(self, dt)
+    ecoule = ecoule + (dt or 0)
+    if ecoule < 1 then return end
+    ecoule = 0
+    pcall(SuivreContinent)
+    pcall(SuivreFoyer)
+end)
+
+frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
+    if event == "ADDON_LOADED" then
+        if arg1 ~= ADDON then return end
+        TaverneTraceDB = TaverneTraceDB or {}
+        applyDefaults(TaverneTraceDB, DEFAULTS)
+        TT.db = TaverneTraceDB
+        TT.rec = TT.db.current
+        if TT.rec and type(TT.rec.steps) ~= "table" then
+            TT.rec = nil
+            TT.db.current = nil
+        end
+        -- les routes sauvegardées sont proposées dès le chargement de TaverneRoutes
+        for _, guide in pairs(TT.db.routes) do TT:RegisterGuide(guide) end
+        return
+    end
+
+    if event == "PLAYER_LOGIN" then
+        if TT.rec and #(TT.rec.steps or {}) > 0 then
+            TT:Print(("Enregistrement en pause retrouvé (%d étapes) : /tt start pour reprendre, /tt stop pour l'enregistrer, /tt abandonner pour l'oublier."):format(#TT.rec.steps))
+        end
+        if TT.BuildMinimapButtons then TT:BuildMinimapButtons() end
+        suivi.lieuFoyer = GetBindLocation and GetBindLocation() or nil
+        journal = LireJournal()
+        return
+    end
+
+    if event == "PLAYER_ENTERING_WORLD" then
+        journal = LireJournal()
+        return
+    end
+
+    if event == "UNIT_SPELLCAST_SUCCEEDED" then
+        SortLance(arg1, tonumber(arg3))
+        return
+    end
+
+    if event == "QUEST_LOG_UPDATE" or event == "UNIT_QUEST_LOG_CHANGED" then
+        if event == "UNIT_QUEST_LOG_CHANGED" and arg1 ~= "player" then return end
+        pcall(SuivreJournal)
+        return
+    end
+
+    if not TT.recording or not TT.rec then return end
+
+    if event == "QUEST_ACCEPTED" then
+        local qid = QuestIdFrom(arg1, arg2) or (GetQuestID and GetQuestID())
+        if not qid or qid == 0 then return end
+        suivi.retire[qid] = nil
+        local name = QuestName(qid)
+        if name then TT.rec.quests[qid] = name end
+        local map, x, y = Position("npc")
+        if not map then map, x, y = Position("player") end
+        local action, pid, pnom
+        if TT.ActionPnj then action, pid, pnom = TT.ActionPnj() end
+        local texte
+        if action == "parler" and pnom then texte = "Parler à " .. pnom .. " pour prendre la quête"
+        elseif action == "cliquer" and pnom then texte = "Cliquer sur " .. pnom .. " pour prendre la quête"
+        elseif action == "objet" then texte = "Utiliser " .. (pnom or "l'objet") .. " : il commence la quête" end
+        if pid and action ~= "objet" and TT.LieuDe then
+            local lm, lx, ly = TT:LieuDe(action == "cliquer" and "o" or "p", pid, map)
+            if lm then map, x, y = lm, lx, ly end
+        end
+        addStep({ accept = { qid }, action = action, npc = action ~= "objet" and (pnom or NpcName()) or nil,
+            npcid = action ~= "objet" and pid or nil, use = action == "objet" and pid or nil, text = texte,
+            map = map, at = map and { x, y } or nil })
+        if TT.Noter then TT:Noter("prendre", { q = qid, action = action, pnj = pid, pnjnom = pnom, nom = name }) end
+        journal = LireJournal()
+
+    elseif event == "QUEST_TURNED_IN" then
+        local qid = tonumber(arg1)
+        if not qid or qid == 0 then return end
+        suivi.rendu[qid] = GetTime and GetTime() or 0
+        local name = QuestName(qid)
+        if name then TT.rec.quests[qid] = name end
+        -- objectifs finis sans que le journal l'ait signalé (quête rendue dans la foulée) : « faire » d'abord
+        local q = journal[qid]
+        if q and q.total > 0 and suivi.progres[qid] and not (TT.rec.seen.complete and TT.rec.seen.complete[qid]) then NoterFaite(qid) end
+        local map, x, y = Position("npc")
+        if not map then map, x, y = Position("player") end
+        local action, pid, pnom
+        if TT.ActionPnj then action, pid, pnom = TT.ActionPnj() end
+        if action == "objet" then action, pid, pnom = nil, nil, nil end
+        local texte
+        if action == "parler" and pnom then texte = "Parler à " .. pnom .. " pour rendre la quête"
+        elseif action == "cliquer" and pnom then texte = "Cliquer sur " .. pnom .. " pour rendre la quête" end
+        if pid and TT.LieuDe then
+            local lm, lx, ly = TT:LieuDe(action == "cliquer" and "o" or "p", pid, map)
+            if lm then map, x, y = lm, lx, ly end
+        end
+        addStep({ turnin = { qid }, action = action, npc = pnom or NpcName(), npcid = pid, text = texte,
+            map = map, at = map and { x, y } or nil })
+        if TT.Noter then TT:Noter("rendre", { q = qid, action = action, pnj = pid, pnjnom = pnom, nom = name, xp = tonumber(arg2), argent = tonumber(arg3) }) end
+        suivi.progres[qid] = nil
+
+    elseif event == "QUEST_REMOVED" then
+        local qid = tonumber(arg1)
+        if not qid or qid == 0 then return end
+        -- le rendu arrive parfois juste après le retrait : on attend un instant avant de conclure à un abandon
+        local function verifier()
+            local r = suivi.rendu[qid]
+            if r and (GetTime() - r) < 5 then return end
+            if TT.recording and TT.rec then
+                if TT.Noter then TT:Noter("abandon", { q = qid }) end
+                OublierQuete(qid)
+            end
+        end
+        if C_Timer and C_Timer.After then C_Timer.After(1, verifier) else verifier() end
+
+    elseif event == "TRAINER_SHOW" then
+        NoterMaitre()
+
+    elseif event == "PLAYER_CONTROL_GAINED" then
+        -- fin d'un vol : rien à noter, l'étape a été posée au départ
+        suivi.vol = nil
+
+    elseif event == "PLAYER_LEVEL_UP" then
+        if TT.db.levels == false then return end
+        local level = tonumber(arg1) or ((UnitLevel("player") or 0) + 1)
+        if level > (TT.rec.maxLevel or 0) then TT.rec.maxLevel = level end
+        addStep({ level = level, text = "Atteindre le niveau " .. level })
+    end
+end)

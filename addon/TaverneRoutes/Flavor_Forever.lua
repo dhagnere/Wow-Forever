@@ -1,0 +1,3 @@
+-- TaverneRoutes - chargé uniquement par TaverneRoutes_Forever.toc : version WoW Forever
+local _, PK = ...
+PK.flavor = "Forever"

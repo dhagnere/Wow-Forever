@@ -201,11 +201,16 @@ local function VitessePied()
 end
 
 function Trace.Chemin()
-    local step = ns.TomTomBridge and ns.TomTomBridge.TargetStep and ns.TomTomBridge.TargetStep()
-    if not (step and step.map and step.x and step.y) then return nil end
+    -- Shortest Path Forever trace déjà le trajet (chemins, vols, bateaux) : pas de second tracé
+    if ns.SPF and ns.SPF.Guide and ns.SPF.Guide() then return nil end
+    local B = ns.TomTomBridge
+    local step = B and B.TargetStep and B.TargetStep()
+    if not step then return nil end
+    local smap, sx, sy = B.Point(step)
+    if not (smap and sx and sy) then return nil end
     local map, x, y = PositionJoueur()
     if not (map and x) then return nil end
-    local dep, cible = Trace.Monde(map, x, y), Trace.Monde(step.map, step.x, step.y)
+    local dep, cible = Trace.Monde(map, x, y), Trace.Monde(smap, sx, sy)
     if not (dep and cible) then return nil end
     local chemin, vol = Trace.Planifier(dep, cible, Trace.Noeuds(), VitessePied())
     return chemin, vol

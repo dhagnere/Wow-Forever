@@ -373,12 +373,16 @@ end
 -- Renvoie angle (radians, relatif à l'orientation du joueur ; nil si inconnu)
 -- et distance (mètres ; nil si inconnue).
 function Window.Direction(step)
-    if not (step and step.x and step.y) then return nil, nil end
+    if not step then return nil, nil end
+    -- point visé : celui de l'étape, ou le secteur de l'objectif le plus proche (étape « Faire »)
+    local carte, px, py
+    if ns.TomTomBridge and ns.TomTomBridge.Point then carte, px, py = ns.TomTomBridge.Point(step) else carte, px, py = step.map, step.x, step.y end
+    if not (px and py) then return nil, nil end
     if not (C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D and UnitPosition) then return nil, nil end
-    local carte = step.map or (ns.zoneMaps and step.zone and ns.zoneMaps[step.zone])
+    carte = carte or (ns.zoneMaps and step.zone and ns.zoneMaps[step.zone])
         or (C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player"))
     if not carte then return nil, nil end
-    local ok, continent, pos = pcall(C_Map.GetWorldPosFromMapPos, carte, CreateVector2D(step.x / 100, step.y / 100))
+    local ok, continent, pos = pcall(C_Map.GetWorldPosFromMapPos, carte, CreateVector2D(px / 100, py / 100))
     if not ok or not pos then return nil, nil end
     local cibleN, cibleO = pos:GetXY()
     local joueurN, joueurO, _, instance = UnitPosition("player")
@@ -1294,8 +1298,10 @@ local function RafraichirFenetre()
             local lieuTexte = LieuEtape(step)
             if vue ~= cur then lieuTexte = ("#%d · %s"):format(vue, lieuTexte) end
             f.lieu:SetText(lieuTexte)
-            if step.x and step.y then
-                f.coordsBase = L.COORDS:format(Nombre(step.x), Nombre(step.y))
+            local _, cx, cy = step.x, step.x, step.y
+            if ns.TomTomBridge and ns.TomTomBridge.Point then _, cx, cy = ns.TomTomBridge.Point(step) end
+            if cx and cy then
+                f.coordsBase = L.COORDS:format(Nombre(cx), Nombre(cy))
             end
             f.coords:SetText(f.coordsBase)
 

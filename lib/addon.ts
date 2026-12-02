@@ -6,6 +6,7 @@ import { TRADUCTIONS_FOREVER_EN } from "@/content/traductions-forever-en";
 import { carte } from "./cartes";
 import { combinaisons, guidePour, nomRace, ordreDuGuide, versionGuide, type Arret, type RaceGuide, type TypeAction, type ZoneGuide } from "./guide";
 import { nomLieu, type FicheQuete } from "./quetes";
+import type { ObjectifSecteurs, Secteur } from "./secteurs";
 
 /**
  * Guides de 1 à 60 du site au format de l'addon EternalRoutes (npm run addon:guides -- <dossier de l'addon>).
@@ -214,6 +215,11 @@ export interface QueteBase {
   r?: PointBase;
   /** Centre du secteur des objectifs : carte, x, y. */
   c?: [number, number, number];
+  /**
+   * Secteurs de chaque objectif (content/objectifs-jeu.json) : genre (o objet, t créature, d décor), nom, nom anglais,
+   * puis les secteurs { carte, x, y, rayon en %, poids }, du plus fourni au moins fourni.
+   */
+  zo?: [string, string, string, Secteur[]][];
   obj?: string;
   oe?: string;
 }
@@ -285,6 +291,19 @@ export function baseQuetesAddon(): { quetes: Map<number, QueteBase>; classes: Ma
     }
   }
 
+  // Secteurs de chaque objectif (npm run base:quetes, puis --en) : facultatifs, la base reste valable sans eux.
+  type FichierObjectifs = { quetes: Record<string, ObjectifSecteurs[]> };
+  const objectifsFr = existsSync(path.join(process.cwd(), "content/objectifs-jeu.json")) ? lireJson<FichierObjectifs>("content/objectifs-jeu.json").quetes : {};
+  const objectifsEn = existsSync(path.join(process.cwd(), "content/objectifs-jeu.en.json")) ? lireJson<FichierObjectifs>("content/objectifs-jeu.en.json").quetes : {};
+  const secteursDe = (id: number): QueteBase["zo"] => {
+    const fr = objectifsFr[String(id)];
+    if (!fr?.length) return undefined;
+    const en = objectifsEn[String(id)];
+    // même quête, même ordre d'objectifs dans les deux langues : le nom anglais se reprend au même rang
+    const memeOrdre = en?.length === fr.length && en.every((o, i) => o[0] === fr[i][0]);
+    return fr.map(([k, nom, secteurs], i) => [k, nom, memeOrdre ? en[i][1] : nom, secteurs]);
+  };
+
   // Quêtes des chaînes de classe absentes du parcours, et receveurs « ailleurs » placés par leur fiche.
   for (const [cle, f] of Object.entries(fichesFr.quetes)) {
     const id = Number(cle);
@@ -300,6 +319,10 @@ export function baseQuetesAddon(): { quetes: Map<number, QueteBase>; classes: Ma
     if (!q.oe && fe?.objectifs.length) q.oe = fe.objectifs.join(" ; ");
     quetes.set(id, q);
     if (!races.has(id) && f.races?.length) races.set(id, f.races.reduce((m, n) => m | (BITS_RACES[n] ?? 0), 0));
+  }
+  for (const [id, q] of quetes) {
+    const zo = secteursDe(id);
+    if (zo) q.zo = zo;
   }
   for (const [classe, chaines] of Object.entries(fichesFr.classes)) {
     const bit = { guerrier: 1, paladin: 2, chasseur: 4, voleur: 8, pretre: 16, chaman: 64, mage: 128, demoniste: 256, druide: 1024 }[classe];
@@ -365,6 +388,8 @@ export function fichierBaseQuetes(): string {
     `-- Champs : t (titre), te (titre anglais), nv (niveau), min (niveau minimal), av (quête préalable),`,
     `--   g / r (donneur / receveur : nom, nom anglais, carte, x, y), c (secteur des objectifs : carte, x, y),`,
     `--   obj / oe (objectifs rédigés par La Taverne, en français / en anglais). Ne reprend aucun texte de quête du jeu.`,
+    `--   zo (secteurs de chaque objectif : genre o objet, t créature, d décor ; nom ; nom anglais ;`,
+    `--       secteurs { carte, x, y, rayon en % de la carte, poids }, du plus fourni au moins fourni).`,
     `ns.questDB = ns.questDB or {}`,
     `local D = ns.questDB`,
     ...ids.map((id) => `D[${id}] = ${valeurLua(quetes.get(id))}`),
