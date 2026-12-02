@@ -1,0 +1,154 @@
+# TaverneTrace
+
+Enregistreur de routes pour **TaverneRoutes** : joue normalement, TaverneTrace note tes quêtes et tes déplacements, puis fabrique un guide que TaverneRoutes sait suivre (fenêtre, flèche, suivi, carte, quêtes automatiques).
+
+Depuis TaverneRoutes, l'onglet **Enregistrer** reprend ces routes : démarrer ou arrêter l'enregistrement, charger une route dans TaverneRoutes et l'exporter, sans quitter le panneau.
+
+## Nouveautés 1.5.0 : position des PNJ et des objets de quête
+
+Le jeu ne donne pas la position d'un PNJ ni d'un objet du décor : TaverneTrace prend celle du joueur au moment où il
+est à portée (quelques mètres d'écart au plus) :
+
+- **PNJ** : en lui parlant (quête, discussion, marchand, maître, maître de vol, banque) ; les visites successives se
+  fondent en une position moyenne, plus juste à chaque passage ;
+- **monstres** : là où ils tombent et là où leur corps est fouillé ;
+- **objets de quête à récolter** : plante, coffre ou objet au sol, à l'ouverture du butin.
+
+Les étapes « prendre » et « rendre » sont placées sur le PNJ lui-même. Les étapes d'objectif portent `spots` : les
+endroits exacts (8 au plus) où l'objectif a avancé ; TaverneRoutes 1.5.2 y mène la flèche, au plus proche.
+Les lieux sont gardés d'une route à l'autre et ajoutés à l'export `/tt journal` (lignes `l|p|numéro|carte|x|y|relevés|nom`).
+
+## Nouveautés 1.4.0 : ce que le joueur a fait, étape par étape
+
+Chaque étape dit maintenant **comment** elle s'est faite (champ `action`, repris dans le texte de l'étape) :
+
+- **prendre** et **rendre** : `parler` à un PNJ (« Parler à Garde Thomas pour prendre la quête »), `cliquer` sur un objet
+  du décor (affiche, coffre), ou `objet` (un objet des sacs commence la quête) ;
+- **objectifs** : `tuer`, `tuer-ramasser` (l'objet tombe d'un monstre : « Tuer et ramasser 6 × Patte de loup (sur Loup
+  des prairies) »), `ramasser` (plante, coffre, objet au sol), `cliquer`, `parler` (« Parler à Maréchal Dughan », avec
+  le numéro du PNJ dans `talk`), `utiliser` (un objet des sacs), `explorer` (aller sur place).
+
+Le journal note aussi l'**arrivée sur chaque objectif** (`debut-objectif`, première avancée), avec le temps écoulé
+depuis la prise de la quête.
+
+## Nouveautés 1.3.0 : journal complet et objectifs un par un
+
+Pendant l'enregistrement, **tout est noté** (heure, carte, position, numéros du jeu) :
+
+- **quêtes** prises, rendues, abandonnées : numéro de la quête, numéro et nom du PNJ, expérience, argent, récompense choisie ;
+- **objectifs** : chaque avancée, avec ce qui l'a provoquée (monstre vaincu et son numéro, objet ramassé et la créature
+  ou le coffre d'où il vient, objet du décor utilisé, objet utilisé depuis les sacs) ;
+- **butin** : chaque objet pris (numéro, quantité, qualité, objet de quête et sa quête, source), l'argent, les objets
+  reçus hors butin (récompenses, achats, créations) ;
+- **monstres** ciblés et vaincus : numéro, nom, niveau, élite ou rare (sans journal de combat, bloqué sur Forever) ;
+- **PNJ** : discussions, marchands et achats, ventes, maîtres de classe et de métier, banque, courrier, aubergiste ;
+- **vols** : maître de vol (nœud, trajets connus), départ et arrivée (numéros de nœuds), prix, durée prévue et réelle,
+  nouveaux trajets découverts ;
+- morts, retours à la vie, zones, réputation, niveaux, messages d'objectif du jeu.
+
+Chaque objectif terminé devient aussi une **étape** de la route : « Tuer 10 × Vermine kobold » (`obj`, `kill` = numéros
+des monstres) ou « Récolter 6 × Patte de loup » (`loot` = numéro de l'objet, `from` = d'où il vient), placée au centre
+du secteur où il a avancé. Une quête se lit donc : prendre → tuer / récolter → rendre. TaverneRoutes 1.5.1 suit ces
+étapes objectif par objectif.
+
+Si **RestedXP Guides** est installé, il est lu en jeu (rien n'est recopié) : durée prévue des vols entre deux nœuds,
+objet à utiliser pour faire une quête (`use`). Données RestedXP sous licence CC BY-NC-SA 4.0.
+
+`/tt journal` affiche le journal (format `TTJ1`, une ligne par événement : `genre|secondes|carte|x|y|détails`) à copier
+pour le site. `/tt journal <id>` pour une route enregistrée, `/tt journal off` / `on` pour le couper ou le remettre.
+
+## Installation
+
+Copier le dossier `TaverneTrace` dans `Interface/AddOns/` du client (WoW Forever : `C:\WOW\World of Warcraft\_forever_\Interface\AddOns\`). TaverneRoutes doit être installé à côté : TaverneTrace s'y branche tout seul.
+
+## Les deux icônes de la minicarte
+
+Deux boutons déplaçables entourent la minicarte :
+
+- **la carte** : affiche ou masque la fenêtre de TaverneRoutes. Clic droit : réglages de TaverneRoutes.
+- **la note** : démarre ou arrête l'enregistrement. Rouge pendant l'enregistrement, orange quand une route est en pause. Clic droit : exporte la dernière route.
+
+Glisse une icône autour de la minicarte pour la déplacer. La position est gardée. `/tt boutons` les masque ou les affiche, `/tt reset` les replace.
+
+## Enregistrer une route
+
+1. Clique sur la note (ou `/tt start`).
+2. Joue normalement. TaverneTrace note seul :
+   - chaque quête **prise** et **rendue**, avec le PNJ et sa position ;
+   - chaque quête **faite**, placée au centre du secteur où ses objectifs ont avancé (et non chez le PNJ qui la reçoit) ;
+   - les **abandons** : une quête abandonnée sort de la route, et la reprendre plus tard la note de nouveau ;
+   - les **vols** (étape au maître de vol, avec la destination), les **bateaux et zeppelins** (étape au quai où tu as attendu, détectée au changement de continent ; ni la pierre de foyer, ni une téléportation, ni un donjon ne comptent) ;
+   - la **pierre de foyer** liée chez un aubergiste et utilisée ;
+   - les visites au **maître de classe**, une par niveau ;
+   - les montées de niveau (`/tt niveaux` pour couper).
+3. Pour ajouter une étape à la main à ta position : `/tt etape Ramasser les herbes près du moulin`.
+4. Pour commenter la dernière étape : `/tt note Attention, patrouille de gardes`.
+5. Clique de nouveau sur la note (ou `/tt stop`) : la route est enregistrée et proposée à TaverneRoutes.
+
+Un `/reload` en cours de route ne perd rien : la route en pause est retrouvée à la connexion (`/tt start` pour reprendre, `/tt stop` pour l'enregistrer, `/tt abandonner` pour l'oublier).
+
+## Suivre la route
+
+`/tt charger` (ou `/tt charger <id>`) enregistre la route dans TaverneRoutes et la charge à la première étape. On peut aussi lancer `/tr load <id>` : la route apparaît dans `/tr guides`, avec toutes les fonctions de TaverneRoutes (flèche, suivi des quêtes, repères de carte, quêtes automatiques, étapes « aller à »).
+
+## Exporter en fichier
+
+`/tt export` ouvre une fenêtre avec le code Lua complet du guide :
+
+1. Ctrl+A puis Ctrl+C dans la fenêtre.
+2. Colle le code dans un fichier de `TaverneRoutes/Guides/`, par exemple `ma-route.lua`.
+3. Ajoute la ligne `Guides\ma-route.lua` en bas de `TaverneRoutes.toc` (et de `TaverneRoutes_Forever.toc` pour WoW Forever).
+
+La route devient alors un guide permanent, chargé avec l'addon.
+
+## Relever le butin des donjons et des raids
+
+Dans un donjon ou un raid, chaque corps fouillé (et chaque coffre de fin de rencontre) est noté : la créature, sa victoire et les objets verts et mieux qu'elle donnait, objets de quête compris. Le gris, le blanc et l'argent sont laissés de côté. Un corps rouvert ne compte qu'une fois. Hors instance, rien n'est noté. Le relevé est indépendant de l'enregistrement des routes : il tourne tout seul.
+
+`/tt butin` ouvre une fenêtre avec le texte du relevé (format `TTB1`). Ctrl+A puis Ctrl+C, puis colle-le dans la page « Butin relevé » de l'administration du site (`/admin/butin/`). Le site calcule la chance de chaque objet (nombre de fois vu / nombre de victoires) et l'affiche sur la fiche du donjon à la place du butin de l'Azeroth d'origine, boss par boss. Recoller le relevé plus tard ne compte rien deux fois : chaque relevé porte un numéro de série, et le site remplace les chiffres de la même série au lieu de les additionner. Après `/tt butin oublier`, le relevé repart sous une nouvelle série, qui s'ajoute aux précédentes.
+
+
+| Commande | Effet |
+|---|---|
+| `/tt start` | Démarrer (ou reprendre) l'enregistrement |
+| `/tt stop` | Arrêter et enregistrer la route |
+| `/tt toggle` | Basculer l'enregistrement |
+| `/tt etape <texte>` | Ajouter une étape à ta position |
+| `/tt note <texte>` | Commenter la dernière étape |
+| `/tt annuler` | Retirer la dernière étape |
+| `/tt abandonner` | Abandonner l'enregistrement en cours |
+| `/tt liste` | Lister les routes enregistrées |
+| `/tt charger [id]` | Charger une route dans TaverneRoutes |
+| `/tt export [id]` | Code Lua du guide à copier |
+| `/tt supprimer <id>` | Supprimer une route |
+| `/tt statut` | État de l'enregistrement |
+| `/tt niveaux` | Enregistrer ou non les montées de niveau |
+| `/tt messages` | Une ligne dans la discussion à chaque étape, ou rien (pour filmer) |
+| `/tt voyages` | Noter ou non vols, bateaux, zeppelins et pierre de foyer |
+| `/tt maitres` | Noter ou non les visites au maître de classe |
+| `/tt journal [id]` | Journal complet à copier pour le site (off, on) |
+| `/tt butin` | Butin relevé dans les donjons et raids, à copier pour le site |
+| `/tt butin off` / `on` | Arrêter ou reprendre le relevé du butin |
+| `/tt butin oublier` | Vider le relevé du butin (après l'avoir importé sur le site) |
+| `/tt boutons` | Afficher / masquer les icônes |
+| `/tt reset` | Replacer les icônes autour de la minicarte |
+| `/tt aide` | Aide |
+
+## Ce que contient une route
+
+Un guide au format TaverneRoutes : `id`, `name`, `faction`, `minLevel`, `maxLevel`, `map`, `rev`, `quests` (noms des quêtes) et une liste d'étapes :
+
+- `accept`, `complete`, `turnin` : quêtes prises, faites, rendues ;
+- `npc` : PNJ de l'étape ;
+- `map` et `at` : carte et coordonnées (0-100) de l'étape ;
+- `level` : montée de niveau ;
+- `bind` : pierre de foyer à lier (lieu), `hearth` : pierre de foyer à utiliser ;
+- étapes « aller à » (`at` et `text` seuls) : vol, bateau, zeppelin ;
+- `text` : tes notes ;
+- `manual` : étape à valider à la main (quand aucune position n'est disponible).
+
+Les étapes de quête sont fusionnées automatiquement : un double événement ne crée pas de doublon.
+
+## Sauvegardes
+
+Tout est dans `TaverneTraceDB` (WTF/Account/<compte>/SavedVariables/TaverneTrace.lua) : routes enregistrées, enregistrement en cours, butin relevé (`butin`), positions des icônes. Les routes sont aussi ajoutées à TaverneRoutes au chargement, sans modifier ses fichiers.

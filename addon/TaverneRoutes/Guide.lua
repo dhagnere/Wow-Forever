@@ -1,0 +1,582 @@
+-- TaverneRoutes - Moteur de guide : état des quêtes, validation et progression des étapes
+local _, PK = ...
+local L, LF = PK.L, PK.LF
+
+--[[ Format d'une étape (tous les champs sont optionnels) :
+    {
+        text    = "Texte libre affiché en premier",
+        accept  = { 783, 7 },        -- quêtes à prendre
+        complete= { 7 },             -- quêtes dont il faut finir les objectifs
+        turnin  = { 783 },           -- quêtes à rendre
+        level   = 4,                 -- atteindre ce niveau
+        at      = { 48.2, 42.9 },    -- coordonnées (en %) pour la flèche
+        map     = 1429,              -- uiMapID (par défaut : guide.map)
+        npc     = "Député Willem",   -- PNJ concerné (affichage)
+        danger  = "Mob élite",       -- avertissement Hardcore affiché en rouge
+        class   = "WARRIOR",         -- étape réservée à une classe (token anglais)
+        race    = "Human",           -- étape réservée à une race (token anglais)
+        manual  = true,              -- ne se valide qu'avec le bouton "Suivant"
+    }
+    Une étape sans condition (ni accept/complete/turnin/level) mais avec `at`
+    se valide quand on arrive à destination. Sans `at` non plus, elle est manuelle.
+]]
+
+local questLog = {}   -- [questID] = { index, complete, title }
+local turnedIn = {}   -- quêtes rendues pendant la session (le flag serveur peut arriver en retard)
+PK.questLog = questLog
+
+local function isFlaggedCompleted(questID)
+    if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
+        return C_QuestLog.IsQuestFlaggedCompleted(questID)
+    elseif IsQuestFlaggedCompleted then
+        return IsQuestFlaggedCompleted(questID)
+    end
+    return false
+end
+
+function PK:ScanQuestLog()
+    wipe(questLog)
+    local zone
+    for i = 1, GetNumQuestLogEntries() do
+        local title, level, _, isHeader, _, isComplete, _, questID = GetQuestLogTitle(i)
+        if isHeader then
+            zone = title
+        elseif questID and questID > 0 then
+            questLog[questID] = { index = i, title = title, level = level, zone = zone,
+                                  complete = (isComplete == 1 or isComplete == true) }
+        end
+    end
+end
+
+function PK:IsTurnedIn(q) return turnedIn[q] or isFlaggedCompleted(q) or false end
+function PK:IsInLog(q) return questLog[q] ~= nil end
+function PK:IsAccepted(q) return self:IsInLog(q) or self:IsTurnedIn(q) end
+function PK:IsObjectivesDone(q)
+    return self:IsTurnedIn(q) or (questLog[q] ~= nil and questLog[q].complete)
+end
+
+-- Un objectif précis (rang dans le journal) fini : étapes « tuer » et « récolter » des routes TaverneTrace (champ obj)
+function PK:IsObjectiveDone(q, rang)
+    if self:IsObjectivesDone(q) then return true end
+    local entry = questLog[q]
+    if not (entry and rang) then return false end
+    local _, _, finished = GetQuestLogLeaderBoard(rang, entry.index)
+    return finished and true or false
+end
+
+-- Nom de quête : titre localisé du journal si possible, sinon le nom fourni par le guide
+function PK:GetQuestName(q)
+    if questLog[q] and questLog[q].title then return questLog[q].title end
+    if C_QuestLog and C_QuestLog.GetQuestInfo then
+        local ok, title = pcall(C_QuestLog.GetQuestInfo, q)
+        if ok and type(title) == "string" and title ~= "" then return title end
+    end
+    local g = self.currentGuide
+    return (g and g.quests and g.quests[q] and L(g.quests[q])) or LF("Quête #%d", q)
+end
+
+-- Objectifs d'une quête du journal : liste de { text, done }
+function PK:GetObjectives(q)
+    local entry = questLog[q]
+    if not entry then return nil end
+    local out = {}
+    for j = 1, GetNumQuestLeaderBoards(entry.index) or 0 do
+        local text, kind, finished = GetQuestLogLeaderBoard(j, entry.index)
+        if text then out[#out + 1] = { text = text, done = finished and true or false, kind = kind } end
+    end
+    return out
+end
+
+---------------------------------------------------------------------------
+-- Étapes
+---------------------------------------------------------------------------
+local function playerClass() return select(2, UnitClass("player")) end
+-- Races de Classic ; toute autre race (Forever : Skyborne, quel que soit son nom interne exact) est traitée comme
+-- « Skyborne » (nom des guides de leur zone de départ, l'Île de Zéphras).
+local CLASSIC_RACES = { Human = true, Orc = true, Dwarf = true, NightElf = true, Scourge = true, Tauren = true, Gnome = true, Troll = true }
+local function playerRace()
+    local token = select(2, UnitRace("player"))
+    if token and CLASSIC_RACES[token] then return token end
+    if PK.flavor then return "Skyborne" end
+    return token
+end
+PK.PlayerRace = playerRace
+
+local function matches(value, actual)
+    if value == nil then return true end
+    if type(value) == "table" then
+        for _, v in ipairs(value) do if v == actual then return true end end
+        return false
+    end
+    return value == actual
+end
+
+-- quête connue : rendue (serveur ou session) ou présente dans le journal
+local function known(q)
+    return questLog[q] ~= nil or turnedIn[q] or isFlaggedCompleted(q)
+end
+
+local function anyKnown(list)
+    for _, q in ipairs(list) do if known(q) then return true end end
+    return false
+end
+
+-- needs : étape affichée seulement si une de ces quêtes est faite ou en cours (suite d'une autre route)
+-- unless : étape masquée si une de ces quêtes est déjà faite ou en cours (fait par une autre route)
+-- Étape pour toi (classe, race, prérequis d'autres routes)
+function PK:IsOwnStep(step)
+    if not (matches(step.class, playerClass()) and matches(step.race, playerRace())) then return false end
+    if step.needs and not anyKnown(step.needs) then return false end
+    if step.unless and anyKnown(step.unless) then return false end
+    if self.GroupAllows and not self:GroupAllows(step) then return false end
+    if step.normal and self:IsHardcore() then return false end -- quête retirée en Hardcore (risque)
+    if step.dungeon and not (self.DungeonStepAllowed and self:DungeonStepAllowed(step)) then return false end
+    if step.deathskip and not (self.DeathSkipStepWorth and self:DeathSkipStepWorth(step)) then return false end
+    return true
+end
+
+-- Étape de classe d'un coéquipier (à accompagner) : renvoie le membre concerné
+function PK:IsCompanionStep(step)
+    if self:IsOwnStep(step) or not self.CompanionFor then return nil end
+    -- seulement les vraies quêtes (pas les visites au maître de classe ni les rappels)
+    if not (step.accept or step.complete or step.turnin) then return nil end
+    if self.GroupAllows and not self:GroupAllows(step) then return nil end
+    return self:CompanionFor(step)
+end
+
+-- Étape affichée : la tienne, ou celle d'un coéquipier à accompagner
+function PK:IsStepApplicable(step)
+    return self:IsOwnStep(step) or self:IsCompanionStep(step) ~= nil
+end
+
+local function hasConditions(step)
+    return step.accept or step.complete or step.turnin or step.level or step.bind
+end
+
+-- Pierre de foyer : liée ici si l'événement a été vu pendant l'étape, ou si le lieu de lien correspond
+PK.boundSteps = {}
+function PK:IsBound(step)
+    if self.boundSteps[step] then return true end
+    local where = GetBindLocation and GetBindLocation()
+    if not where then return false end
+    for _, name in ipairs(step.bind or {}) do
+        if where == name then return true end
+        for _, alias in ipairs((PK.BIND_ALIASES or {})[name] or {}) do
+            if where == alias then return true end -- client allemand, espagnol…
+        end
+    end
+    return false
+end
+
+-- Temps de recharge de la pierre de foyer (secondes restantes, 0 si prête)
+function PK:GetHearthCooldown()
+    local getCD = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
+    if not getCD then return 0 end
+    local start, duration = getCD(6948)
+    if not start or start == 0 or not duration then return 0 end
+    return math.max(0, start + duration - GetTime())
+end
+
+-- Renvoie true si toutes les conditions de l'étape sont remplies
+function PK:IsStepDone(step, index)
+    if self.char.skipped[index] then return true end
+    -- accompagnement : fini quand le coéquipier (addon) a passé l'étape, sinon avec >
+    if not self:IsOwnStep(step) and self:IsCompanionStep(step) then
+        return self:CompanionPassed(step, index)
+    end
+    if step.manual then
+        -- maître de classe : déjà vu au niveau demandé sans rien de nouveau à apprendre
+        return self.TrainerStepDone and self:TrainerStepDone(step) or false
+    end
+    if not hasConditions(step) then
+        if step.deathskip and self.DeathSkipStepObsolete and self:DeathSkipStepObsolete(step) then return true end
+        if step.at then return self.char.reached[index] == true end
+        return false
+    end
+    -- étape optionnelle : une quête jamais prise (ou abandonnée) ne bloque pas
+    local function skippable(q) return step.optional and not self:IsInLog(q) and not self:IsTurnedIn(q) end
+    for _, q in ipairs(step.accept or {}) do if not self:IsAccepted(q) then return false end end
+    for _, q in ipairs(step.complete or {}) do
+        local fait = step.obj and self:IsObjectiveDone(q, step.obj) or self:IsObjectivesDone(q)
+        if not fait and not skippable(q) then return false end
+    end
+    for _, q in ipairs(step.turnin or {}) do
+        if not self:IsTurnedIn(q) and not skippable(q) then return false end
+    end
+    if step.level and UnitLevel("player") < step.level then return false end
+    if step.bind and not self:IsBound(step) then return false end
+    return true
+end
+
+-- Pour l'affichage : chaque condition avec son état
+function PK:GetStepLines(step)
+    local lines = {}
+    local function add(text, done) lines[#lines + 1] = { text = text, done = done } end
+
+    for _, q in ipairs(step.accept or {}) do
+        add(LF("Prendre : %s", self:GetQuestName(q)), self:IsAccepted(q))
+    end
+    for _, q in ipairs(step.complete or {}) do
+        if step.obj then
+            -- étape d'un seul objectif (tuer la cible, récolter l'objet) : sa ligne du journal
+            local done = self:IsObjectiveDone(q, step.obj)
+            add(LF("Terminer : %s", self:GetQuestName(q)), done)
+            local obj = (self:GetObjectives(q) or {})[step.obj]
+            if obj then add("    " .. obj.text, obj.done or done)
+            elseif step.text then add("    " .. L(step.text), done) end
+        else
+            local done = self:IsObjectivesDone(q)
+            add(LF("Terminer : %s", self:GetQuestName(q)), done)
+            if not done then
+                for _, obj in ipairs(self:GetObjectives(q) or {}) do
+                    add("    " .. obj.text, obj.done)
+                end
+            end
+        end
+    end
+    for _, q in ipairs(step.turnin or {}) do
+        add(LF("Rendre : %s", self:GetQuestName(q)), self:IsTurnedIn(q))
+    end
+    if step.bind then
+        add(L("Lier la pierre de foyer ici (parle à l'aubergiste)"), self:IsBound(step))
+    end
+    if step.level then
+        add(LF("Atteindre le niveau %d", step.level), UnitLevel("player") >= step.level)
+    end
+    return lines
+end
+
+---------------------------------------------------------------------------
+-- Chargement et progression
+---------------------------------------------------------------------------
+local function guideFits(g)
+    if g.kind then return false end -- guides de donjon et de campement : seulement au choix du joueur
+    local faction = UnitFactionGroup("player")
+    if g.faction and g.faction ~= faction then return false end
+    if g.races and not matches(g.races, playerRace()) and not PK:InRouteChain(g.id) then return false end
+    local lvl = UnitLevel("player")
+    if g.minLevel and lvl < g.minLevel then return false end
+    if g.maxLevel and lvl > g.maxLevel then return false end
+    return true
+end
+
+-- Reprise intelligente : trouve où le joueur en est réellement dans un guide.
+-- Score = étapes de quête faites - étapes de quête non faites avant la position.
+-- La meilleure position est juste après le bloc d'étapes déjà fait ; une quête
+-- isolée oubliée en route est donc ignorée, mais une quête faite très en avance
+-- ne fait pas sauter tout ce qui reste à faire avant.
+function PK:FindResumeIndex(g)
+    local saved = self.char.skipped
+    self.char.skipped = {}
+    local score, best, bestIndex, done, total = 0, 0, 1, 0, 0
+    for i, step in ipairs(g.steps) do
+        -- les étapes facultatives (quête jamais prise) ne prouvent rien : on ne les compte pas
+        if self:IsOwnStep(step) and hasConditions(step) and not step.level and not step.optional then
+            total = total + 1
+            if self:IsStepDone(step, i) then
+                score = score + 1
+                done = done + 1
+                if score > best then best, bestIndex = score, i + 1 end
+            else
+                score = score - 1
+            end
+        end
+    end
+    self.char.skipped = saved
+    return bestIndex, done, total
+end
+
+-- Route complète de la race du joueur : son guide de départ, puis les guides suivants
+function PK:GetRaceChain()
+    local chain, faction, race = {}, UnitFactionGroup("player"), playerRace()
+    local start
+    -- route commune choisie pour le groupe
+    local chosen = self.char and self.char.groupRoute and self.guides[self.char.groupRoute]
+    if chosen and (not chosen.faction or chosen.faction == faction) then start = chosen.id end
+    for _, id in ipairs(self.guideOrder) do
+        local g = self.guides[id]
+        if not (chosen and start) and g.races and matches(g.races, race) and (not g.faction or g.faction == faction) then
+            if not start or (g.minLevel or 1) < (self.guides[start].minLevel or 1) then start = id end
+        end
+    end
+    local id, seen = start, {}
+    while id and self.guides[id] and not seen[id] do
+        chain[#chain + 1] = id; seen[id] = true
+        id = self.guides[id].next
+    end
+    return chain
+end
+
+-- Le guide fait-il partie de la route de ce personnage (race et faction) ?
+function PK:GuideMatchesCharacter(g)
+    if not g then return false end
+    if g.faction and g.faction ~= UnitFactionGroup("player") then return false end
+    if self:InRouteChain(g.id) then return true end -- route de ta race, ou route commune choisie
+    if g.races and not matches(g.races, playerRace()) then return false end
+    return g.races ~= nil -- guide de ta race hors chaîne principale : accepté
+end
+
+-- Détection automatique : race, classe et niveau -> bon guide, à la bonne étape
+function PK:AutoSelectGuide(silent)
+    local order, seen = {}, {}
+    for _, id in ipairs(self:GetRaceChain()) do order[#order + 1] = id; seen[id] = true end
+    for _, id in ipairs(self.guideOrder) do if not seen[id] then order[#order + 1] = id end end
+    for _, id in ipairs(order) do
+        local g = self.guides[id]
+        if guideFits(g) then
+            local index = self:FindResumeIndex(g)
+            if index <= #g.steps or not g.next then
+                self.char.manualGuide = nil
+                self:LoadGuide(id, "auto")
+                if not silent then
+                    local race = UnitRace("player") or playerRace()
+                    local cls = UnitClass("player") or playerClass()
+                    self:Print(LF("Personnage détecté : %s %s, niveau %d%s. Guide « %s » chargé (étapes de %s incluses).",
+                        race, cls, UnitLevel("player"), PK.flavor and (" (" .. PK.flavor .. ")") or "", L(g.name or g.id), string.lower(cls)))
+                end
+                return true
+            end
+            -- guide déjà terminé : on regarde le suivant
+        end
+    end
+    if PK.flavor and #self:GetRaceChain() == 0 then
+        self:Print(LF("Pas encore de route pour ta race dans cette version (zone de départ ajoutée par %s). Choisis une route de ta faction avec |cffffff00/tr route|r, ou |cffffff00/tr guides|r pour la liste.", PK.flavor))
+    else
+        self:Print(L("Aucun guide adapté à ce personnage. /tr guides pour la liste."))
+    end
+    self:UpdateUI()
+    return false
+end
+
+function PK:InRouteChain(id)
+    for _, x in ipairs(self:GetRaceChain()) do if x == id then return true end end
+    return false
+end
+
+function PK:SelectGuideOnLogin()
+    self:ScanQuestLog()
+    local saved = self.char.guideId
+    local g = saved and self.guides[saved]
+    -- un guide chargé à la main (/tr load) est respecté ; sinon il doit correspondre à la race du personnage
+    if g and not self.char.manualGuide and not self:GuideMatchesCharacter(g) then
+        self:Print(L("Le guide enregistré ne correspond pas à ce personnage : détection automatique."))
+        g = nil
+    end
+    if g then
+        if g.rev and self.char.guideRev ~= g.rev then
+            -- le guide a changé (mise à jour de l'addon) : l'ancien numéro d'étape ne veut plus rien dire
+            self:Print(L("Guide mis à jour : recherche de ta position dans la nouvelle version."))
+            self:LoadGuide(saved, "auto")
+        else
+            self:LoadGuide(saved, self.char.stepIndex)
+        end
+        return
+    end
+    -- Premier lancement, guide disparu ou guide d'une autre race
+    self:AutoSelectGuide()
+end
+
+-- stepIndex : un numéro d'étape, ou "auto" pour la reprise intelligente
+-- hold : reste sur cette étape même si elle est déjà faite (navigation manuelle)
+function PK:LoadGuide(id, stepIndex, hold)
+    local g = self.guides[id]
+    if not g then return end
+    local changed = self.char.guideId ~= id or stepIndex == 1 or stepIndex == "auto"
+    self.currentGuide = g
+    self.char.guideId = id
+    self.char.guideRev = g.rev
+    if changed then
+        self.char.skipped, self.char.reached = {}, {}
+    end
+    if stepIndex == "auto" then
+        self:ScanQuestLog()
+        local index, done = self:FindResumeIndex(g)
+        stepIndex = index
+        if index > 1 then
+            self:Print(LF("%s : %d étape(s) déjà faite(s), reprise à l'étape %d. Utilise < pour revenir en arrière.",
+                L(g.name or g.id), done, math.min(index, #g.steps)))
+        end
+    end
+    local i = math.max(1, math.min(stepIndex or 1, #g.steps))
+    while i < #g.steps and not self:IsStepApplicable(g.steps[i]) do i = i + 1 end
+    self.char.stepIndex = i
+    self.hold = hold and true or false
+    self.finished = false
+    self:BuildGuideQuestSet()
+    self:Refresh(true)
+end
+
+-- Ensemble des quêtes du guide (sert au filtre de l'auto-accept)
+function PK:BuildGuideQuestSet()
+    local set = {}
+    for _, step in ipairs(self.currentGuide.steps) do
+        for _, key in ipairs({ "accept", "complete", "turnin" }) do
+            for _, q in ipairs(step[key] or {}) do set[q] = true end
+        end
+    end
+    self.guideQuests = set
+end
+
+function PK:GetCurrentStep()
+    local g = self.currentGuide
+    if not g then return nil end
+    local i = self.char.stepIndex
+    return g.steps[i], i
+end
+
+-- Avance tant que l'étape courante est terminée ou ne concerne pas ce personnage
+function PK:Refresh(autoAdvance)
+    local g = self.currentGuide
+    if g then
+        if autoAdvance and not self.hold then
+            local i = self.char.stepIndex
+            while i <= #g.steps do
+                local step = g.steps[i]
+                if self:IsStepApplicable(step) and not self:IsStepDone(step, i) then break end
+                i = i + 1
+            end
+            if i > #g.steps then
+                self.char.stepIndex = #g.steps
+                self:OnGuideFinished()
+                return
+            end
+            self.char.stepIndex = i
+        end
+        self.finished = false
+    end
+    self:NotifyStepChange()
+    self:UpdateUI()
+    self:UpdateArrowTarget()
+    if self.BroadcastStep then self:BroadcastStep() end
+end
+
+-- Prévient les modules (chrono) quand l'étape affichée change
+function PK:NotifyStepChange()
+    local g = self.currentGuide
+    local key = g and (g.id .. ":" .. (self.finished and "fin" or self.char.stepIndex)) or nil
+    if key ~= self.lastStepKey then
+        local old = self.lastStepKey
+        self.lastStepKey = key
+        self.focus = nil
+        if self.OnStepChanged then self:OnStepChanged(old, key) end
+    end
+end
+
+function PK:OnGuideFinished()
+    local g = self.currentGuide
+    if g.next and self.guides[g.next] then
+        self:Print(LF("Guide « %s » terminé. Suite : %s", L(g.name or g.id), L(self.guides[g.next].name or g.next)))
+        self:LoadGuide(g.next, "auto")
+        return
+    end
+    if not self.finished then
+        self:Print(LF("Guide « %s » terminé !", L(g.name or g.id)))
+    end
+    self.finished = true
+    self:NotifyStepChange()
+    self:UpdateUI()
+    self:UpdateArrowTarget()
+    if self.BroadcastStep then self:BroadcastStep() end
+end
+
+function PK:SkipStep()
+    local _, i = self:GetCurrentStep()
+    if not i then return end
+    self.char.skipped[i] = true
+    self.hold = false
+    self:Refresh(true)
+end
+
+-- Guide qui mène à celui-ci (champ next), s'il existe
+function PK:GetPreviousGuide(g)
+    local fallback
+    for _, id in ipairs(self.guideOrder) do
+        local prev = self.guides[id]
+        if prev.next == g.id then
+            -- plusieurs guides peuvent mener ici (route humaine, route naine) : on garde celui de la race du joueur
+            if not prev.races or matches(prev.races, playerRace()) then return prev end
+            fallback = fallback or prev
+        end
+    end
+    return fallback
+end
+
+function PK:PreviousStep()
+    local g = self.currentGuide
+    if not g then return end
+    local i = self.char.stepIndex - 1
+    while i >= 1 and not self:IsStepApplicable(g.steps[i]) do i = i - 1 end
+    if i < 1 then
+        -- début du guide : on revient au guide précédent, là où il reste des choses à faire
+        local prev = self:GetPreviousGuide(g)
+        if not prev then return end
+        self:ScanQuestLog()
+        local index = self:FindResumeIndex(prev)
+        if index > #prev.steps then index = #prev.steps end
+        self:LoadGuide(prev.id, index, true)
+        self:Print(LF("Retour au guide « %s », étape %d.", L(prev.name or prev.id), self.char.stepIndex))
+        return
+    end
+    self.char.skipped[i] = nil
+    self.char.reached[i] = nil
+    self.char.stepIndex = i
+    self.finished = false
+    -- On reste sur cette étape jusqu'à une vraie progression (quête prise/rendue) ou "Suivant"
+    self.hold = true
+    self:Refresh(false)
+end
+
+-- Appelé par la flèche quand on arrive à destination
+function PK:OnArrived()
+    local step, i = self:GetCurrentStep()
+    if step and not hasConditions(step) and not step.manual and not self.char.reached[i] then
+        self.char.reached[i] = true
+        self.hold = false
+        self:Refresh(true)
+    end
+end
+
+---------------------------------------------------------------------------
+-- Événements de quête (regroupés pour éviter les rafraîchissements en rafale)
+---------------------------------------------------------------------------
+local pending = false
+local function scheduleRefresh()
+    if pending or not PK.currentGuide then return end
+    pending = true
+    C_Timer.After(0.1, function()
+        pending = false
+        PK:ScanQuestLog()
+        PK:Refresh(true)
+    end)
+end
+PK.ScheduleRefresh = scheduleRefresh
+
+PK:On("QUEST_LOG_UPDATE", scheduleRefresh)
+PK:On("UNIT_QUEST_LOG_CHANGED", function(_, unit) if unit == "player" then scheduleRefresh() end end)
+PK:On("QUEST_ACCEPTED", function() PK.hold = false; scheduleRefresh() end)
+PK:On("QUEST_TURNED_IN", function(_, questID)
+    if questID then turnedIn[questID] = true end
+    PK.hold = false
+    scheduleRefresh()
+end)
+PK:On("PLAYER_LEVEL_UP", scheduleRefresh)
+PK:On("HEARTHSTONE_BOUND", function()
+    local step = PK:GetCurrentStep()
+    if step and step.bind then
+        PK.boundSteps[step] = true
+        PK.hold = false
+    end
+    scheduleRefresh()
+end)
+
+-- Position d'une étape parmi celles qui concernent le joueur (compteur « Étape x / y ») : renvoie pos, total
+function PK:VisibleStepPos(g, index)
+    local pos, total = 0, 0
+    for k, s in ipairs(g and g.steps or {}) do
+        if self:IsStepApplicable(s) then
+            total = total + 1
+            if k <= (index or 0) then pos = total end
+        end
+    end
+    return math.max(pos, 1), total
+end

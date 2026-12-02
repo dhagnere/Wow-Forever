@@ -1,0 +1,415 @@
+-- TaverneRoutes - Guidage : transforme chaque étape en consignes claires
+-- (quoi faire, sur qui, où, à qui rendre ensuite, ce qu'on peut finir sur le chemin)
+local _, PK = ...
+local L, LF = PK.L, PK.LF
+
+local C_ACT, C_DONE, C_TODO, C_DIM, C_HOW, C_WAY =
+    "|cffffd100", "|cff40ff40", "|cffffffff", "|cff9a9a9a", "|cffc8c8ff", "|cff7fd4ff"
+
+local function join(list, sep)
+    return table.concat(list, sep or ", ")
+end
+
+-- noms venant des données (monstres, objets, PNJ) : traduits à l'affichage
+local function joinL(list)
+    local out = {}
+    for i, name in ipairs(list) do out[i] = L(name) end
+    return table.concat(out, ", ")
+end
+
+-- « Tuer : Vermine kobold » / « Poussière d'or sur : Mineur kobold, Tunnelier kobold »
+function PK:HowLines(q)
+    local out = {}
+    for _, h in ipairs(self.questHow and self.questHow[q] or {}) do
+        local kind, item, names = h[1], h[2], h[3] or {}
+        if kind == "kill" and #names > 0 then
+            out[#out + 1] = LF("Tuer : %s", joinL(names))
+        elseif kind == "loot" then
+            out[#out + 1] = LF("%s sur : %s", item and L(item) or L("Objet"), joinL(names))
+        elseif kind == "ground" then
+            out[#out + 1] = LF("%s : à ramasser au sol (%s)", item and L(item) or L("Objet"), joinL(names))
+        elseif kind == "use" and #names > 0 then
+            out[#out + 1] = LF("Utiliser : %s", joinL(names))
+        elseif kind == "item" and item then
+            out[#out + 1] = LF("Récupérer : %s", L(item))
+        elseif kind == "explore" then
+            out[#out + 1] = L("Explorer l'endroit indiqué par la flèche")
+        end
+    end
+    return out
+end
+
+local function shorten(text, n)
+    if not text or #text <= n then return text end
+    local cut = text:sub(1, n)
+    cut = cut:gsub("[^%s]*$", "")
+    return cut .. "…"
+end
+
+-- Prochaine étape où une de ces quêtes est rendue (pour annoncer « ensuite, rends à … »)
+function PK:NextTurnIn(quests, fromIndex)
+    local g = self.currentGuide
+    if not g then return nil end
+    local want = {}
+    for _, q in ipairs(quests) do want[q] = true end
+    for i = fromIndex + 1, #g.steps do
+        local s = g.steps[i]
+        if self:IsStepApplicable(s) then
+            for _, q in ipairs(s.turnin or {}) do
+                if want[q] then return s, i end
+            end
+        end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Sur le chemin : quêtes en cours dont la zone est proche du trajet
+---------------------------------------------------------------------------
+local function worldOf(map, x, y)
+    if not (C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D) then return nil end
+    local cont, pos = C_Map.GetWorldPosFromMapPos(map, CreateVector2D(x / 100, y / 100))
+    if cont and pos then
+        local wx, wy = pos:GetXY()
+        return cont, wx, wy
+    end
+end
+
+local function distToSegment(px, py, ax, ay, bx, by)
+    local dx, dy = bx - ax, by - ay
+    local len2 = dx * dx + dy * dy
+    local t = len2 > 0 and math.max(0, math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) or 0
+    local cx, cy = ax + t * dx, ay + t * dy
+    return math.sqrt((px - cx) ^ 2 + (py - cy) ^ 2)
+end
+
+-- renvoie { { q = id, title = nom }, ... } (3 au plus)
+function PK:OnTheWay(step)
+    if not self.questArea then return {} end
+    local cont, px, py = self:GetPlayerWorldPos()
+    local target = self:GetTarget()
+    if not cont or not target or target.cont ~= cont then return {} end
+    local here = {}
+    for _, q in ipairs(step.complete or {}) do here[q] = true end
+    for _, q in ipairs(step.accept or {}) do here[q] = true end
+    local found = {}
+    for q, entry in pairs(self.questLog) do
+        local area = self.questArea[q]
+        if area and not entry.complete and not here[q] then
+            local c, ax, ay = worldOf(area[1], area[2], area[3])
+            if c == cont then
+                local d
+                if step.complete then
+                    -- étape de combat : autres quêtes dans le même coin
+                    d = math.sqrt((ax - target.wx) ^ 2 + (ay - target.wy) ^ 2)
+                else
+                    d = distToSegment(ax, ay, px, py, target.wx, target.wy)
+                end
+                if d < 220 then found[#found + 1] = { q = q, title = entry.title, d = d } end
+            end
+        end
+    end
+    table.sort(found, function(a, b) return a.d < b.d end)
+    while #found > 3 do table.remove(found) end
+    return found
+end
+
+---------------------------------------------------------------------------
+-- Vue d'une étape, organisée pour la lecture :
+--   action (grande ligne) / où / alertes / quêtes et objectifs / pied (ensuite, sur le chemin)
+---------------------------------------------------------------------------
+local ICON = {
+    accept = "Interface\\GossipFrame\\AvailableQuestIcon",
+    turnin = "Interface\\GossipFrame\\ActiveQuestIcon",
+    fight = "Interface\\CURSOR\\Attack",
+    hearth = "Interface\\Icons\\INV_Misc_Rune_01",
+    death = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull",
+    go = "Interface\\Icons\\Ability_Tracking",
+    level = "Interface\\GossipFrame\\TrainerGossipIcon",
+    map = "Interface\\Icons\\INV_Misc_Map_01",
+    skull = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull",
+    warn = "Interface\\DialogFrame\\UI-Dialog-Icon-AlertNew",
+    ok = "Interface\\RaidFrame\\ReadyCheck-Ready",
+    todo = "Interface\\RaidFrame\\ReadyCheck-Waiting",
+    group = "Interface\\GroupFrame\\UI-Group-LeaderIcon",
+}
+local function icon(name, size) return "|T" .. ICON[name] .. ":" .. (size or 14) .. "|t" end
+PK.Icon = icon
+
+-- « Vermine kobold tuée : 4/10 » -> « 4/10 Vermine kobold tuée » coloré selon l'avancement
+local function formatObjective(text, done)
+    local label, have, need = (text or ""):match("^(.-)%s*:%s*(%d+)%s*/%s*(%d+)$")
+    if not label then return (done and C_DONE or C_TODO) .. text .. "|r" end
+    have, need = tonumber(have), tonumber(need)
+    local r = need > 0 and have / need or 1
+    local col = done and C_DONE or (r >= 0.5 and "|cffffd100" or "|cffff8060")
+    return string.format("%s%d/%d|r  %s%s|r", col, have, need, done and C_DONE or C_TODO, label)
+end
+
+function PK:BuildStepView(step, index)
+    -- chaînes (chat, tests) + données structurées (fenêtre) : alertItems, questItems
+    local v = { alerts = {}, quests = {}, footer = {}, alertItems = {}, questItems = {}, upcoming = {} }
+    local npc = step.npc and L(step.npc)
+    local function alert(text, kind, plain)
+        v.alerts[#v.alerts + 1] = text
+        v.alertItems[#v.alertItems + 1] = { kind = kind or "info", text = plain or text }
+    end
+    local function quest(text) v.quests[#v.quests + 1] = text end
+    local function qitem(t) v.questItems[#v.questItems + 1] = t; return t end
+
+    -- 1. action
+    local n = 0
+    local function act(kind, iconName, text)
+        v.kind, v.icon, v.actionText = kind, ICON[iconName], text
+        v.action = icon(iconName, 18) .. " " .. text
+    end
+    if step.deathskip then
+        act("deathskip", "death", L("Meurs ici"))
+    elseif step.bind then
+        act("hearth", "hearth", npc and LF("Lier la pierre de foyer : %s", npc) or L("Lier la pierre de foyer"))
+    elseif step.hearth then
+        act("hearth", "hearth", L("Utiliser la pierre de foyer"))
+    elseif step.turnin and step.accept then
+        act("turnin", "turnin", npc and LF("Rendre et reprendre : %s", npc) or L("Rendre et reprendre : PNJ"))
+    elseif step.turnin then
+        act("turnin", "turnin", npc and LF("Rendre à %s", npc) or L("Rendre à ce PNJ"))
+    elseif step.accept then
+        n = #step.accept
+        if n > 1 then
+            act("accept", "accept", npc and LF("Prendre %d quêtes chez %s", n, npc) or LF("Prendre %d quêtes chez ce PNJ", n))
+        else
+            act("accept", "accept", npc and LF("Prendre chez %s", npc) or L("Prendre chez ce PNJ"))
+        end
+    elseif step.block and step.dungeon then
+        act("fight", "group", LF("Donjon : %s", self:DungeonName(step.dungeon)))
+    elseif step.complete then
+        -- le nom de la quête en titre (« Objectifs à faire » seulement si l'étape n'en cite aucune)
+        local qs = type(step.complete) == "table" and step.complete or { step.complete }
+        if #qs == 0 then
+            act("fight", "fight", L("Objectifs à faire"))
+        elseif #qs == 1 then
+            act("fight", "fight", self:GetQuestName(qs[1]))
+        elseif #qs == 2 then
+            act("fight", "fight", self:GetQuestName(qs[1]) .. " · " .. self:GetQuestName(qs[2]))
+        else
+            act("fight", "fight", LF("%s (+%d)", self:GetQuestName(qs[1]), #qs - 1))
+        end
+    elseif step.level then
+        act("level", "level", LF("Monter niveau %d", step.level))
+    elseif step.at then
+        act("go", "go", L("Aller à destination"))
+    else
+        act("go", "go", L("À faire"))
+    end
+
+    -- 2. où
+    if step.at then
+        local map = step.map or (self.currentGuide and self.currentGuide.map)
+        local zone = (self.profMapNames and map and self.profMapNames[map] and L(self.profMapNames[map])) or ""
+        local dist = self.GetTargetVector and self:GetTargetVector()
+        v.where = string.format("%s %s%s%.0f, %.0f%s", icon("map", 13), zone, zone ~= "" and "  " or "",
+            step.at[1], step.at[2], dist and string.format("  ·  %d m", math.floor(dist)) or "")
+        v.whereZone, v.whereX, v.whereY, v.dist = zone, step.at[1], step.at[2], dist
+    end
+    v.note = step.text and L(step.text)
+    if v.note and step.mapfix and PK.MapFixText then v.note = PK:MapFixText(step, v.note) end
+    -- maître de classe : les sorts que tu vas apprendre
+    if self.IsTrainerStep and self:IsTrainerStep(step) and (not step.class or step.class == select(2, UnitClass("player"))) then
+        local t = self:TrainerSpellsText()
+        if t then v.note = (v.note and (v.note .. "\n") or "") .. t end
+    end
+    if step.deathskip then
+        local mins = self.ResSicknessMinutes and self:ResSicknessMinutes() or 0
+        local cost = mins == 0 and L("pas de Mal de la résurrection à ton niveau")
+            or LF("Mal de la résurrection %d min et -25 %% de durabilité : rends tes quêtes pendant ce temps", mins)
+        v.note = LF("Raccourci : meurs (chute, monstres plus forts), libère ton esprit et ressuscite auprès du gardien des âmes. Tu réapparais à côté de la prochaine étape, environ %d m de trajet en moins (%s).", step.deathskip, cost)
+    end
+
+    -- 3. alertes
+    if step.danger then
+        local danger = L(step.danger)
+        alert(icon("skull", 14) .. " |cffff4040" .. danger .. "|r", "danger", danger)
+    end
+    local pq, parea
+    if self.PendingObjective then pq, parea = self:PendingObjective(step) end
+    if pq then
+        local t = LF("Objectifs de « %s » pas finis : fais-les d'abord (%.0f, %.0f), la flèche t'y emmène.",
+            self:GetQuestName(pq), parea[2], parea[3])
+        alert(icon("warn", 14) .. " |cffffd100" .. t .. "|r", "warn", t)
+    end
+    -- quête prise pour un donjon : rappeler qu'il faut un groupe (le joueur peut être seul avec l'option forcée)
+    if step.dungeon and not step.block and (step.accept or step.complete) and not (self.currentGuide and self.currentGuide.kind == "dungeon")
+        and (self.GroupSize and self:GroupSize() or 1) < 3 then
+        alert(L("Quête de donjon, prévue en groupe : |cffffff00/tr donjon passer|r si tu ne le fais pas."), "group")
+    end
+    if step.block and step.dungeon and self.DungeonBlockLines then
+        self:DungeonBlockLines(step, function(t, done, info)
+            if done == false then alert(icon("warn", 14) .. " |cffffd100" .. t .. "|r", "warn", t)
+            else alert(t, "group") end
+        end)
+    end
+    local lvl = UnitLevel("player") or 1
+    for _, q in ipairs(step.accept or {}) do
+        local req = self.questReq and self.questReq[q]
+        if req and req > lvl and not self:IsAccepted(q) then
+            local t = LF("Niveau %d requis pour « %s » (tu es %d) : tue des monstres autour, ou > pour passer.",
+                req, self:GetQuestName(q), lvl)
+            alert(icon("warn", 14) .. " |cffff8040" .. t .. "|r", "warn", t)
+        end
+    end
+    local mate = self.IsCompanionStep and self:IsCompanionStep(step)
+    if mate then
+        local t = LF("Pour %s (%s) : accompagne-le, ou > pour passer.",
+            mate.name or "?", string.lower(L(self.CLASS_FR[mate.class] or mate.class or "")))
+        alert(icon("group", 14) .. " |cff80c0ff" .. t .. "|r", "info", t)
+    end
+    if step.group then
+        local t = LF("Quête de groupe (%d joueurs ou plus, dont un tank ou un soigneur)", step.group)
+        alert(icon("group", 14) .. " |cffc080ff" .. t .. "|r", "group", t)
+    end
+    if step.hearth then
+        local cd = self:GetHearthCooldown()
+        if cd <= 0 then alert(icon("ok", 14) .. " " .. C_DONE .. L("Pierre de foyer prête") .. "|r", "ok", L("Pierre de foyer prête"))
+        else
+            local t = LF("Pierre de foyer dans %d min : fais la route à pied", math.ceil(cd / 60))
+            alert(icon("warn", 14) .. " |cffff4040" .. t .. "|r", "danger", t)
+        end
+    end
+
+    if self.DeathSkipAdvice and not step.deathskip then
+        local ds = self:DeathSkipAdvice()
+        if ds then alert(icon("warn", 14) .. " |cffc8a8ff" .. ds .. "|r", "info", ds) end
+    end
+
+    -- 4. quêtes
+    local function check(done) return icon(done and "ok" or "todo", 14) .. " " end
+    -- chaque ligne dit son état en clair : à rendre / rendue, à prendre / prise, à faire / finie
+    local function state(done, todoWord, doneWord)
+        return done and ("|cff40ff40" .. LF("%s :", doneWord) .. "|r ") or ("|cffffd100" .. LF("%s :", todoWord) .. "|r ")
+    end
+    for _, q in ipairs(step.turnin or {}) do
+        local done = self:IsTurnedIn(q)
+        quest(check(done) .. state(done, L("À rendre"), L("Rendue")) .. (done and C_DIM or C_TODO) .. self:GetQuestName(q) .. "|r")
+        qitem({ q = q, done = done, state = done and L("Rendue") or L("À rendre"), name = self:GetQuestName(q), kind = "turnin" })
+    end
+    for _, q in ipairs(step.accept or {}) do
+        local done = self:IsAccepted(q)
+        quest(check(done) .. state(done, L("À prendre"), L("Prise")) .. (done and C_DIM or C_TODO) .. self:GetQuestName(q) .. "|r")
+        local it = qitem({ q = q, done = done, state = done and L("Prise") or L("À prendre"), name = self:GetQuestName(q), kind = "accept", subs = {} })
+        local goal = self.questGoal and self.questGoal[q] and L(self.questGoal[q])
+        if goal and not done and n <= 2 then
+            quest("      " .. C_DIM .. shorten(goal, 80) .. "|r")
+            it.subs[1] = shorten(goal, 110)
+        end
+    end
+    for _, q in ipairs(step.complete or {}) do
+        local done = self:IsObjectivesDone(q)
+        local objs = (not done) and (self:GetObjectives(q) or {}) or {}
+        local it = qitem({ q = q, done = done, state = done and L("Finie") or L("À faire"), name = self:GetQuestName(q), kind = "complete",
+                           objs = {}, subs = {} })
+        local th, tn = 0, 0
+        for _, obj in ipairs(objs) do
+            local label, have, need = (obj.text or ""):match("^(.-)%s*:%s*(%d+)%s*/%s*(%d+)%s*$")
+            it.objs[#it.objs + 1] = { text = label or obj.text, have = tonumber(have), need = tonumber(need), done = obj.done }
+            if have then th, tn = th + math.min(tonumber(have), tonumber(need)), tn + tonumber(need) end
+        end
+        if tn > 0 then it.have, it.need = th, tn end
+        if #objs == 1 then
+            -- un seul objectif : décompte sur la même ligne que la quête
+            local have, need = (objs[1].text or ""):match("(%d+)%s*/%s*(%d+)%s*$")
+            local count = have and string.format("%s%s/%s|r", (tonumber(have) / math.max(1, tonumber(need)) >= 0.5) and "|cffffd100" or "|cffff8060", have, need)
+            quest(check(done) .. state(done, L("À faire"), L("Finie")) .. C_TODO .. self:GetQuestName(q) .. "|r   " .. (count or formatObjective(objs[1].text, objs[1].done)))
+        else
+            quest(check(done) .. state(done, L("À faire"), L("Finie")) .. (done and C_DIM or C_TODO) .. self:GetQuestName(q) .. "|r")
+            for _, obj in ipairs(objs) do quest("      " .. formatObjective(obj.text, obj.done)) end
+        end
+        if not done then
+            for _, how in ipairs(self:HowLines(q)) do
+                quest("      |cff8f9ac8" .. how .. "|r")
+                it.subs[#it.subs + 1] = how
+            end
+        end
+    end
+    if step.level then
+        local ok = lvl >= step.level
+        quest(check(ok) .. (ok and C_DONE or C_TODO) .. LF("Niveau %d", step.level) .. "|r" .. (ok and "" or (C_DIM .. LF("  (tu es %d)", lvl) .. "|r")))
+        qitem({ done = ok, state = ok and L("Atteint") or LF("Tu es %d", lvl), name = LF("Niveau %d", step.level), kind = "level" })
+    end
+    if step.bind then
+        local ok = self:IsBound(step)
+        quest(check(ok) .. (ok and C_DONE or C_TODO) .. L("Pierre de foyer liée ici") .. "|r")
+        qitem({ done = ok, state = ok and L("Liée") or L("À faire"), name = L("Pierre de foyer liée ici"), kind = "bind" })
+    end
+
+    -- 5. pied : ensuite, sur le chemin
+    if step.complete then
+        local nextStep = self:NextTurnIn(step.complete, index)
+        if nextStep and nextStep.npc then v.footer[#v.footer + 1] = LF("Ensuite : rendre à %s", L(nextStep.npc)) end
+    end
+    local way = self:OnTheWay(step)
+    if #way > 0 then
+        local names = {}
+        for _, w in ipairs(way) do names[#names + 1] = w.title or self:GetQuestName(w.q) end
+        v.footer[#v.footer + 1] = step.complete and LF("Dans le coin : %s", table.concat(names, ", "))
+            or LF("Sur le chemin : %s", table.concat(names, ", "))
+    end
+    return v
+end
+
+-- Version texte (une ligne par élément), pour le chat et les tests
+function PK:DescribeStep(step, index)
+    local v = self:BuildStepView(step, index)
+    local out = { C_ACT .. v.action .. "|r" }
+    if v.where then out[#out + 1] = C_WAY .. v.where .. "|r" end
+    if v.note then out[#out + 1] = C_DIM .. v.note .. "|r" end
+    for _, a in ipairs(v.alerts) do out[#out + 1] = a end
+    for _, q in ipairs(v.quests) do out[#out + 1] = q end
+    for _, f in ipairs(v.footer) do out[#out + 1] = C_DIM .. f .. "|r" end
+    return out
+end
+
+-- Résumé d'une ligne pour l'aperçu des étapes suivantes
+function PK:SummarizeStep(step)
+    local parts = {}
+    if step.deathskip then return L("Meurs ici (raccourci vers le cimetière)") end
+    if step.bind then return step.npc and LF("Lier la pierre de foyer (%s)", L(step.npc)) or L("Lier la pierre de foyer") end
+    if step.hearth then return L("Pierre de foyer") end
+    if step.turnin then
+        local names = {}
+        for _, q in ipairs(step.turnin) do names[#names + 1] = self:GetQuestName(q) end
+        parts[#parts + 1] = step.npc and LF("Rendre %s à %s", join(names), L(step.npc)) or LF("Rendre %s", join(names))
+    end
+    if step.accept then
+        local names = {}
+        for _, q in ipairs(step.accept) do names[#names + 1] = self:GetQuestName(q) end
+        if step.turnin then
+            parts[#parts + 1] = LF("prendre %s", join(names))
+        elseif step.npc then
+            parts[#parts + 1] = LF("Prendre %s chez %s", join(names), L(step.npc))
+        else
+            parts[#parts + 1] = LF("Prendre %s", join(names))
+        end
+    end
+    if step.complete then
+        local names = {}
+        for _, q in ipairs(step.complete) do names[#names + 1] = self:GetQuestName(q) end
+        parts[#parts + 1] = LF("Faire %s", join(names))
+    end
+    if step.level then parts[#parts + 1] = LF("Niveau %d", step.level) end
+    if #parts == 0 then
+        local t = step.text and L(step.text)
+        if t and step.mapfix and PK.MapFixText then t = PK:MapFixText(step, t) end
+        return t or L("Aller à destination")
+    end
+    return table.concat(parts, ", ")
+end
+
+-- Icône et couleur d'une étape (aperçu « Ensuite »)
+function PK:StepIcon(step)
+    if step.bind or step.hearth then return ICON.hearth end
+    if step.turnin then return ICON.turnin end
+    if step.accept then return ICON.accept end
+    if step.complete then return ICON.fight end
+    if step.level then return ICON.level end
+    return ICON.go
+end
+PK.ICONS = ICON

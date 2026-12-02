@@ -1,0 +1,15 @@
+<Bindings>
+	<Binding name="TAVERNEROUTES_NEXT" header="TAVERNEROUTES" category="ADDONS">TaverneRoutes_Binding("next")</Binding>
+	<Binding name="TAVERNEROUTES_PREV" category="ADDONS">TaverneRoutes_Binding("prev")</Binding>
+	<Binding name="TAVERNEROUTES_TOGGLE" category="ADDONS">TaverneRoutes_Binding("toggle")</Binding>
+	<Binding name="TAVERNEROUTES_HUB" category="ADDONS">TaverneRoutes_Binding("hub")</Binding>
+	<Binding name="TAVERNEROUTES_GEAR_EQUIP" category="ADDONS">TaverneRoutes_Binding("equip")</Binding>
+	<Binding name="TAVERNEROUTES_GEAR_SKIP" category="ADDONS">TaverneRoutes_Binding("skipgear")</Binding>
+	<Binding name="TAVERNEROUTES_SHARE" category="ADDONS">TaverneRoutes_Binding("share")</Binding>
+	<Binding name="TAVERNEROUTES_LFG" category="ADDONS">TaverneRoutes_Binding("lfg")</Binding>
+	<Binding name="TAVERNEROUTES_ARROW" category="ADDONS">TaverneRoutes_Binding("arrow")</Binding>
+	<Binding name="CLICK TaverneRoutesItemButton:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK TaverneRoutesTargetButton:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK TaverneRoutesStarterButton:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK TaverneRoutesHearthButton:LeftButton" category="ADDONS"/>
+</Bindings>
