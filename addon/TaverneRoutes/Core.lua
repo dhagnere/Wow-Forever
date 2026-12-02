@@ -164,7 +164,7 @@ PK:On("PLAYER_LOGIN", function()
         PK:Print(L("|cffffd100WoW Forever :|r les statistiques des objets viennent maintenant du jeu de la sortie. Les guides sont encore basés sur la bêta : ils seront mis à jour dès que les données des quêtes de la sortie seront publiées."))
     end
 end)
-PK.FOREVER_BETA_DATA = false -- données de la sortie (relevé Wowhead du 10 novembre 2026, Questie aca0da1)
+PK.FOREVER_BETA_DATA = false -- données de la sortie (relevé en jeu par TaverneTrace, Questie aca0da1)
 
 -- Une seule fois par nouvelle version : nouveautés et signalement des bugs
 function PK:ShowVersionNotes()
