@@ -4,6 +4,21 @@ Enregistreur de routes pour **TaverneRoutes** : joue normalement, TaverneTrace n
 
 Depuis TaverneRoutes, l'onglet **Enregistrer** reprend ces routes : démarrer ou arrêter l'enregistrement, charger une route dans TaverneRoutes et l'exporter, sans quitter le panneau.
 
+## Mes routes : retrouver, renommer et exporter
+
+Chaque route porte un nom lisible, fait des zones traversées, des niveaux et de la classe
+(« Clairières de Tirisfal → Forêt des Pins-Argentés · niv. 5-12 · Démoniste ») ; les routes plus anciennes,
+appelées « Ma route — … », sont renommées ainsi au chargement.
+
+- **Clic droit sur l'icône de TaverneTrace** (ou `/tt routes`) : fenêtre « Mes routes », de la plus récente à la plus
+  ancienne, avec une recherche par nom ou par zone, et pour chaque route **Exporter**, **Charger**, **Renommer**,
+  **Suppr.** (deux clics) ; **Tout exporter** donne toutes les routes affichées d'un coup.
+- Dans le chat, le numéro suffit : `/tt liste` (ou `/tt liste pins` pour filtrer), puis `/tt export 2`,
+  `/tt charger 2`, `/tt renommer 2 Départ du démoniste`, `/tt supprimer 2`, `/tt export tout`. Un bout du nom marche
+  aussi : `/tt export pins`.
+- Dans TaverneRoutes, l'onglet **Enregistrer** range les routes par date et ouvre la même fenêtre
+  (« Toutes mes routes »).
+
 ## Nouveautés 1.6.0 : le guide de classe de RXPGuides, relevé tel quel et suivi dans TaverneRoutes
 
 **Relevé.** Avec RXPGuides installé, TaverneTrace garde exactement ce que RXPGuides tire de chacun de ses guides :
@@ -147,10 +162,12 @@ Dans un donjon ou un raid, chaque corps fouillé (et chaque coffre de fin de ren
 | `/tt note <texte>` | Commenter la dernière étape |
 | `/tt annuler` | Retirer la dernière étape |
 | `/tt abandonner` | Abandonner l'enregistrement en cours |
-| `/tt liste` | Lister les routes enregistrées |
-| `/tt charger [id]` | Charger une route dans TaverneRoutes |
-| `/tt export [id]` | Code Lua du guide à copier |
-| `/tt supprimer <id>` | Supprimer une route |
+| `/tt routes` | Fenêtre « Mes routes » (aussi clic droit sur l'icône) : chercher, exporter, charger, renommer, supprimer |
+| `/tt liste [mot]` | Routes numérotées, de la plus récente à la plus ancienne (mot : filtre) |
+| `/tt charger [n°, nom]` | Charger une route dans TaverneRoutes (sans rien : la dernière) |
+| `/tt export [n°, nom, tout]` | Code Lua du guide à copier |
+| `/tt renommer <n°> [nom]` | Donner un nom à une route (sans nom : nom automatique) |
+| `/tt supprimer <n°, nom>` | Supprimer une route |
 | `/tt statut` | État de l'enregistrement |
 | `/tt niveaux` | Enregistrer ou non les montées de niveau |
 | `/tt messages` | Une ligne dans la discussion à chaque étape, ou rien (pour filmer) |

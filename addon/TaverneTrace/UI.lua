@@ -79,7 +79,7 @@ local function createMinimapButton(key, defaultAngle, onClick, onRightClick)
             elseif TT.db.lastId then
                 GameTooltip:AddLine("Maj + clic : ouvrir la dernière route dans TaverneRoutes", 0.4, 1, 0.4)
             end
-            GameTooltip:AddLine("Clic droit : exporter la dernière route", 0.75, 0.75, 0.75)
+            GameTooltip:AddLine("Clic droit : mes routes (exporter, charger, renommer)", 0.75, 0.75, 0.75)
         end
         GameTooltip:AddLine("Glisser : déplacer autour de la minicarte", 0.6, 0.6, 0.6)
         GameTooltip:Show()
@@ -127,7 +127,7 @@ function TT:BuildMinimapButtons()
         function()
             if IsShiftKeyDown and IsShiftKeyDown() then self:StopEtCharger() else self:Toggle() end
         end,
-        function() self:Export() end)
+        function() self:OuvrirRoutes() end)
 
     if self.db.hideButtons then
         self.buttons.routes:Hide()
@@ -294,4 +294,190 @@ function TT:ShowExportWindow(guide)
         exportFrame.scroll:SetVerticalScroll(0)
     end
     exportFrame:Show()
+end
+
+---------------------------------------------------------------------------
+-- Fenêtre « Mes routes » : toutes les routes enregistrées, de la plus récente à la plus ancienne
+---------------------------------------------------------------------------
+
+local routesFrame
+local LIGNE = 30
+
+StaticPopupDialogs = StaticPopupDialogs or {}
+StaticPopupDialogs["TAVERNETRACE_RENOMMER"] = {
+    text = "Nouveau nom de la route (vide : nom automatique) :",
+    button1 = ACCEPT or "Valider", button2 = CANCEL or "Annuler",
+    hasEditBox = true, editBoxWidth = 320,
+    OnShow = function(self, id)
+        local g = TT.db.routes[id]
+        local box = self.editBox or self.EditBox
+        if box and g then box:SetText(g.name or ""); box:HighlightText() end
+    end,
+    OnAccept = function(self, id)
+        local box = self.editBox or self.EditBox
+        TT:RenommerRoute(id .. " " .. ((box and box:GetText()) or ""))
+    end,
+    EditBoxOnEnterPressed = function(self)
+        local parent = self:GetParent()
+        TT:RenommerRoute(parent.data .. " " .. (self:GetText() or ""))
+        parent:Hide()
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
+
+local function bouton(parent, texte, largeur, action)
+    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    b:SetSize(largeur, 22)
+    b:SetText(texte)
+    b:SetScript("OnClick", action)
+    return b
+end
+
+local function creerLigne(frame, i)
+    local row = CreateFrame("Frame", nil, frame.contenu)
+    row:SetHeight(LIGNE)
+    row:SetPoint("TOPLEFT", 0, -(i - 1) * LIGNE)
+    row:SetPoint("RIGHT", frame.contenu, "RIGHT", 0, 0)
+    local fond = row:CreateTexture(nil, "BACKGROUND")
+    fond:SetAllPoints()
+    fond:SetColorTexture(1, 1, 1, i % 2 == 0 and 0.04 or 0)
+
+    row.num = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    row.num:SetPoint("LEFT", 4, 0)
+    row.num:SetWidth(22)
+    row.num:SetJustifyH("RIGHT")
+    row.nom = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    row.nom:SetPoint("TOPLEFT", 32, -3)
+    row.nom:SetWidth(390)
+    row.nom:SetJustifyH("LEFT")
+    row.nom:SetWordWrap(false)
+    row.info = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    row.info:SetPoint("TOPLEFT", row.nom, "BOTTOMLEFT", 0, -1)
+    row.info:SetJustifyH("LEFT")
+
+    row.suppr = bouton(row, "Suppr.", 58, function(self)
+        local id = row.routeId
+        if not id then return end
+        -- deux clics pour supprimer : la route n'est pas récupérable
+        if self.confirme == id then
+            self.confirme = nil
+            TT:DeleteRoute(id)
+        else
+            self.confirme = id
+            self:SetText("Sûr ?")
+            C_Timer.After(3, function() if self.confirme == id then self.confirme = nil; self:SetText("Suppr.") end end)
+        end
+    end)
+    row.suppr:SetPoint("RIGHT", -2, 0)
+    row.renommer = bouton(row, "Renommer", 76, function()
+        if row.routeId then StaticPopup_Show("TAVERNETRACE_RENOMMER", nil, nil, row.routeId) end
+    end)
+    row.renommer:SetPoint("RIGHT", row.suppr, "LEFT", -2, 0)
+    row.charger = bouton(row, "Charger", 66, function() if row.routeId then TT:LoadRoute(row.routeId) end end)
+    row.charger:SetPoint("RIGHT", row.renommer, "LEFT", -2, 0)
+    row.exporter = bouton(row, "Exporter", 70, function() if row.routeId then TT:Export(row.routeId) end end)
+    row.exporter:SetPoint("RIGHT", row.charger, "LEFT", -2, 0)
+    return row
+end
+
+local function creerFenetreRoutes()
+    local frame = CreateFrame("Frame", "TaverneTraceRoutesFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    frame:SetSize(760, 470)
+    frame:SetPoint("CENTER")
+    frame:SetFrameStrata("DIALOG")
+    frame:SetClampedToScreen(true)
+    frame:EnableMouse(true)
+    frame:SetMovable(true)
+    frame:RegisterForDrag("LeftButton")
+    frame:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    frame:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    if frame.SetBackdrop then
+        frame:SetBackdrop({
+            bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+            edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+            tile = true, tileSize = 32, edgeSize = 32,
+            insets = { left = 11, right = 12, top = 12, bottom = 11 },
+        })
+    end
+    tinsert(UISpecialFrames, "TaverneTraceRoutesFrame") -- Échap ferme la fenêtre
+
+    frame.title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    frame.title:SetPoint("TOP", 0, -16)
+    frame.title:SetText("Mes routes")
+
+    local libelle = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    libelle:SetPoint("TOPLEFT", 22, -46)
+    libelle:SetText("Chercher (nom, zone) :")
+    local filtre = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
+    filtre:SetSize(220, 20)
+    filtre:SetPoint("LEFT", libelle, "RIGHT", 10, 0)
+    filtre:SetAutoFocus(false)
+    filtre:SetScript("OnTextChanged", function() TT:RafraichirRoutes() end)
+    filtre:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    frame.filtre = filtre
+    frame.compte = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    frame.compte:SetPoint("LEFT", filtre, "RIGHT", 12, 0)
+
+    local scroll = CreateFrame("ScrollFrame", nil, frame)
+    scroll:SetPoint("TOPLEFT", 18, -72)
+    scroll:SetPoint("BOTTOMRIGHT", -18, 52)
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(self, delta)
+        local cur = (self.GetVerticalScroll and self:GetVerticalScroll()) or 0
+        local max = (self.GetVerticalScrollRange and self:GetVerticalScrollRange()) or 0
+        cur = cur - delta * LIGNE * 2
+        if cur < 0 then cur = 0 elseif cur > max then cur = max end
+        if self.SetVerticalScroll then self:SetVerticalScroll(cur) end
+    end)
+    local contenu = CreateFrame("Frame", nil, scroll)
+    contenu:SetSize(720, 10)
+    scroll:SetScrollChild(contenu)
+    frame.scroll, frame.contenu, frame.lignes = scroll, contenu, {}
+
+    frame.vide = contenu:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+    frame.vide:SetPoint("TOPLEFT", 8, -8)
+    frame.vide:SetText("Aucune route. Clic sur l'icône de TaverneTrace pour en enregistrer une.")
+
+    local fermer = bouton(frame, "Fermer", 100, function() frame:Hide() end)
+    fermer:SetPoint("BOTTOMRIGHT", -16, 14)
+    local tout = bouton(frame, "Tout exporter", 120, function() TT:ExportTout(frame.filtre:GetText()) end)
+    tout:SetPoint("RIGHT", fermer, "LEFT", -6, 0)
+    local aide = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    aide:SetPoint("BOTTOMLEFT", 22, 20)
+    aide:SetPoint("RIGHT", tout, "LEFT", -10, 0)
+    aide:SetJustifyH("LEFT")
+    aide:SetText("Le numéro sert aussi dans le chat : /tt export 2, /tt charger 2. « Tout exporter » suit le filtre.")
+    return frame
+end
+
+function TT:RafraichirRoutes()
+    local frame = routesFrame
+    if not (frame and frame:IsShown()) then return end
+    local numeros = {}
+    for i, g in ipairs(self:RoutesTriees()) do numeros[g.id] = i end
+    local liste = self:RoutesTriees(frame.filtre:GetText())
+    for i, g in ipairs(liste) do
+        local row = frame.lignes[i] or creerLigne(frame, i)
+        frame.lignes[i] = row
+        row.routeId = g.id
+        row.num:SetText(numeros[g.id] .. ".")
+        row.nom:SetText(g.name or g.id)
+        row.info:SetText(self:InfoRoute(g) .. (g.id == self.db.lastId and " · dernière enregistrée" or ""))
+        row.suppr.confirme = nil
+        row.suppr:SetText("Suppr.")
+        row:Show()
+    end
+    for i = #liste + 1, #frame.lignes do frame.lignes[i].routeId = nil; frame.lignes[i]:Hide() end
+    frame.contenu:SetHeight(math.max(10, #liste * LIGNE))
+    frame.vide:SetShown(#liste == 0)
+    local total = 0
+    for _ in pairs(self.db.routes or {}) do total = total + 1 end
+    frame.compte:SetText(#liste == total and (total .. " route(s)") or (#liste .. " / " .. total .. " route(s)"))
+end
+
+function TT:OuvrirRoutes(filtre)
+    if not routesFrame then routesFrame = creerFenetreRoutes() end
+    routesFrame:Show()
+    routesFrame.filtre:SetText(filtre or "")
+    self:RafraichirRoutes()
 end

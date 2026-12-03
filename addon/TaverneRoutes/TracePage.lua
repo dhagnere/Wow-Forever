@@ -41,10 +41,15 @@ function PK:BuildTracePage(p, w)
         if tt then tt:Export() end
     end)
 
+    p.toutes = S.Button(p, L("Toutes mes routes"), 150, function()
+        local tt = traceAddon()
+        if tt and tt.OuvrirRoutes then tt:OuvrirRoutes() end
+    end)
     p.refresh = S.Button(p, L("Actualiser"), 100, function() p:Refresh() end)
     p.toggle:SetPoint("TOPLEFT", 0, -52)
     p.exportLast:SetPoint("LEFT", p.toggle, "RIGHT", 6, 0)
-    p.refresh:SetPoint("LEFT", p.exportLast, "RIGHT", 6, 0)
+    p.toutes:SetPoint("LEFT", p.exportLast, "RIGHT", 6, 0)
+    p.refresh:SetPoint("LEFT", p.toutes, "RIGHT", 6, 0)
 
     p.label2 = S.Section(p, L("MES ROUTES"))
     p.label2:SetPoint("TOPLEFT", 0, -90)
@@ -87,7 +92,7 @@ function PK:BuildTracePage(p, w)
     p.hint = S.Text(p, "tiny", C.faint)
     p.hint:SetPoint("TOPLEFT", 0, -(112 + MAX_ROWS * 26 + 8))
     p.hint:SetWidth(w)
-    p.hint:SetText(L("Clic sur une route : la charger dans TaverneRoutes. Clic droit : l'exporter. Les routes s'enregistrent aussi avec /tt."))
+    p.hint:SetText(L("Clic sur une route : la charger dans TaverneRoutes. Clic droit : l'exporter. « Toutes mes routes » : chercher, renommer, tout exporter."))
 
     function p:Refresh()
         local tt = traceAddon()
@@ -112,19 +117,26 @@ function PK:BuildTracePage(p, w)
             end
         end
 
-        local ids = {}
-        if tt and tt.db and tt.db.routes then
+        -- de la plus récente à la plus ancienne (TaverneTrace 1.6 et plus), sinon par identifiant
+        local routes = {}
+        if tt and tt.RoutesTriees then
+            routes = tt:RoutesTriees()
+        elseif tt and tt.db and tt.db.routes then
+            local ids = {}
             for id in pairs(tt.db.routes) do ids[#ids + 1] = id end
+            table.sort(ids, function(a, b) return a > b end)
+            for _, id in ipairs(ids) do routes[#routes + 1] = tt.db.routes[id] end
         end
-        table.sort(ids)
-        self.empty:SetShown(#ids == 0)
+        local ids = routes
+        self.empty:SetShown(#routes == 0)
+        if self.toutes then self.toutes:SetShown(tt and tt.OuvrirRoutes and true or false) end
         for i, row in ipairs(self.rows) do
-            local id = ids[#ids - i + 1]
-            local guide = id and tt.db.routes[id]
+            local guide = routes[i]
+            local id = guide and guide.id
             if guide then
                 row.routeId = id
                 row.name:SetText(guide.name or id)
-                row.info:SetText(LF("%d étapes", #(guide.steps or {})))
+                row.info:SetText(tt.InfoRoute and tt:InfoRoute(guide) or LF("%d étapes", #(guide.steps or {})))
                 row:Show()
             else
                 row.routeId = nil

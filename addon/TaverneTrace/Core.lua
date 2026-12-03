@@ -36,6 +36,7 @@ end
 local function notifyRoutes()
     local PK = _G.TaverneRoutes
     if PK and PK.RefreshHub then PK:RefreshHub() end
+    if TT.RafraichirRoutes then pcall(TT.RafraichirRoutes, TT) end
 end
 
 function TT:Print(msg)
@@ -230,7 +231,9 @@ local function newRecording()
         zone = zone,
         faction = UnitFactionGroup("player"),
         race = race,
+        raceNom = (UnitRace("player")),
         classe = select(2, UnitClass("player")),
+        classeNom = (UnitClass("player")),
         build = GetBuildInfo and (select(1, GetBuildInfo()) .. "." .. tostring(select(2, GetBuildInfo()))) or nil,
         journal = {},
         map = map,
@@ -269,11 +272,13 @@ function TT:BuildGuide(rec)
     local minL = rec.startLevel or 1
     local maxL = rec.maxLevel or minL
     if maxL < minL then maxL = minL end
-    local name = "Ma route — " .. zone .. " (" .. minL .. "-" .. maxL .. ")"
-    return {
+    local guide = {
         id = rec.id or ("trace-" .. slug(zone) .. "-" .. tostring(rec.startedAt or time())),
-        name = name,
+        zone = zone,
         faction = rec.faction,
+        race = rec.race, raceNom = rec.raceNom,
+        classe = rec.classe, classeNom = rec.classeNom,
+        debut = rec.startedAt,
         minLevel = minL,
         maxLevel = maxL,
         map = firstMap or rec.map,
@@ -281,6 +286,116 @@ function TT:BuildGuide(rec)
         quests = rec.quests or {},
         steps = rec.steps,
     }
+    guide.zones = TT.ZonesRoute(guide)
+    guide.name = TT.NomAuto(guide)
+    return guide
+end
+
+---------------------------------------------------------------------------
+-- Routes enregistrées : nom lisible, liste par date, recherche par numéro ou par nom
+---------------------------------------------------------------------------
+
+local function NomCarte(map)
+    if not (map and C_Map and C_Map.GetMapInfo) then return nil end
+    local ok, info = pcall(C_Map.GetMapInfo, map)
+    return ok and info and info.name or nil
+end
+
+-- Zones traversées, dans l'ordre (d'après la carte de chaque étape)
+function TT.ZonesRoute(g)
+    if type(g.zones) == "table" and #g.zones > 0 then return g.zones end
+    local zones, vu = {}, {}
+    for _, s in ipairs(g.steps or {}) do
+        local n = NomCarte(s.map)
+        if n and not vu[n] then vu[n] = true; zones[#zones + 1] = n end
+    end
+    if #zones == 0 and g.zone then zones[1] = g.zone end
+    return zones
+end
+
+local function NomClasse(g)
+    if g.classeNom then return g.classeNom end
+    local t = g.classe
+    return t and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[t]) or t
+end
+
+-- « Clairières de Tirisfal → Forêt des Pins-Argentés · niv. 5-12 · Démoniste »
+function TT.NomAuto(g)
+    local zones = TT.ZonesRoute(g)
+    local lieu = zones[1] or "Zone"
+    if #zones > 1 then lieu = lieu .. " → " .. zones[#zones] end
+    local a, b = g.minLevel, g.maxLevel
+    local niv = (a and b and a ~= b) and (a .. "-" .. b) or tostring(a or b or "?")
+    local qui = NomClasse(g)
+    return lieu .. " · niv. " .. niv .. (qui and (" · " .. qui) or "")
+end
+
+function TT.DateRoute(g)
+    return tonumber(g.debut) or tonumber((g.rev or ""):match("tt%-(%d+)")) or tonumber((g.id or ""):match("%-(%d+)$"))
+end
+
+-- Détail affiché à côté du nom : date et nombre d'étapes
+function TT:InfoRoute(g)
+    local t = TT.DateRoute(g)
+    local d = (t and date) and date("%d/%m %Hh%M", t) or "?"
+    return ("%s · %d étapes"):format(d, #(g.steps or {}))
+end
+
+-- Routes de la plus récente à la plus ancienne ; filtre : texte cherché dans le nom, les zones ou l'identifiant
+function TT:RoutesTriees(filtre)
+    local l = {}
+    filtre = filtre and filtre ~= "" and filtre:lower() or nil
+    for id, g in pairs(self.db.routes or {}) do
+        local ok = true
+        if filtre then
+            local texte = ((g.name or "") .. " " .. id .. " " .. table.concat(TT.ZonesRoute(g), " ")):lower()
+            ok = texte:find(filtre, 1, true) ~= nil
+        end
+        if ok then l[#l + 1] = g end
+    end
+    table.sort(l, function(x, y)
+        local tx, ty = TT.DateRoute(x) or 0, TT.DateRoute(y) or 0
+        if tx ~= ty then return tx > ty end
+        return (x.id or "") < (y.id or "")
+    end)
+    return l
+end
+
+-- Une route d'après ce qui est tapé : rien (la dernière), son numéro dans /tt liste, son identifiant ou un bout de son nom
+function TT:TrouverRoute(arg)
+    if not arg or arg == "" then return self.db.lastId and self.db.routes[self.db.lastId] or nil end
+    if self.db.routes[arg] then return self.db.routes[arg] end
+    local n = tonumber(arg)
+    if n then return self:RoutesTriees()[n] end
+    return self:RoutesTriees(arg)[1]
+end
+
+-- Les routes enregistrées avant la 1.6.0 s'appelaient « Ma route — Zone (a-b) » : nom refait, classe retrouvée dans leur journal
+function TT:RenommerAnciennes()
+    for id, g in pairs(self.db.routes or {}) do
+        if not g.nomPerso and (g.name == nil or g.name:find("^Ma route")) then
+            local j = self.db.journaux and self.db.journaux[id]
+            if j then g.classe = g.classe or j.classe; g.race = g.race or j.race; g.debut = g.debut or j.debut end
+            g.name = TT.NomAuto(g)
+        end
+    end
+end
+
+function TT:RenommerRoute(arg)
+    local ref, nom = (arg or ""):match("^%s*(%S+)%s*(.-)%s*$")
+    local g = ref and self:TrouverRoute(ref)
+    if not g then self:Print("Route introuvable. /tt liste pour les numéros."); return end
+    if not nom or nom == "" then
+        g.nomPerso = nil
+        g.name = TT.NomAuto(g)
+    else
+        g.nomPerso = true
+        g.name = nom
+    end
+    self:RegisterGuide(g)
+    notifyRoutes()
+    if self.RafraichirRoutes then self:RafraichirRoutes() end
+    self:Print("Route renommée : " .. g.name)
 end
 
 function TT:RegisterGuide(guide)
@@ -507,8 +622,12 @@ function TT:SourceFor(guide)
 end
 
 function TT:Export(id)
-    id = id or self.db.lastId
-    local guide = id and self.db.routes[id]
+    if id == "tout" or id == "toutes" or id == "all" then return self:ExportTout() end
+    local guide = self:TrouverRoute(id)
+    if not guide and id and id ~= "" then
+        self:Print("Route introuvable : " .. tostring(id) .. ". /tt liste pour les numéros.")
+        return
+    end
     if not guide and self.rec and #self.rec.steps > 0 then guide = self:BuildGuide(self.rec) end
     if not guide then
         self:Print("Aucune route à exporter. Enregistre une route ou tape /tt liste.")
@@ -525,13 +644,22 @@ end
 -- Chargement dans TaverneRoutes
 ---------------------------------------------------------------------------
 
+function TT:ExportTout(filtre)
+    local l = self:RoutesTriees(filtre)
+    if #l == 0 then self:Print("Aucune route enregistrée."); return end
+    local morceaux = {}
+    for _, g in ipairs(l) do morceaux[#morceaux + 1] = "-- " .. (g.name or g.id) .. " (" .. self:InfoRoute(g) .. ")\n" .. self:SourceFor(g) end
+    self:ShowTextWindow(("Exporter — %d route(s)"):format(#l), table.concat(morceaux, "\n\n"),
+        "Ctrl+A puis Ctrl+C pour copier. Chaque route est un fichier à coller dans TaverneRoutes/Guides/ (ajouté au .toc).")
+end
+
 function TT:LoadRoute(id)
-    id = id or self.db.lastId
-    local guide = id and self.db.routes[id]
+    local guide = self:TrouverRoute(id)
     if not guide then
-        self:Print("Route inconnue : " .. tostring(id))
+        self:Print("Route inconnue : " .. tostring(id) .. ". /tt liste pour les numéros.")
         return
     end
+    id = guide.id
     local PK = _G.TaverneRoutes
     if not (PK and PK.LoadGuide and PK.char) then
         self:Print("TaverneRoutes n'est pas chargé : impossible de suivre la route.")
@@ -543,32 +671,34 @@ function TT:LoadRoute(id)
     self:Print("Route chargée dans TaverneRoutes : " .. id)
 end
 
-function TT:ListRoutes()
-    local ids = {}
-    for id in pairs(self.db.routes) do ids[#ids + 1] = id end
-    if #ids == 0 then
-        self:Print("Aucune route enregistrée. /tt start pour enregistrer.")
+function TT:ListRoutes(filtre)
+    local l = self:RoutesTriees(filtre)
+    if #l == 0 then
+        self:Print(filtre and filtre ~= "" and ("Aucune route ne contient « " .. filtre .. " ».") or "Aucune route enregistrée. /tt start pour enregistrer.")
         return
     end
-    table.sort(ids)
-    self:Print("Routes enregistrées (" .. #ids .. ") :")
-    for _, id in ipairs(ids) do
-        local g = self.db.routes[id]
-        self:Print(("  %s — %s (%d étapes)"):format(id, g.name or "?", #(g.steps or {})))
+    self:Print("Routes enregistrées, de la plus récente à la plus ancienne (" .. #l .. ") :")
+    local numeros = {}
+    for i, g in ipairs(self:RoutesTriees()) do numeros[g.id] = i end
+    for _, g in ipairs(l) do
+        self:Print(("  %d. %s — %s"):format(numeros[g.id], g.name or g.id, self:InfoRoute(g)))
     end
-    self:Print("Charger : /tt charger <id> · Exporter : /tt export <id>")
+    self:Print("Avec le numéro : /tt export 2 · /tt charger 2 · /tt renommer 2 <nom> · /tt supprimer 2 · fenêtre : /tt routes")
 end
 
-function TT:DeleteRoute(id)
-    if not id or not self.db.routes[id] then
-        self:Print("Route inconnue : " .. tostring(id))
+function TT:DeleteRoute(ref)
+    local g = ref and ref ~= "" and self:TrouverRoute(ref)
+    if not g then
+        self:Print("Route inconnue : " .. tostring(ref) .. ". /tt liste pour les numéros.")
         return
     end
+    local id = g.id
     self.db.routes[id] = nil
     if self.db.lastId == id then self.db.lastId = nil end
     self:UnregisterGuide(id)
     notifyRoutes()
-    self:Print("Route supprimée : " .. id)
+    if self.RafraichirRoutes then self:RafraichirRoutes() end
+    self:Print("Route supprimée : " .. (g.name or id))
 end
 
 function TT:Status()
@@ -593,10 +723,12 @@ local function helpLines()
         "/tt note <texte> — ajouter une note à la dernière étape",
         "/tt annuler — retirer la dernière étape",
         "/tt abandonner — abandonner l'enregistrement en cours",
-        "/tt liste — routes enregistrées",
-        "/tt charger [id] — charger une route dans TaverneRoutes",
-        "/tt export [id] — code Lua à coller dans TaverneRoutes/Guides",
-        "/tt supprimer <id> — supprimer une route",
+        "/tt routes — fenêtre « Mes routes » : chercher, exporter, charger, renommer, supprimer (aussi clic droit sur l'icône)",
+        "/tt liste [mot] — routes numérotées, de la plus récente à la plus ancienne (mot : filtre sur le nom ou la zone)",
+        "/tt charger [n° ou nom] — charger une route dans TaverneRoutes (sans rien : la dernière)",
+        "/tt export [n° ou nom | tout] — code Lua à coller dans TaverneRoutes/Guides",
+        "/tt renommer <n°> <nom> — donner un nom à une route (sans nom : nom automatique)",
+        "/tt supprimer <n° ou nom> — supprimer une route",
         "/tt statut — état de l'enregistrement",
         "/tt niveaux — enregistrer ou non les montées de niveau",
         "/tt messages — une ligne dans la discussion à chaque étape, ou rien (pour filmer)",
@@ -636,8 +768,12 @@ SlashCmdList.TAVERNETRACE = function(input)
         TT:CancelLast()
     elseif cmd == "abandonner" or cmd == "discard" then
         TT:Discard()
-    elseif cmd == "liste" or cmd == "routes" then
-        TT:ListRoutes()
+    elseif cmd == "liste" or cmd == "list" then
+        TT:ListRoutes(arg)
+    elseif cmd == "routes" or cmd == "mesroutes" then
+        if TT.OuvrirRoutes then TT:OuvrirRoutes(arg) else TT:ListRoutes(arg) end
+    elseif cmd == "renommer" or cmd == "rename" then
+        TT:RenommerRoute(arg)
     elseif cmd == "charger" or cmd == "load" then
         TT:LoadRoute(arg ~= "" and arg or nil)
     elseif cmd == "export" or cmd == "exporter" then
@@ -969,7 +1105,8 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
             TT.rec = nil
             TT.db.current = nil
         end
-        -- les routes sauvegardées sont proposées dès le chargement de TaverneRoutes
+        -- les routes sauvegardées sont proposées dès le chargement de TaverneRoutes, sous un nom lisible
+        pcall(TT.RenommerAnciennes, TT)
         for _, guide in pairs(TT.db.routes) do TT:RegisterGuide(guide) end
         return
     end
