@@ -309,7 +309,7 @@ function TT:UnregisterGuide(id)
     end
 end
 
-function TT:Stop()
+function TT:Stop(charger)
     if not self.recording then
         self:Print("Aucun enregistrement en cours.")
         return
@@ -333,8 +333,11 @@ function TT:Stop()
     if self.RefreshButtons then self:RefreshButtons() end
     notifyRoutes()
     self:Print(("Route « %s » enregistrée : %d étapes."):format(guide.name, #guide.steps))
-    if _G.TaverneRoutes and _G.TaverneRoutes.LoadGuide then
-        self:Print("Pour la suivre : /tr load " .. guide.id .. "  ·  Export : /tt export")
+    if charger then
+        -- /tt stop charger : la route s'ouvre aussitôt dans TaverneRoutes, à sa première étape
+        self:LoadRoute(guide.id)
+    elseif _G.TaverneRoutes and _G.TaverneRoutes.LoadGuide then
+        self:Print("Pour la suivre : /tt charger (ou /tt stop charger la prochaine fois)  ·  Export : /tt export")
     else
         self:Print("TaverneRoutes n'est pas chargé : la route sera ajoutée à son prochain chargement.")
     end
@@ -573,6 +576,7 @@ end
 local function helpLines()
     return {
         "/tt start | stop | toggle — démarrer, arrêter ou basculer l'enregistrement",
+        "/tt stop charger — arrêter, sauvegarder et ouvrir aussitôt la route dans TaverneRoutes",
         "/tt etape <texte> — ajouter une étape à ta position",
         "/tt note <texte> — ajouter une note à la dernière étape",
         "/tt annuler — retirer la dernière étape",
@@ -608,7 +612,8 @@ SlashCmdList.TAVERNETRACE = function(input)
     elseif cmd == "start" or cmd == "demarrer" or cmd == "démarrer" then
         TT:Start()
     elseif cmd == "stop" or cmd == "arreter" or cmd == "arrêter" then
-        TT:Stop()
+        local a = (arg or ""):lower()
+        TT:Stop(a == "charger" or a == "load" or a == "suivre")
     elseif cmd == "toggle" or cmd == "basculer" then
         TT:Toggle()
     elseif cmd == "etape" or cmd == "étape" or cmd == "step" then

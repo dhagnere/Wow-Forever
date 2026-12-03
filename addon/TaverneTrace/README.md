@@ -110,7 +110,8 @@ Glisse une icône autour de la minicarte pour la déplacer. La position est gard
    - les montées de niveau (`/tt niveaux` pour couper).
 3. Pour ajouter une étape à la main à ta position : `/tt etape Ramasser les herbes près du moulin`.
 4. Pour commenter la dernière étape : `/tt note Attention, patrouille de gardes`.
-5. Clique de nouveau sur la note (ou `/tt stop`) : la route est enregistrée et proposée à TaverneRoutes.
+5. Clique de nouveau sur la note (ou `/tt stop`) : la route est enregistrée et proposée à TaverneRoutes. Avec `/tt stop charger`, elle
+   s'ouvre en plus aussitôt dans TaverneRoutes, à sa première étape.
 
 Un `/reload` en cours de route ne perd rien : la route en pause est retrouvée à la connexion (`/tt start` pour reprendre, `/tt stop` pour l'enregistrer, `/tt abandonner` pour l'oublier).
 
@@ -139,6 +140,7 @@ Dans un donjon ou un raid, chaque corps fouillé (et chaque coffre de fin de ren
 |---|---|
 | `/tt start` | Démarrer (ou reprendre) l'enregistrement |
 | `/tt stop` | Arrêter et enregistrer la route |
+| `/tt stop charger` | Arrêter, enregistrer et ouvrir aussitôt la route dans TaverneRoutes |
 | `/tt toggle` | Basculer l'enregistrement |
 | `/tt etape <texte>` | Ajouter une étape à ta position |
 | `/tt note <texte>` | Commenter la dernière étape |
