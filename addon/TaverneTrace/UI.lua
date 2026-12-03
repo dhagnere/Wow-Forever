@@ -139,13 +139,26 @@ end
 function TT:RefreshButtons()
     local trace = self.buttons and self.buttons.trace
     if not (trace and trace.icon) then return end
+    if not trace.pulse and trace.icon.CreateAnimationGroup then
+        local ag = trace.icon:CreateAnimationGroup()
+        local a = ag:CreateAnimation("Alpha")
+        a:SetFromAlpha(1); a:SetToAlpha(0.3); a:SetDuration(0.8)
+        ag:SetLooping("BOUNCE")
+        trace.pulse = ag
+    end
     if self.recording then
         trace.icon:SetVertexColor(1, 0.3, 0.3)
-    elseif self.rec and #(self.rec.steps or {}) > 0 then
-        trace.icon:SetVertexColor(1, 0.75, 0.3)
+        if trace.pulse and not trace.pulse:IsPlaying() then trace.pulse:Play() end
     else
-        trace.icon:SetVertexColor(1, 1, 1)
+        if trace.pulse then trace.pulse:Stop() end
+        trace.icon:SetAlpha(1)
+        if self.rec and #(self.rec.steps or {}) > 0 then
+            trace.icon:SetVertexColor(1, 0.75, 0.3)
+        else
+            trace.icon:SetVertexColor(1, 1, 1)
+        end
     end
+    if self.RafraichirRoutes then pcall(self.RafraichirRoutes, self) end
 end
 
 function TT:ToggleButtons()
@@ -382,7 +395,7 @@ end
 
 local function creerFenetreRoutes()
     local frame = CreateFrame("Frame", "TaverneTraceRoutesFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    frame:SetSize(760, 470)
+    frame:SetSize(760, 494)
     frame:SetPoint("CENTER")
     frame:SetFrameStrata("DIALOG")
     frame:SetClampedToScreen(true)
@@ -405,8 +418,26 @@ local function creerFenetreRoutes()
     frame.title:SetPoint("TOP", 0, -16)
     frame.title:SetText("Mes routes")
 
+    -- bandeau : l'enregistrement en cours n'est pas encore une route
+    frame.enCours = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    frame.enCours:SetPoint("TOPLEFT", 22, -44)
+    frame.enCours:SetWidth(470)
+    frame.enCours:SetJustifyH("LEFT")
+    frame.enCours:SetWordWrap(false)
+    frame.arreter = bouton(frame, "Arrêter et charger", 140, function() TT:StopEtCharger() end)
+    frame.arreter:SetPoint("TOPRIGHT", -126, -40)
+    frame.sauver = bouton(frame, "Sauvegarder", 104, function() ReloadUI() end)
+    frame.sauver:SetPoint("TOPRIGHT", -18, -40)
+    frame.sauver:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Sauvegarder maintenant", 1, 1, 1)
+        GameTooltip:AddLine("Recharge l'interface : le jeu écrit alors les routes sur le disque. Sans cela, un plantage ou Alt+F4 perd tout ce qui a été fait depuis la connexion.", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    frame.sauver:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
     local libelle = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    libelle:SetPoint("TOPLEFT", 22, -46)
+    libelle:SetPoint("TOPLEFT", 22, -72)
     libelle:SetText("Chercher (nom, zone) :")
     local filtre = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
     filtre:SetSize(220, 20)
@@ -419,7 +450,7 @@ local function creerFenetreRoutes()
     frame.compte:SetPoint("LEFT", filtre, "RIGHT", 12, 0)
 
     local scroll = CreateFrame("ScrollFrame", nil, frame)
-    scroll:SetPoint("TOPLEFT", 18, -72)
+    scroll:SetPoint("TOPLEFT", 18, -96)
     scroll:SetPoint("BOTTOMRIGHT", -18, 52)
     scroll:EnableMouseWheel(true)
     scroll:SetScript("OnMouseWheel", function(self, delta)
@@ -453,6 +484,15 @@ end
 function TT:RafraichirRoutes()
     local frame = routesFrame
     if not (frame and frame:IsShown()) then return end
+    local texte, n, actif = self:EnCours()
+    if texte then
+        frame.enCours:SetText((actif and "|cffff5555● |r" or "|cffffbf4d● |r") .. texte)
+        frame.arreter:SetText(actif and "Arrêter et charger" or "Enregistrer et charger")
+        frame.arreter:Show()
+    else
+        frame.enCours:SetText("|cff999999Aucun enregistrement en cours.|r")
+        frame.arreter:Hide()
+    end
     local numeros = {}
     for i, g in ipairs(self:RoutesTriees()) do numeros[g.id] = i end
     local liste = self:RoutesTriees(frame.filtre:GetText())

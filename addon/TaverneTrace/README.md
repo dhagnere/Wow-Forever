@@ -16,6 +16,11 @@ appelées « Ma route — … », sont renommées ainsi au chargement.
 - Dans le chat, le numéro suffit : `/tt liste` (ou `/tt liste pins` pour filtrer), puis `/tt export 2`,
   `/tt charger 2`, `/tt renommer 2 Départ du démoniste`, `/tt supprimer 2`, `/tt export tout`. Un bout du nom marche
   aussi : `/tt export pins`.
+- En haut de la fenêtre, l'**enregistrement en cours** (ou en pause) : il ne devient une route qu'à l'arrêt
+  (« Arrêter et charger », `/tt stop charger` ou Maj + clic sur l'icône). Pendant l'enregistrement, l'icône est
+  rouge et pulse ; orange, il est en pause.
+- **Sauvegarder** recharge l'interface : c'est à ce moment-là (ou à la déconnexion) que le jeu écrit les routes sur
+  le disque. Un plantage ou un Alt+F4 perd tout ce qui a été fait depuis.
 - Dans TaverneRoutes, l'onglet **Enregistrer** range les routes par date et ouvre la même fenêtre
   (« Toutes mes routes »).
 
@@ -162,6 +167,7 @@ Dans un donjon ou un raid, chaque corps fouillé (et chaque coffre de fin de ren
 | `/tt note <texte>` | Commenter la dernière étape |
 | `/tt annuler` | Retirer la dernière étape |
 | `/tt abandonner` | Abandonner l'enregistrement en cours |
+| `/tt recuperer` | Reprendre le dernier enregistrement abandonné ou arrêté sans étape |
 | `/tt routes` | Fenêtre « Mes routes » (aussi clic droit sur l'icône) : chercher, exporter, charger, renommer, supprimer |
 | `/tt liste [mot]` | Routes numérotées, de la plus récente à la plus ancienne (mot : filtre) |
 | `/tt charger [n°, nom]` | Charger une route dans TaverneRoutes (sans rien : la dernière) |

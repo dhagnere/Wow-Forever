@@ -210,6 +210,7 @@ local function addStep(step)
     rec.updated = time()
     TT.db.current = rec
     if TT.RefreshButtons then TT:RefreshButtons() end
+    if TT.RafraichirRoutes then pcall(TT.RafraichirRoutes, TT) end
     if TT.db.messages ~= false then TT:Print(("%d. %s"):format(#rec.steps, stepLabel(step))) end
 end
 TT.AddStep = addStep
@@ -424,18 +425,41 @@ function TT:UnregisterGuide(id)
     end
 end
 
+-- Filet : l'enregistrement abandonné ou arrêté sans étape reste récupérable par /tt recuperer
+function TT:GarderDernier(rec, raison)
+    if not rec then return end
+    rec.retireLe, rec.raison = time(), raison
+    self.db.dernier = rec
+end
+
+function TT:Recuperer()
+    local d = self.db.dernier
+    if not d then self:Print("Rien à récupérer."); return end
+    if self.rec and (#(self.rec.steps or {}) > 0) then
+        self:Print("Un enregistrement est déjà en cours : arrête-le d'abord (/tt stop).")
+        return
+    end
+    self.db.dernier = nil
+    d.retireLe, d.raison = nil, nil
+    self.rec, self.db.current, self.recording = d, d, false
+    if self.RefreshButtons then self:RefreshButtons() end
+    self:Print(("Enregistrement récupéré (%d étapes), en pause : /tt start pour reprendre, /tt stop charger pour en faire une route."):format(#(d.steps or {})))
+end
+
 function TT:Stop(charger)
-    if not self.recording then
+    -- un enregistrement en pause (retrouvé après un /reload) s'enregistre aussi
+    if not self.recording and not (self.rec and #(self.rec.steps or {}) > 0) then
         self:Print("Aucun enregistrement en cours.")
         return
     end
     self.recording = false
     local rec = self.rec
     if not rec or #rec.steps == 0 then
+        self:GarderDernier(rec, "vide")
         self.db.current = nil
         self.rec = nil
         if self.RefreshButtons then self:RefreshButtons() end
-        self:Print("Enregistrement vide : rien à sauvegarder.")
+        self:Print("Enregistrement vide (aucune quête prise, faite ou rendue) : pas de route. /tt recuperer pour le reprendre.")
         return
     end
     local guide = self:BuildGuide(rec)
@@ -515,11 +539,12 @@ function TT:CancelLast()
 end
 
 function TT:Discard()
+    self:GarderDernier(self.rec, "abandon")
     self.recording = false
     self.rec = nil
     self.db.current = nil
     if self.RefreshButtons then self:RefreshButtons() end
-    self:Print("Enregistrement abandonné.")
+    self:Print("Enregistrement abandonné. /tt recuperer pour revenir en arrière.")
 end
 
 ---------------------------------------------------------------------------
@@ -672,6 +697,8 @@ function TT:LoadRoute(id)
 end
 
 function TT:ListRoutes(filtre)
+    local enCours = self:EnCours()
+    if enCours then self:Print(enCours .. " : /tt stop charger pour en faire une route.") end
     local l = self:RoutesTriees(filtre)
     if #l == 0 then
         self:Print(filtre and filtre ~= "" and ("Aucune route ne contient « " .. filtre .. " ».") or "Aucune route enregistrée. /tt start pour enregistrer.")
@@ -701,14 +728,28 @@ function TT:DeleteRoute(ref)
     self:Print("Route supprimée : " .. (g.name or id))
 end
 
+-- L'enregistrement en cours (ou en pause) n'est pas encore une route : il le devient à l'arrêt.
+function TT:EnCours()
+    local rec = self.rec
+    if not rec then return nil end
+    local n = #(rec.steps or {})
+    if not self.recording and n == 0 then return nil end
+    local etat = self.recording and "Enregistrement EN COURS" or "Enregistrement en pause"
+    local qui = rec.classeNom or rec.classe
+    local depuis = (rec.startedAt and date) and date("%d/%m %Hh%M", rec.startedAt) or "?"
+    return ("%s — %d étape(s) depuis le %s · %s%s · niv. %s"):format(etat, n, depuis, rec.zone or "?",
+        qui and (" · " .. (rec.raceNom and (rec.raceNom .. " ") or "") .. qui) or "", tostring(rec.startLevel or "?")),
+        n, self.recording
+end
+
 function TT:Status()
-    local state = self.recording and "enregistrement en cours" or (self.rec and "en pause" or "à l'arrêt")
-    local count = self.rec and #self.rec.steps or 0
-    self:Print(("État : %s, %d étape(s), %d route(s) enregistrée(s)."):format(state, count, (function()
-        local n = 0
-        for _ in pairs(self.db.routes) do n = n + 1 end
-        return n
-    end)()))
+    local texte = self:EnCours()
+    local n = 0
+    for _ in pairs(self.db.routes) do n = n + 1 end
+    self:Print(texte and (texte .. ".") or "Aucun enregistrement en cours.")
+    self:Print(("%d route(s) enregistrée(s). %s"):format(n, texte
+        and "Pour en faire une route : /tt stop charger (ou Maj + clic sur l'icône), puis /reload pour l'écrire sur le disque."
+        or "Clic sur l'icône (ou /tt start) pour enregistrer."))
 end
 
 ---------------------------------------------------------------------------
@@ -722,7 +763,7 @@ local function helpLines()
         "/tt etape <texte> — ajouter une étape à ta position",
         "/tt note <texte> — ajouter une note à la dernière étape",
         "/tt annuler — retirer la dernière étape",
-        "/tt abandonner — abandonner l'enregistrement en cours",
+        "/tt abandonner — abandonner l'enregistrement en cours (/tt recuperer pour revenir en arrière)",
         "/tt routes — fenêtre « Mes routes » : chercher, exporter, charger, renommer, supprimer (aussi clic droit sur l'icône)",
         "/tt liste [mot] — routes numérotées, de la plus récente à la plus ancienne (mot : filtre sur le nom ou la zone)",
         "/tt charger [n° ou nom] — charger une route dans TaverneRoutes (sans rien : la dernière)",
@@ -772,6 +813,8 @@ SlashCmdList.TAVERNETRACE = function(input)
         TT:ListRoutes(arg)
     elseif cmd == "routes" or cmd == "mesroutes" then
         if TT.OuvrirRoutes then TT:OuvrirRoutes(arg) else TT:ListRoutes(arg) end
+    elseif cmd == "recuperer" or cmd == "récupérer" or cmd == "restore" then
+        TT:Recuperer()
     elseif cmd == "renommer" or cmd == "rename" then
         TT:RenommerRoute(arg)
     elseif cmd == "charger" or cmd == "load" then
