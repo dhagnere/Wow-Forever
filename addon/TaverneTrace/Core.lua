@@ -343,6 +343,18 @@ function TT:Stop(charger)
     end
 end
 
+-- Maj + clic sur l'icône de la minicarte : comme /tt stop charger ; une route en pause est reprise puis
+-- enregistrée ; sans enregistrement, la dernière route s'ouvre dans TaverneRoutes.
+function TT:StopEtCharger()
+    if self.recording then return self:Stop(true) end
+    if self.rec and #(self.rec.steps or {}) > 0 then
+        self.recording = true
+        return self:Stop(true)
+    end
+    if self.db.lastId then return self:LoadRoute(self.db.lastId) end
+    self:Print("Aucune route à ouvrir : clic sur l'icône pour démarrer un enregistrement.")
+end
+
 function TT:Toggle()
     if self.recording then self:Stop() else self:Start() end
 end

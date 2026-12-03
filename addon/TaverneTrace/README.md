@@ -111,7 +111,8 @@ Glisse une icône autour de la minicarte pour la déplacer. La position est gard
 3. Pour ajouter une étape à la main à ta position : `/tt etape Ramasser les herbes près du moulin`.
 4. Pour commenter la dernière étape : `/tt note Attention, patrouille de gardes`.
 5. Clique de nouveau sur la note (ou `/tt stop`) : la route est enregistrée et proposée à TaverneRoutes. Avec `/tt stop charger`, elle
-   s'ouvre en plus aussitôt dans TaverneRoutes, à sa première étape.
+   s'ouvre en plus aussitôt dans TaverneRoutes, à sa première étape. Même chose sans rien taper : **Maj + clic** sur l'icône de TaverneTrace
+   près de la minicarte (sans enregistrement en cours, il ouvre la dernière route).
 
 Un `/reload` en cours de route ne perd rien : la route en pause est retrouvée à la connexion (`/tt start` pour reprendre, `/tt stop` pour l'enregistrer, `/tt abandonner` pour l'oublier).
 

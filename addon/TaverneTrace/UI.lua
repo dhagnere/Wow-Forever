@@ -74,6 +74,11 @@ local function createMinimapButton(key, defaultAngle, onClick, onRightClick)
             else
                 GameTooltip:AddLine("Clic : démarrer l'enregistrement", 1, 1, 1)
             end
+            if TT.recording or (TT.rec and #(TT.rec.steps or {}) > 0) then
+                GameTooltip:AddLine("Maj + clic : arrêter et ouvrir la route dans TaverneRoutes", 0.4, 1, 0.4)
+            elseif TT.db.lastId then
+                GameTooltip:AddLine("Maj + clic : ouvrir la dernière route dans TaverneRoutes", 0.4, 1, 0.4)
+            end
             GameTooltip:AddLine("Clic droit : exporter la dernière route", 0.75, 0.75, 0.75)
         end
         GameTooltip:AddLine("Glisser : déplacer autour de la minicarte", 0.6, 0.6, 0.6)
@@ -119,7 +124,9 @@ function TT:BuildMinimapButtons()
         function() self:OpenRoutesOptions() end)
 
     self.buttons.trace = createMinimapButton("trace", DEFAULT_ANGLES.trace,
-        function() self:Toggle() end,
+        function()
+            if IsShiftKeyDown and IsShiftKeyDown() then self:StopEtCharger() else self:Toggle() end
+        end,
         function() self:Export() end)
 
     if self.db.hideButtons then
