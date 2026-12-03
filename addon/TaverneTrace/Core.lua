@@ -6,6 +6,38 @@ local ADDON, TT = ...
 TaverneTrace = TT
 
 TT.version = "1.6.0"
+
+-- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /tt diag) et en
+-- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
+function TT:NoterErreur(ou, err)
+    local db = self.db
+    local msg = tostring(err)
+    if db then
+        db.erreurs = db.erreurs or {}
+        for _, e in ipairs(db.erreurs) do
+            if e.msg == msg then e.n = (e.n or 1) + 1; e.der = time and time() or 0 return end
+        end
+        table.insert(db.erreurs, 1, { ou = ou, msg = msg, n = 1, der = time and time() or 0, version = TT.version,
+            pile = debugstack and debugstack(3, 6, 0) or nil })
+        while #db.erreurs > 20 do table.remove(db.erreurs) end
+    end
+    if DEFAULT_CHAT_FRAME then
+        DEFAULT_CHAT_FRAME:AddMessage("|cffff5555TaverneTrace - erreur|r (" .. tostring(ou) .. ") : " .. msg .. "  — /tt diag")
+    end
+end
+
+TT.vus = {}   -- événements reçus depuis la connexion, par module (/tt diag)
+local unpack = unpack or table.unpack
+function TT.Protege(ou, fn)
+    return function(...)
+        local args, n = { ... }, select("#", ...)
+        local ev = type(args[2]) == "string" and args[2] or "?"
+        TT.vus[ou] = TT.vus[ou] or { n = 0 }
+        TT.vus[ou].n, TT.vus[ou].der, TT.vus[ou].t = TT.vus[ou].n + 1, ev, GetTime and GetTime() or 0
+        local ok, err = pcall(fn, unpack(args, 1, n))
+        if not ok then TT:NoterErreur(ou .. (type(args[2]) == "string" and (" " .. args[2]) or ""), err) end
+    end
+end
 TT.recording = false
 TT.rec = nil
 TT.buttons = {}
@@ -179,6 +211,7 @@ end
 local function addStep(step)
     local rec = TT.rec
     if not rec then return end
+    step.t = step.t or time() -- heure de l'étape : sert à ranger les étapes de la fenêtre du guide suivi
 
     local kind, qid = stepKey(step)
     if kind and qid then
@@ -287,6 +320,14 @@ function TT:BuildGuide(rec)
         quests = rec.quests or {},
         steps = rec.steps,
     }
+    -- étapes de la fenêtre du guide suivi (RXPGuides), mêlées dans l'ordre où elles ont été faites
+    if TT.LecteurRXP and TT.LecteurRXP.Fusionner then
+        local ok, steps, avecGuide = pcall(TT.LecteurRXP.Fusionner, rec)
+        if ok and steps then
+            guide.steps = steps
+            if avecGuide then guide.prive = "rxp" end
+        end
+    end
     guide.zones = TT.ZonesRoute(guide)
     guide.name = TT.NomAuto(guide)
     return guide
@@ -339,7 +380,7 @@ end
 function TT:InfoRoute(g)
     local t = TT.DateRoute(g)
     local d = (t and date) and date("%d/%m %Hh%M", t) or "?"
-    return ("%s · %d étapes"):format(d, #(g.steps or {}))
+    return ("%s · %d étapes%s"):format(d, #(g.steps or {}), g.prive == "rxp" and " · avec la fenêtre du guide suivi" or "")
 end
 
 -- Routes de la plus récente à la plus ancienne ; filtre : texte cherché dans le nom, les zones ou l'identifiant
@@ -617,6 +658,10 @@ end
 function TT:SourceFor(guide)
     local out = {}
     out[#out + 1] = "-- TaverneRoutes - route enregistrée avec TaverneTrace"
+    if guide.prive == "rxp" then
+        out[#out + 1] = "-- Contient des étapes et des textes des guides RestedXP (CC BY-NC-SA 4.0, ou propriété de RestedXP"
+        out[#out + 1] = "-- pour un guide importé) : usage personnel sur ce PC, ne pas publier ni envoyer sur le site."
+    end
     out[#out + 1] = "local _, PK = ..."
     out[#out + 1] = ""
     out[#out + 1] = "PK:RegisterGuide({"
@@ -742,6 +787,24 @@ function TT:EnCours()
         n, self.recording
 end
 
+-- Diagnostic : ce que TaverneTrace a en mémoire et reçoit du jeu
+function TT:Diag()
+    local rec = self.rec
+    self:Print(("TaverneTrace %s — enregistrement : %s ; étapes : %d ; journal : %d entrées ; étapes de la fenêtre du guide : %d."):format(
+        TT.version, self.recording and "EN COURS" or (rec and "en pause" or "aucun"), rec and #(rec.steps or {}) or 0,
+        rec and #(rec.journal or {}) or 0, rec and #(rec.rxpSuivi or {}) or 0))
+    local maintenant = GetTime and GetTime() or 0
+    for ou, v in pairs(self.vus) do
+        self:Print(("  %s : %d événement(s), dernier « %s » il y a %d s"):format(ou, v.n, tostring(v.der), math.floor(maintenant - (v.t or 0))))
+    end
+    local errs = self.db.erreurs or {}
+    if #errs == 0 then self:Print("  Aucune erreur notée.") end
+    for i = 1, math.min(3, #errs) do
+        local e = errs[i]
+        self:Print(("  |cffff5555Erreur|r ×%d (%s) : %s"):format(e.n or 1, tostring(e.ou), tostring(e.msg)))
+    end
+end
+
 function TT:Status()
     local texte = self:EnCours()
     local n = 0
@@ -771,6 +834,7 @@ local function helpLines()
         "/tt renommer <n°> <nom> — donner un nom à une route (sans nom : nom automatique)",
         "/tt supprimer <n° ou nom> — supprimer une route",
         "/tt statut — état de l'enregistrement",
+        "/tt diag — diagnostic : événements reçus, étapes, journal, erreurs notées",
         "/tt niveaux — enregistrer ou non les montées de niveau",
         "/tt messages — une ligne dans la discussion à chaque étape, ou rien (pour filmer)",
         "/tt voyages — noter ou non vols, bateaux, zeppelins et pierre de foyer",
@@ -813,6 +877,8 @@ SlashCmdList.TAVERNETRACE = function(input)
         TT:ListRoutes(arg)
     elseif cmd == "routes" or cmd == "mesroutes" then
         if TT.OuvrirRoutes then TT:OuvrirRoutes(arg) else TT:ListRoutes(arg) end
+    elseif cmd == "diag" or cmd == "diagnostic" then
+        TT:Diag()
     elseif cmd == "recuperer" or cmd == "récupérer" or cmd == "restore" then
         TT:Recuperer()
     elseif cmd == "renommer" or cmd == "rename" then
@@ -1137,7 +1203,7 @@ frame:SetScript("OnUpdate", function(self, dt)
     pcall(SuivreFoyer)
 end)
 
-frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
+frame:SetScript("OnEvent", TT.Protege("Core", function(self, event, arg1, arg2, arg3)
     if event == "ADDON_LOADED" then
         if arg1 ~= ADDON then return end
         TaverneTraceDB = TaverneTraceDB or {}
@@ -1259,4 +1325,4 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
         if level > (TT.rec.maxLevel or 0) then TT.rec.maxLevel = level end
         addStep({ level = level, text = "Atteindre le niveau " .. level })
     end
-end)
+end))

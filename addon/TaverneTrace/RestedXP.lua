@@ -100,6 +100,7 @@ local function Cle(guide)
 end
 
 local Enregistrer -- défini plus bas
+local VersEtape   -- défini plus bas (mise au format de TaverneRoutes)
 
 -- Lit un guide (le fait analyser par RXPGuides s'il ne l'est pas encore) et le range dans la sauvegarde.
 function RXPX.Lire(guide, sansTaverneRoutes)
@@ -198,7 +199,18 @@ local function NoterSuivi(n)
     if der and der.g == cle and der.n == n then return end
     if #rec.rxpSuivi >= 20000 then return end
     local map, x, y = TT.Position()
-    rec.rxpSuivi[#rec.rxpSuivi + 1] = { t = time() - (rec.startedAt or 0), g = cle, n = tonumber(n), m = map, x = x, y = y }
+    local e = { t = time() - (rec.startedAt or 0), g = cle, n = tonumber(n), m = map, x = x, y = y }
+    -- ce que la fenêtre de RXPGuides demande à cette étape, au format de TaverneRoutes
+    local st = type(guide.steps) == "table" and guide.steps[tonumber(n)]
+    if st and VersEtape then
+        local lignes = {}
+        for _, el in ipairs(type(st.elements) == "table" and st.elements or {}) do
+            if type(el) == "table" then lignes[#lignes + 1] = el end
+        end
+        local ok, s = pcall(VersEtape, { lignes = lignes, champs = st, n = tonumber(n) })
+        if ok and s then e.etape = s end
+    end
+    rec.rxpSuivi[#rec.rxpSuivi + 1] = e
 end
 
 local accroche = false
@@ -261,10 +273,8 @@ local function Noms(t)
     return l
 end
 
-local QUETES = { accept = true, turnin = true, complete = true, collect = true }
-
 -- Une étape lue → une étape de TaverneRoutes.
-local function VersEtape(e)
+function VersEtape(e)
     local accept, complete, turnin, points, textes = {}, {}, {}, {}, {}
     local s, objs, pnj = {}, {}, nil
     for _, l in ipairs(e.lignes or {}) do
@@ -276,12 +286,15 @@ local function VersEtape(e)
         elseif tag == "xp" and tonumber(l.level) then s.level = tonumber(l.level)
         elseif tag == "home" and l.location then s.bind = { l.location }
         elseif tag == "hs" then s.hearth = true
+        elseif tag == "trainer" or tag == "train" then s.trainer = true
+        elseif tag == "fly" and l.location then s.vol = tostring(l.location)
         elseif (tag == "target" or tag == "unitscan") and not pnj then pnj = Noms(l.unitlist or l.mobs)[1]
         end
         local x, y, carte = tonumber(l.x), tonumber(l.y), tonumber(l.zone)
         if carte and x and y and #points < 8 then points[#points + 1] = { carte, Arrondi(x), Arrondi(y) } end
-        local t = (not tag or not QUETES[tag] or tag == "complete") and TexteLisible(l.rawtext or l.text)
-        if t and tag ~= "goto" and #textes < 3 then textes[#textes + 1] = t end
+        -- textes de la fenêtre (les textes génériques « Prendre *quest* » sont écartés par TexteLisible)
+        local t = TexteLisible(l.rawtext or l.text)
+        if t and #textes < 3 then Ajouter(textes, t) end
     end
     if #accept > 0 then s.accept = accept end
     if #complete > 0 then
@@ -294,8 +307,14 @@ local function VersEtape(e)
     if pnj and (s.accept or s.turnin) then s.npc = pnj end
     if points[1] then s.map, s.at = points[1][1], { points[1][2], points[1][3] } end
     if #textes > 0 then s.text = table.concat(textes, " — ") end
+    -- maître de classe : étape « manuelle » de TaverneRoutes, passée quand il n'y a plus rien à apprendre
+    if s.trainer then
+        s.trainer = nil
+        s.manual, s.class = true, select(2, UnitClass("player"))
+        s.text = "Maître de classe : " .. (s.text or "apprends tes nouveaux sorts.")
+    end
     -- une étape sans quête, sans niveau, sans foyer et sans lieu n'est qu'un conseil : on la laisse
-    if not (s.accept or s.complete or s.turnin or s.level or s.bind or s.hearth or s.at) then return nil end
+    if not (s.accept or s.complete or s.turnin or s.level or s.bind or s.hearth or s.at or s.manual) then return nil end
     local c = e.champs or {}
     if c.optional then s.optional = true end
     s.source = e.n
@@ -437,6 +456,100 @@ end
 RXPX.Enregistrer = Enregistrer
 
 ---------------------------------------------------------------------------
+-- Route enregistrée en suivant la fenêtre de RXPGuides
+---------------------------------------------------------------------------
+-- À l'arrêt, les étapes que la fenêtre a affichées pendant l'enregistrement se mêlent aux étapes de TaverneTrace,
+-- dans l'ordre où elles ont été faites : une étape de quête déjà notée par TaverneTrace (ce que tu as réellement
+-- fait) garde ses données et prend le texte de la fenêtre (« à l'intérieur, en haut des escaliers ») ; une étape
+-- que TaverneTrace ne voit pas (aller à un endroit, parler à un PNJ, maître de classe, vol, foyer) est ajoutée à
+-- l'heure où la fenêtre est passée à la suivante. La route porte alors la marque interne `prive = "rxp"`.
+
+local MEMES = { "accept", "complete", "turnin" }
+
+local function MemeQuete(a, b)
+    for _, champ in ipairs(MEMES) do
+        for _, q in ipairs(b[champ] or {}) do
+            for _, r in ipairs(a[champ] or {}) do if q == r then return true end end
+        end
+    end
+    return false
+end
+
+local function GenreSimple(s)
+    return (s.manual and "maitre") or (s.hearth and "foyer") or (s.bind and "lien") or (s.level and "niveau") or nil
+end
+
+local function Copier(s)
+    local c = {}
+    for k, v in pairs(s) do
+        if type(v) == "table" then local t = {} for i, x in pairs(v) do t[i] = x end c[k] = t else c[k] = v end
+    end
+    return c
+end
+
+function RXPX.Fusionner(rec)
+    local base = Base()
+    local suivi = rec and rec.rxpSuivi
+    if not (base and base.etapes ~= false and type(suivi) == "table" and #suivi > 0) then return rec and rec.steps, false end
+    local debut = rec.startedAt or 0
+    local steps = {}
+    for i, s in ipairs(rec.steps or {}) do steps[i] = s end
+    local touche = false
+    for i, e in ipairs(suivi) do
+        local s = e.etape
+        if s then
+            local suivant = suivi[i + 1]
+            local tDeb = debut + (e.t or 0)
+            local tFin = suivant and (debut + (suivant.t or 0)) or (rec.updated or time())
+            local relie = false
+            if s.accept or s.complete or s.turnin then
+                -- même quête déjà notée par TaverneTrace : on garde ses données, avec le texte de la fenêtre
+                for _, ts in ipairs(steps) do
+                    if not ts.source and MemeQuete(ts, s) then
+                        relie = true
+                        local t = ts.t or tFin
+                        if s.text and t >= tDeb - 10 and t <= tFin + 60 and not ts.texteFenetre then
+                            ts.texteTrace, ts.text, ts.texteFenetre = ts.text, s.text, true
+                            touche = true
+                        end
+                        break
+                    end
+                end
+            else
+                local genre = GenreSimple(s)
+                if genre then
+                    -- niveau, foyer, maître déjà notés par TaverneTrace à ce moment-là : rien à ajouter
+                    for _, ts in ipairs(steps) do
+                        if GenreSimple(ts) == genre and math.abs((ts.t or 0) - tFin) <= 120 then relie = true break end
+                    end
+                    if genre == "niveau" then relie = true end -- les niveaux viennent toujours du jeu
+                end
+            end
+            if not relie then
+                local c = Copier(s)
+                c.t, c.source, c.rxp = tFin, "rxp", e.n
+                if not c.at and suivant and suivant.m then c.map, c.at = suivant.m, { suivant.x, suivant.y } end
+                steps[#steps + 1] = c
+                touche = true
+            end
+        end
+    end
+    if not touche then return rec.steps, false end
+    -- ordre chronologique ; une étape sans heure garde la place de la précédente
+    local cle, der = {}, debut
+    for i, s in ipairs(steps) do
+        if s.t then der = s.t end
+        cle[s] = { der, i }
+    end
+    table.sort(steps, function(a, b)
+        local x, y = cle[a], cle[b]
+        if x[1] ~= y[1] then return x[1] < y[1] end
+        return x[2] < y[2]
+    end)
+    return steps, true
+end
+
+---------------------------------------------------------------------------
 -- Texte à copier (format TTR1, tout ce qui a été lu)
 ---------------------------------------------------------------------------
 
@@ -494,7 +607,7 @@ local function Trouver(base, arg)
     return trouve
 end
 
-local AIDE = "/tt rxp lire | tout | liste | export [nom] | suivi | suivre | auto | oublier"
+local AIDE = "/tt rxp lire | tout | liste | export [nom] | suivi | suivre | etapes | auto | oublier"
 
 function TT:RestedXP(arg)
     local base = Base()
@@ -559,6 +672,9 @@ function TT:RestedXP(arg)
         else
             self:Print("Guide de classe : plus suivi d'office, toujours proposé dans « Choisir un guide ».")
         end
+    elseif cmd == "etapes" or cmd == "étapes" then
+        base.etapes = base.etapes == false
+        self:Print("Étapes de la fenêtre de RXPGuides mêlées à tes routes enregistrées : " .. (base.etapes and "oui." or "non (seulement ce que tu fais)."))
     elseif cmd == "auto" then
         base.auto = not base.auto
         self:Print("Lecture automatique des guides de RXPGuides : " .. (base.auto and "en marche." or "arrêtée."))

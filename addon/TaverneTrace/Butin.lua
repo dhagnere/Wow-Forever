@@ -171,10 +171,10 @@ end
 local frame = CreateFrame("Frame")
 TT.butinFrame = frame
 pcall(frame.RegisterEvent, frame, "LOOT_OPENED")
-frame:SetScript("OnEvent", function(_, event)
+frame:SetScript("OnEvent", TT.Protege("Butin", function(_, event)
     if event ~= "LOOT_OPENED" then return end
     local ok, noms = pcall(TT.NoterButin, TT)
     if ok and noms and #noms > 0 and TT.db and TT.db.messages ~= false then
         TT:Print("Butin relevé : " .. table.concat(noms, ", ") .. ".")
     end
-end)
+end))

@@ -630,7 +630,7 @@ end
 
 local sorts = {}   -- [castGUID] = nom de la cible (objet du décor, monstre)
 
-f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
+f:SetScript("OnEvent", TT.Protege("Journal", function(_, event, a1, a2, a3, a4)
     if event == "UPDATE_MOUSEOVER_UNIT" then Retenir("mouseover") return end
     if event == "PLAYER_TARGET_CHANGED" then Retenir("target"); if Actif() then Cibler() end return end
     if event == "UNIT_HEALTH" then if a1 == "target" and Actif() then SanteCible() end return end
@@ -702,7 +702,7 @@ f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
     elseif event == "PLAYER_LEVEL_UP" then
         TT:Noter("niveau", { n = tonumber(a1) })
     end
-end)
+end))
 
 -- une source GameObject dans la fenêtre de butin : interaction avec l'objet du décor
 local f2 = CreateFrame("Frame")

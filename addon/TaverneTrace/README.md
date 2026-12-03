@@ -46,6 +46,13 @@ guide et de la classe (« 1-6 Tirisfal Glades (Démoniste) »), s'enchaînent co
 route du personnage, au bon guide pour son niveau. Une route choisie à la main dans TaverneRoutes n'est jamais
 remplacée. `/tt rxp suivre` arrête ou reprend ce suivi (les guides restent dans « Choisir un guide »).
 
+**Enregistrer en suivant la fenêtre.** Pendant un enregistrement, chaque étape affichée par la fenêtre de
+RXPGuides est notée (heure, position, contenu). À l'arrêt, elles se mêlent à tes étapes, dans l'ordre où elles ont
+été faites : une quête prise, faite ou rendue garde ce que TaverneTrace a vu (PNJ réel, endroit exact) et prend le
+texte de la fenêtre (« Rendez la quête au garde, en bas de la rampe ») ; ce que TaverneTrace ne voit pas seul est
+ajouté (« Parlez à Azar Stronghammer à l'intérieur, en haut des escaliers », maître de classe, aller à un endroit,
+vol, foyer). Les niveaux viennent toujours du jeu. `/tt rxp etapes` coupe ce mélange (seulement ce que tu fais).
+
 Licence : les guides livrés avec RXPGuides sont sous **CC BY-NC-SA 4.0** (RestedXP), un guide importé depuis
 l'application RestedXP reste sa propriété. Tout reste sur ce PC : les guides de TaverneRoutes sont reconstruits
 en mémoire à chaque connexion et portent une marque interne qui les tient hors de `/tt export`, du journal envoyé
@@ -175,6 +182,7 @@ Dans un donjon ou un raid, chaque corps fouillé (et chaque coffre de fin de ren
 | `/tt renommer <n°> [nom]` | Donner un nom à une route (sans nom : nom automatique) |
 | `/tt supprimer <n°, nom>` | Supprimer une route |
 | `/tt statut` | État de l'enregistrement |
+| `/tt diag` | Diagnostic : événements reçus du jeu, étapes, journal, erreurs notées (aussi gardées dans la sauvegarde) |
 | `/tt niveaux` | Enregistrer ou non les montées de niveau |
 | `/tt messages` | Une ligne dans la discussion à chaque étape, ou rien (pour filmer) |
 | `/tt voyages` | Noter ou non vols, bateaux, zeppelins et pierre de foyer |
