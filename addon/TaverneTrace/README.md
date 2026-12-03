@@ -14,13 +14,20 @@ coordonnées du monde). La première position de l'étape la situe sur la carte.
 - le guide affiché est lu tout seul à la connexion et à chaque changement de guide (`/tt rxp auto` pour couper) ;
 - `/tt rxp tout` lit tous les guides proposés par RestedXP, un toutes les 0,1 s ;
 - pendant un enregistrement, chaque étape de RestedXP affichée est notée avec l'heure et ta position (`/tt rxp suivi`) ;
+- **TaverneRoutes peut les suivre** : chaque guide noté y est proposé sous le nom « RestedXP · … », dans
+  « Choisir un guide » ou par `/tr load rxp-…` (`/tr list` donne les noms). Prendre, faire (objectif seul suivi à
+  part quand l'étape n'en vise qu'un, endroits de RestedXP en `spots`), rendre, niveau, foyer et points à atteindre
+  passent ; les simples conseils restent dans RestedXP. TaverneRoutes ne choisit jamais ces guides tout seul à la
+  place de tes routes. Ils sont reconstruits en mémoire à chaque connexion depuis la sauvegarde de TaverneTrace,
+  RestedXP installé ou non (`/tt rxp routes` pour les retirer ou les remettre) ;
 - `/tt rxp export [nom]` donne le texte d'un guide (format `TTR1` : `e|étape|carte|x|y|repère`, puis
   `l|étape|quoi|carte|x|y|détails`).
 
 Les étapes dépendent de la race et de la classe : chaque guide est gardé pour le couple race-classe qui l'a lu.
 Licence : les guides livrés avec RXPGuides sont sous **CC BY-NC-SA 4.0** (RestedXP), un guide importé depuis
 l'application RestedXP reste sa propriété. Ces notes restent dans la sauvegarde de TaverneTrace, pour un usage
-personnel : elles n'entrent ni dans le journal `/tt journal` envoyé au site, ni dans les routes de TaverneRoutes.
+personnel : elles n'entrent pas dans le journal `/tt journal` envoyé au site, et les guides proposés à TaverneRoutes
+ne sont jamais écrits dans ses fichiers ni dans les routes exportées par `/tt export`.
 
 ## Nouveautés 1.5.0 : position des PNJ et des objets de quête
 
@@ -145,7 +152,7 @@ Dans un donjon ou un raid, chaque corps fouillé (et chaque coffre de fin de ren
 | `/tt voyages` | Noter ou non vols, bateaux, zeppelins et pierre de foyer |
 | `/tt maitres` | Noter ou non les visites au maître de classe |
 | `/tt journal [id]` | Journal complet à copier pour le site (off, on) |
-| `/tt rxp` | Guides de RestedXP notés : lire, tout, liste, export [nom], suivi, auto, oublier |
+| `/tt rxp` | Guides de RestedXP notés : lire, tout, liste, export [nom], suivi, routes, auto, oublier |
 | `/tt butin` | Butin relevé dans les donjons et raids, à copier pour le site |
 | `/tt butin off` / `on` | Arrêter ou reprendre le relevé du butin |
 | `/tt butin oublier` | Vider le relevé du butin (après l'avoir importé sur le site) |
