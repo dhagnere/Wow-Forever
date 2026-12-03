@@ -4,6 +4,24 @@ Enregistreur de routes pour **TaverneRoutes** : joue normalement, TaverneTrace n
 
 Depuis TaverneRoutes, l'onglet **Enregistrer** reprend ces routes : démarrer ou arrêter l'enregistrement, charger une route dans TaverneRoutes et l'exporter, sans quitter le panneau.
 
+## Nouveautés 1.6.0 : les guides de RestedXP notés, étapes et positions
+
+Avec **RestedXP Guides** installé, TaverneTrace note chaque guide que RestedXP sait lire pour le personnage : toutes ses
+étapes, dans l'ordre, et pour chaque ligne ce qu'elle demande (prendre, objectif, rendre, objet à ramasser, monstres
+visés, vol, maître de vol, foyer, entraîneur, marchand, niveau, texte) avec sa position (carte du jeu, x et y en %,
+coordonnées du monde). La première position de l'étape la situe sur la carte.
+
+- le guide affiché est lu tout seul à la connexion et à chaque changement de guide (`/tt rxp auto` pour couper) ;
+- `/tt rxp tout` lit tous les guides proposés par RestedXP, un toutes les 0,1 s ;
+- pendant un enregistrement, chaque étape de RestedXP affichée est notée avec l'heure et ta position (`/tt rxp suivi`) ;
+- `/tt rxp export [nom]` donne le texte d'un guide (format `TTR1` : `e|étape|carte|x|y|repère`, puis
+  `l|étape|quoi|carte|x|y|détails`).
+
+Les étapes dépendent de la race et de la classe : chaque guide est gardé pour le couple race-classe qui l'a lu.
+Licence : les guides livrés avec RXPGuides sont sous **CC BY-NC-SA 4.0** (RestedXP), un guide importé depuis
+l'application RestedXP reste sa propriété. Ces notes restent dans la sauvegarde de TaverneTrace, pour un usage
+personnel : elles n'entrent ni dans le journal `/tt journal` envoyé au site, ni dans les routes de TaverneRoutes.
+
 ## Nouveautés 1.5.0 : position des PNJ et des objets de quête
 
 Le jeu ne donne pas la position d'un PNJ ni d'un objet du décor : TaverneTrace prend celle du joueur au moment où il
@@ -127,6 +145,7 @@ Dans un donjon ou un raid, chaque corps fouillé (et chaque coffre de fin de ren
 | `/tt voyages` | Noter ou non vols, bateaux, zeppelins et pierre de foyer |
 | `/tt maitres` | Noter ou non les visites au maître de classe |
 | `/tt journal [id]` | Journal complet à copier pour le site (off, on) |
+| `/tt rxp` | Guides de RestedXP notés : lire, tout, liste, export [nom], suivi, auto, oublier |
 | `/tt butin` | Butin relevé dans les donjons et raids, à copier pour le site |
 | `/tt butin off` / `on` | Arrêter ou reprendre le relevé du butin |
 | `/tt butin oublier` | Vider le relevé du butin (après l'avoir importé sur le site) |

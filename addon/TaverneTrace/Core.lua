@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.5.0"
+TT.version = "1.6.0"
 TT.recording = false
 TT.rec = nil
 TT.buttons = {}
@@ -588,6 +588,7 @@ local function helpLines()
         "/tt maitres — noter ou non les visites au maître de classe",
         "/tt journal [id] — journal complet (butin, PNJ, cibles, vols…) à copier pour le site ; off | on",
         "/tt butin — butin relevé dans les donjons et raids, à copier pour le site",
+        "/tt rxp — guides de RestedXP notés (étapes et positions) : lire | tout | liste | export | suivi | auto | oublier",
         "/tt butin off | on | oublier — arrêter, reprendre ou vider le relevé du butin",
         "/tt boutons — afficher / masquer les icônes de la minicarte",
         "/tt reset — replacer les icônes autour de la minicarte",
@@ -644,6 +645,8 @@ SlashCmdList.TAVERNETRACE = function(input)
         TT:Journal(arg)
     elseif cmd == "butin" or cmd == "loot" then
         TT:Butin(arg)
+    elseif cmd == "rxp" or cmd == "restedxp" then
+        TT:RestedXP(arg)
     elseif cmd == "boutons" or cmd == "icons" then
         TT:ToggleButtons()
     elseif cmd == "reset" then

@@ -788,5 +788,5 @@ function TT:GarderJournal(rec, id)
     if not (rec and rec.journal and #rec.journal > 0) then return end
     self.db.journaux = self.db.journaux or {}
     self.db.journaux[id] = { entrees = rec.journal, race = rec.race, classe = rec.classe, faction = rec.faction,
-        debut = rec.startedAt, build = rec.build }
+        debut = rec.startedAt, build = rec.build, rxp = rec.rxpSuivi }
 end
