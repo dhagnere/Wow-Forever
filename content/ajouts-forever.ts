@@ -1,7 +1,8 @@
 /**
  * Quêtes ajoutées par Forever dans l'Azeroth d'origine, à saisir à la main : les bases libres (CMaNGOS, AzerothCore) ne les
  * connaissent pas, et les fichiers du jeu n'en donnent que le numéro, sans titre, donneur ni objectif. Elles sont relevées
- * en jeu, sur des parties jouées sans guide commercial (jamais d'après Zygor, Wowhead ou un autre guide), puis insérées par
+ * en jeu (y compris en suivant un guide : ce sont les quêtes faites physiquement ; jamais d'après Wowhead, et aucun texte de
+ * guide recopié : titres et noms lus en jeu, objectifs rédigés avec nos mots), puis insérées par
  * lib/guide.ts dans la zone indiquée ; le guide calcule lui-même leur place dans l'ordre de passage.
  *
  * Comment remplir (une quête par entrée) :

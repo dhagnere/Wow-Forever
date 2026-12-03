@@ -13,9 +13,9 @@
 --
 -- Licence : les guides livrés avec RXPGuides sont sous Creative Commons BY-NC-SA 4.0 (attribution à RestedXP,
 -- pas d'usage commercial, partage dans les mêmes conditions) ; un guide importé depuis l'application RestedXP
--- (guide acheté) reste la propriété de RestedXP. Tout reste sur ce PC : sauvegarde de TaverneTrace et guides
--- construits en mémoire pour TaverneRoutes. Ils portent la marque interne `prive = "rxp"` (jamais affichée) qui
--- les tient hors de /tt export, du journal TTJ1 envoyé au site et des fichiers des addons.
+-- (guide acheté) reste la propriété de RestedXP. Les guides de classe reconstruits pour TaverneRoutes restent sur ce
+-- PC (en mémoire). Une route jouée en suivant la fenêtre est la tienne (étapes faites en jeu) : elle peut être
+-- exportée et publiée, avec le crédit RestedXP pour les textes repris (marque interne `prive = "rxp"`).
 
 local ADDON, TT = ...
 

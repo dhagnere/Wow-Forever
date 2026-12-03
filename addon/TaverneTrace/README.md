@@ -54,9 +54,10 @@ ajouté (« Parlez à Azar Stronghammer à l'intérieur, en haut des escaliers �
 vol, foyer). Les niveaux viennent toujours du jeu. `/tt rxp etapes` coupe ce mélange (seulement ce que tu fais).
 
 Licence : les guides livrés avec RXPGuides sont sous **CC BY-NC-SA 4.0** (RestedXP), un guide importé depuis
-l'application RestedXP reste sa propriété. Tout reste sur ce PC : les guides de TaverneRoutes sont reconstruits
-en mémoire à chaque connexion et portent une marque interne qui les tient hors de `/tt export`, du journal envoyé
-au site et des fichiers des addons.
+l'application RestedXP reste sa propriété. Les guides de classe reconstruits pour TaverneRoutes restent sur ce PC
+(en mémoire, à chaque connexion). Une route que tu joues en suivant la fenêtre est la tienne : les étapes ont été
+faites en jeu. Elle s'exporte et se publie comme les autres ; son export porte en tête le crédit RestedXP
+(CC BY-NC-SA 4.0) pour les textes d'étape repris de la fenêtre.
 
 ## Nouveautés 1.5.0 : position des PNJ et des objets de quête
 

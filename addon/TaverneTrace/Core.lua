@@ -659,8 +659,8 @@ function TT:SourceFor(guide)
     local out = {}
     out[#out + 1] = "-- TaverneRoutes - route enregistrée avec TaverneTrace"
     if guide.prive == "rxp" then
-        out[#out + 1] = "-- Contient des étapes et des textes des guides RestedXP (CC BY-NC-SA 4.0, ou propriété de RestedXP"
-        out[#out + 1] = "-- pour un guide importé) : usage personnel sur ce PC, ne pas publier ni envoyer sur le site."
+        out[#out + 1] = "-- Route jouée en suivant la fenêtre de RXPGuides : certains textes d'étape viennent des guides RestedXP"
+        out[#out + 1] = "-- (CC BY-NC-SA 4.0, https://github.com/RestedXP/RXPGuides). Crédit à garder si la route est publiée."
     end
     out[#out + 1] = "local _, PK = ..."
     out[#out + 1] = ""
