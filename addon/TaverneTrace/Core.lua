@@ -588,7 +588,7 @@ local function helpLines()
         "/tt maitres — noter ou non les visites au maître de classe",
         "/tt journal [id] — journal complet (butin, PNJ, cibles, vols…) à copier pour le site ; off | on",
         "/tt butin — butin relevé dans les donjons et raids, à copier pour le site",
-        "/tt rxp — guides de RestedXP notés (étapes et positions) : lire | tout | liste | export | suivi | routes | auto | oublier",
+        "/tt rxp — guides de RXPGuides lus tels quels, suivis par classe dans TaverneRoutes : lire | tout | liste | export | suivi | suivre | auto | oublier",
         "/tt butin off | on | oublier — arrêter, reprendre ou vider le relevé du butin",
         "/tt boutons — afficher / masquer les icônes de la minicarte",
         "/tt reset — replacer les icônes autour de la minicarte",

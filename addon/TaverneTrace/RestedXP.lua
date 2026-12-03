@@ -1,35 +1,32 @@
--- TaverneTrace - lecture des guides de RestedXP Guides installés sur ce PC
+-- TaverneTrace - lecture des guides de l'addon RestedXP Guides (RXPGuides) installé sur ce PC
 --
--- Note, pour chaque guide que l'addon RestedXP (RXPGuides) sait lire pour ce personnage, toutes ses étapes :
--- quêtes à prendre, à faire (objectif) et à rendre, objets à ramasser, monstres visés, vols, maîtres de vol,
--- foyer, entraîneurs, marchands, niveaux, textes, et la position de chaque point (carte du jeu UiMap, x, y en %,
--- plus les coordonnées du monde). Pendant un enregistrement, note aussi chaque étape de RestedXP affichée,
--- avec l'heure et la position du joueur à ce moment-là.
+-- 1. Relevé : pour chaque guide que RXPGuides sait lire pour ce personnage, TaverneTrace garde exactement ce que
+--    RXPGuides en a tiré : les champs du guide, de chaque étape et de chaque ligne d'étape (quête, objectif, objet,
+--    monstres, PNJ, vol, foyer, entraîneur, marchand, niveau, textes, positions sur la carte du jeu et dans le
+--    monde, rayons, conditions…), tels quels, sans tri. Seuls sont laissés de côté les fonctions, les cadres de
+--    l'interface et les renvois d'une ligne vers son étape (boucles). Les étapes dépendent de la race et de la
+--    classe : chaque guide est gardé pour le couple race-classe qui l'a lu.
+-- 2. Guide de classe pour TaverneRoutes : à chaque connexion, les guides lus par la classe du personnage sont
+--    mis au format de TaverneRoutes (prendre, faire, rendre, objectif seul, endroits, niveau, foyer, PNJ…),
+--    enchaînés comme dans RXPGuides (champ « next ») et suivis comme route du personnage (/tt rxp suivre).
+-- 3. Suivi : pendant un enregistrement, chaque étape affichée par RXPGuides est notée avec l'heure et la position.
 --
 -- Licence : les guides livrés avec RXPGuides sont sous Creative Commons BY-NC-SA 4.0 (attribution à RestedXP,
 -- pas d'usage commercial, partage dans les mêmes conditions) ; un guide importé depuis l'application RestedXP
--- (guide acheté) reste la propriété de RestedXP. Tout reste dans la sauvegarde de TaverneTrace, pour un usage
--- personnel : rien n'entre dans le journal TTJ1 envoyé au site. TaverneRoutes peut suivre ces guides sur ce PC
--- (guides construits en mémoire à chaque connexion, jamais écrits dans ses fichiers ni dans les routes exportées).
+-- (guide acheté) reste la propriété de RestedXP. Tout reste sur ce PC : sauvegarde de TaverneTrace et guides
+-- construits en mémoire pour TaverneRoutes. Ils portent la marque interne `prive = "rxp"` (jamais affichée) qui
+-- les tient hors de /tt export, du journal TTJ1 envoyé au site et des fichiers des addons.
 
 local ADDON, TT = ...
 
 local RXPX = {}
 TT.LecteurRXP = RXPX
-local Rafraichir -- défini plus bas (liste des guides de TaverneRoutes)
 
-local LICENCE = "RestedXP Guides — CC BY-NC-SA 4.0 (guides livrés avec l'addon) ; guides importés : propriété de RestedXP. Usage personnel."
+local LICENCE = "Guides de RXPGuides (RestedXP) — CC BY-NC-SA 4.0 pour les guides livrés avec l'addon, guides importés : propriété de RestedXP. Usage personnel, sur ce PC."
 
 local function RXP()
     local r = rawget(_G, "RXP")
     if type(r) == "table" and type(r.guides) == "table" then return r end
-end
-
-local function Arrondi(v, pas)
-    v = tonumber(v)
-    if not v then return nil end
-    pas = pas or 100
-    return math.floor(v * pas + 0.5) / pas
 end
 
 local function VersionRXP()
@@ -41,8 +38,8 @@ end
 
 local function Personnage()
     local _, race = UnitRace("player")
-    local _, classe = UnitClass("player")
-    return race or "", classe or "", UnitFactionGroup("player") or ""
+    local classeNom, classe = UnitClass("player")
+    return race or "", classe or "", UnitFactionGroup("player") or "", classeNom or classe or ""
 end
 
 local function Base()
@@ -51,120 +48,79 @@ local function Base()
     db.rxp = db.rxp or {}
     db.rxp.guides = db.rxp.guides or {}
     if db.rxp.auto == nil then db.rxp.auto = true end
+    if db.rxp.suivre == nil then db.rxp.suivre = true end
     return db.rxp
 end
 
-local function Noms(t)
-    if type(t) ~= "table" then return nil end
-    local l = {}
-    for k, v in pairs(t) do
-        local nom = type(v) == "string" and v or (type(k) == "string" and v == true and k) or nil
-        if nom then l[#l + 1] = nom end
-    end
-    table.sort(l)
-    return #l > 0 and table.concat(l, ", ") or nil
-end
+---------------------------------------------------------------------------
+-- Copie fidèle de ce que RXPGuides a lu
+---------------------------------------------------------------------------
 
-local function Ids(t)
-    if type(t) ~= "table" then return nil end
-    local l = {}
-    for k, v in pairs(t) do
-        local id = tonumber(type(k) == "number" and k or v)
-        if id then l[#l + 1] = id end
-    end
-    table.sort(l)
-    return #l > 0 and l or nil
-end
+local IGNORER = { step = true, parent = true, element = true, guide = true, frame = true, button = true }
 
--- Une ligne d'étape de RestedXP (« élément ») ramenée à ce qui sert : quoi, sur quelle quête, où.
-local function LireElement(el)
-    local e = { tag = el.tag or (el.textOnly and "texte") or "ligne" }
-    local q = tonumber(el.questId)
-    if q then e.q = q end
-    local obj = tonumber(el.obj)
-    if obj then e.obj = obj end
-    if e.tag == "collect" then
-        e.objet = tonumber(el.id) or tonumber(el.ids)
-        e.n = tonumber(el.qty)
-    elseif (e.tag == "vendor" or e.tag == "train" or e.tag == "use" or e.tag == "usespell") and tonumber(el.id) then
-        e.id = tonumber(el.id)
-    end
-    if el.location then e.lieu = tostring(el.location) end
-    if el.fpId then e.vol = tonumber(el.fpId) or el.fpId end
-    if el.level then e.niveau = tonumber(el.level) end
-    e.cibles = Noms(el.mobs) or Noms(el.unitlist)
-    e.objets = Ids(el.activeItems)
-    if el.reward then e.recompense = tonumber(el.reward) or el.reward end
-    if el.x and el.y and el.zone then
-        e.carte = tonumber(el.zone) or el.zone
-        e.x, e.y = Arrondi(el.x), Arrondi(el.y)
-        if el.radius then e.rayon = Arrondi(el.radius, 10) end
-        if el.wx and el.wy then
-            e.wx, e.wy, e.inst = Arrondi(el.wx, 10), Arrondi(el.wy, 10), tonumber(el.instance)
+local function Copie(v, prof, vus, ignorer)
+    local t = type(v)
+    if t == "string" or t == "number" or t == "boolean" then return v end
+    if t ~= "table" or prof > 4 or vus[v] then return nil end
+    if type(rawget(v, 0)) == "userdata" then return nil end -- cadre de l'interface
+    vus[v] = true
+    local out, n = {}, 0
+    for k, x in pairs(v) do
+        local tk = type(k)
+        if (tk == "string" or tk == "number") and not IGNORER[k] and not (ignorer and ignorer[k]) then
+            local c = Copie(x, prof + 1, vus)
+            if c ~= nil then out[k] = c; n = n + 1 end
+            if n >= 400 then break end
         end
     end
-    local texte = el.rawtext or el.text
-    if type(texte) == "string" and texte ~= "" then e.texte = texte:sub(1, 240) end
-    return e
+    vus[v] = nil
+    return n > 0 and out or nil
 end
 
--- Toutes les étapes d'un guide déjà lu par RestedXP (guide.steps), dans l'ordre du guide.
+local SANS_ETAPES = { steps = true }
+local SANS_LIGNES = { elements = true }
+
 local function LireEtapes(guide)
     local etapes = {}
     for i, st in ipairs(guide.steps or {}) do
-        local lignes, points = {}, 0
-        local etape = { n = i }
+        local lignes = {}
         for _, el in ipairs(type(st.elements) == "table" and st.elements or {}) do
             if type(el) == "table" then
-                local ok, e = pcall(LireElement, el)
-                if ok and e then
-                    lignes[#lignes + 1] = e
-                    if e.x then
-                        points = points + 1
-                        if not etape.carte then etape.carte, etape.x, etape.y = e.carte, e.x, e.y end
-                    end
-                end
+                local c = Copie(el, 1, {})
+                if c then lignes[#lignes + 1] = c end
             end
         end
-        etape.lignes = lignes
-        etape.points = points
-        if st.label then etape.repere = tostring(st.label) end
-        if st.requires then etape.exige = tostring(st.requires) end
-        if st.sticky then etape.permanente = true end
-        if st.optional then etape.facultative = true end
-        etapes[i] = etape
+        etapes[i] = { n = i, champs = Copie(st, 1, {}, SANS_LIGNES) or {}, lignes = lignes }
     end
     return etapes
 end
 
 local function Cle(guide)
-    return (guide.key or ((guide.group or "?") .. "|" .. (guide.name or "?")))
+    return guide.key or ((guide.group or "?") .. "|" .. (guide.subgroup or "") .. "|" .. (guide.name or "?"))
 end
 
--- Lit un guide (le fait analyser par RestedXP s'il ne l'est pas encore) et le range dans la sauvegarde.
-function RXPX.Lire(guide)
+local Enregistrer -- défini plus bas
+
+-- Lit un guide (le fait analyser par RXPGuides s'il ne l'est pas encore) et le range dans la sauvegarde.
+function RXPX.Lire(guide, sansTaverneRoutes)
     local rxp, base = RXP(), Base()
-    if not (rxp and base and type(guide) == "table" and guide.name) then return nil, "RestedXP absent" end
+    if not (rxp and base and type(guide) == "table" and guide.name) then return nil, "RXPGuides absent" end
     if rxp.emptyGuide and guide == rxp.emptyGuide then return nil, "guide vide" end
     local lu = guide
     if type(guide.steps) ~= "table" then
-        if type(rxp.FetchGuide) ~= "function" then return nil, "RestedXP trop ancien" end
+        if type(rxp.FetchGuide) ~= "function" then return nil, "RXPGuides trop ancien" end
         local ok, g = pcall(rxp.FetchGuide, rxp, guide)
         if not ok or type(g) ~= "table" or type(g.steps) ~= "table" then return nil, "illisible pour ce personnage" end
         lu = g
     end
-    local race, classe, faction = Personnage()
-    local cle = Cle(lu)
-    local etapes = LireEtapes(lu)
+    local race, classe, faction, classeNom = Personnage()
     local fiche = {
-        cle = cle, nom = lu.name, groupe = lu.group, sousgroupe = lu.subgroup, version = tonumber(lu.version),
-        suivant = lu.next and tostring(lu.next) or nil, importe = lu.imported and true or nil,
-        race = race, classe = classe, faction = faction, lu = time(), rxp = VersionRXP(), licence = LICENCE,
-        etapes = etapes,
+        cle = Cle(lu), guide = Copie(lu, 1, {}, SANS_ETAPES) or {}, etapes = LireEtapes(lu),
+        race = race, classe = classe, classeNom = classeNom, faction = faction,
+        lu = time(), rxp = VersionRXP(), licence = LICENCE,
     }
-    -- les étapes dépendent de la race et de la classe (lignes « << Classe Race » du guide)
-    base.guides[cle .. "@" .. race .. "-" .. classe] = fiche
-    if RXPX.Enregistrer then RXPX.Enregistrer(fiche); Rafraichir() end
+    base.guides[fiche.cle .. "@" .. race .. "-" .. classe] = fiche
+    if not sansTaverneRoutes and Enregistrer then Enregistrer() end
     return fiche
 end
 
@@ -185,31 +141,53 @@ local function ListeGuides(rxp)
     return liste
 end
 
--- Tous les guides proposés par RestedXP, un toutes les 0,1 s pour ne pas figer le jeu.
-function RXPX.LireTout()
-    local rxp = RXP()
-    if not rxp then TT:Print("RestedXP Guides n'est pas chargé."); return end
-    if RXPX.enCours then TT:Print("Lecture déjà en cours…"); return end
-    local liste = ListeGuides(rxp)
+-- Lit une liste de guides, un toutes les 0,1 s pour ne pas figer le jeu, puis met TaverneRoutes à jour.
+local function LireListe(liste, bavard)
+    if RXPX.enCours then if bavard then TT:Print("Lecture déjà en cours…") end return end
     RXPX.enCours = true
     local i, ok, refus, etapes = 0, 0, 0, 0
-    TT:Print(("Lecture de %d guides RestedXP…"):format(#liste))
+    if bavard then TT:Print(("Lecture de %d guides…"):format(#liste)) end
     local function Suite()
         i = i + 1
         local g = liste[i]
         if not g then
             RXPX.enCours = false
-            TT:Print(("RestedXP : %d guides notés (%d étapes), %d illisibles pour ce personnage. /tt rxp liste"):format(ok, etapes, refus))
+            if Enregistrer then Enregistrer() end
+            if bavard or ok > 0 then
+                TT:Print(("Guides de classe : %d lus (%d étapes)%s."):format(ok, etapes,
+                    refus > 0 and (", " .. refus .. " sans étape pour ce personnage") or ""))
+            end
             return
         end
-        local fiche = RXPX.Lire(g)
+        local fiche = RXPX.Lire(g, true)
         if fiche then ok = ok + 1; etapes = etapes + #fiche.etapes else refus = refus + 1 end
         C_Timer.After(0.1, Suite)
     end
     Suite()
 end
 
--- Pendant un enregistrement : chaque étape de RestedXP affichée, avec l'heure et la position du joueur.
+function RXPX.LireTout()
+    local rxp = RXP()
+    if not rxp then TT:Print("RXPGuides n'est pas chargé."); return end
+    LireListe(ListeGuides(rxp), true)
+end
+
+-- Guides pas encore lus par cette race et cette classe, ou lus dans une version plus ancienne.
+local function AMettreAJour(rxp, base)
+    local race, classe = Personnage()
+    local liste = {}
+    for _, g in ipairs(ListeGuides(rxp)) do
+        local f = base.guides[Cle(g) .. "@" .. race .. "-" .. classe]
+        local v = tonumber(g.version) or 0
+        if not f or (tonumber(f.guide and f.guide.version) or 0) < v or f.rxp ~= VersionRXP() then liste[#liste + 1] = g end
+    end
+    return liste
+end
+
+---------------------------------------------------------------------------
+-- Suivi pendant un enregistrement
+---------------------------------------------------------------------------
+
 local function NoterSuivi(n)
     local rec = TT.recording and TT.rec
     local guide = RXPX.Courant()
@@ -238,17 +216,15 @@ function RXPX.Accrocher()
         hooksecurefunc(rxp, "SetStep", function(n) pcall(NoterSuivi, n) end)
     end
     local base = Base()
-    local g = RXPX.Courant()
-    if base and base.auto and g then RXPX.Lire(g) end
+    if base and base.auto then
+        local liste = AMettreAJour(rxp, base)
+        if #liste > 0 then LireListe(liste, false) end
+    end
 end
 
 ---------------------------------------------------------------------------
--- Guides de RestedXP suivis dans TaverneRoutes (à la demande, jamais choisis tout seuls)
+-- Mise au format de TaverneRoutes
 ---------------------------------------------------------------------------
--- Chaque guide noté devient un guide de TaverneRoutes, construit en mémoire à chaque connexion à partir de la
--- sauvegarde de TaverneTrace : rien n'est écrit dans les fichiers de TaverneRoutes ni dans ses routes. Il porte
--- kind = "rxp" : TaverneRoutes le propose dans « Choisir un guide » et par /tr load, mais ne le charge jamais de
--- lui-même à la place de tes routes.
 
 local function Slug(t)
     return (tostring(t or ""):lower():gsub("[^%w]+", "-"):gsub("^%-+", ""):gsub("%-+$", ""))
@@ -259,47 +235,84 @@ local function Ajouter(liste, v)
     liste[#liste + 1] = v
 end
 
+local function Arrondi(v, pas)
+    v = tonumber(v)
+    if not v then return nil end
+    pas = pas or 100
+    return math.floor(v * pas + 0.5) / pas
+end
+
 local function TexteLisible(t)
     if type(t) ~= "string" then return nil end
-    t = t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("%*quest%*", ""):gsub("%s+", " ")
+    if t:find("%*quest%*") then return nil end -- texte générique (« Prendre *quest* ») : TaverneRoutes l'écrit lui-même
+    t = t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("\\n", " "):gsub("%s+", " ")
     t = t:gsub("^%s+", ""):gsub("%s+$", "")
     return t ~= "" and t or nil
 end
 
--- Une étape de RestedXP → une étape de TaverneRoutes (prendre, faire, rendre, niveau, foyer, point à atteindre).
+local function Noms(t)
+    if type(t) == "string" then return { t } end
+    if type(t) ~= "table" then return {} end
+    local l = {}
+    for k, v in pairs(t) do
+        if type(v) == "string" then l[#l + 1] = v elseif type(k) == "string" and v == true then l[#l + 1] = k end
+    end
+    table.sort(l)
+    return l
+end
+
+local QUETES = { accept = true, turnin = true, complete = true, collect = true }
+
+-- Une étape lue → une étape de TaverneRoutes.
 local function VersEtape(e)
     local accept, complete, turnin, points, textes = {}, {}, {}, {}, {}
-    local s, objs = {}, {}
+    local s, objs, pnj = {}, {}, nil
     for _, l in ipairs(e.lignes or {}) do
-        if l.tag == "accept" and l.q then Ajouter(accept, l.q)
-        elseif l.tag == "turnin" and l.q then Ajouter(turnin, l.q)
-        elseif l.tag == "complete" and l.q then Ajouter(complete, l.q); objs[#objs + 1] = l.obj or false
-        elseif l.tag == "collect" and l.q then Ajouter(complete, l.q); objs[#objs + 1] = false
-        elseif l.tag == "xp" and l.niveau then s.level = l.niveau
-        elseif l.tag == "home" and l.lieu then s.bind = { l.lieu }
+        local tag, q = l.tag, tonumber(l.questId)
+        if tag == "accept" and q then Ajouter(accept, q)
+        elseif tag == "turnin" and q then Ajouter(turnin, q)
+        elseif tag == "complete" and q then Ajouter(complete, q); objs[#objs + 1] = tonumber(l.obj) or false
+        elseif tag == "collect" and q then Ajouter(complete, q); objs[#objs + 1] = false
+        elseif tag == "xp" and tonumber(l.level) then s.level = tonumber(l.level)
+        elseif tag == "home" and l.location then s.bind = { l.location }
+        elseif tag == "hs" then s.hearth = true
+        elseif (tag == "target" or tag == "unitscan") and not pnj then pnj = Noms(l.unitlist or l.mobs)[1]
         end
-        if l.carte and l.x and l.y and #points < 8 then points[#points + 1] = { l.carte, l.x, l.y } end
-        local t = l.tag ~= "goto" and TexteLisible(l.texte)
-        if t and #textes < 3 then textes[#textes + 1] = t end
+        local x, y, carte = tonumber(l.x), tonumber(l.y), tonumber(l.zone)
+        if carte and x and y and #points < 8 then points[#points + 1] = { carte, Arrondi(x), Arrondi(y) } end
+        local t = (not tag or not QUETES[tag] or tag == "complete") and TexteLisible(l.rawtext or l.text)
+        if t and tag ~= "goto" and #textes < 3 then textes[#textes + 1] = t end
     end
     if #accept > 0 then s.accept = accept end
     if #complete > 0 then
         s.complete = complete
-        -- un seul objectif d'une seule quête : TaverneRoutes le suit à part (comme une route de TaverneTrace)
+        -- un seul objectif d'une seule quête : TaverneRoutes le suit à part, comme une route de TaverneTrace
         if #complete == 1 and #objs == 1 and objs[1] then s.obj = objs[1] end
         if #points > 1 then s.spots = points end
     end
     if #turnin > 0 then s.turnin = turnin end
+    if pnj and (s.accept or s.turnin) then s.npc = pnj end
     if points[1] then s.map, s.at = points[1][1], { points[1][2], points[1][3] } end
     if #textes > 0 then s.text = table.concat(textes, " — ") end
     -- une étape sans quête, sans niveau, sans foyer et sans lieu n'est qu'un conseil : on la laisse
-    if not (s.accept or s.complete or s.turnin or s.level or s.bind or s.at) then return nil end
-    if e.facultative then s.optional = true end
-    s.rxp = e.n
+    if not (s.accept or s.complete or s.turnin or s.level or s.bind or s.hearth or s.at) then return nil end
+    local c = e.champs or {}
+    if c.optional then s.optional = true end
+    s.source = e.n
     return s
 end
 
-function RXPX.VersGuide(fiche)
+local function NomGuide(fiche)
+    local g = fiche.guide or {}
+    return tostring(g.displayname or g.name or fiche.cle)
+end
+
+local function IdGuide(fiche)
+    local g = fiche.guide or {}
+    return "classe-" .. Slug(fiche.classe) .. "-" .. Slug(fiche.faction) .. "-" .. Slug(g.name or fiche.cle)
+end
+
+function RXPX.VersGuide(fiche, suivre)
     local steps, quests = {}, {}
     for _, e in ipairs(fiche.etapes or {}) do
         local s = VersEtape(e)
@@ -316,106 +329,142 @@ function RXPX.VersGuide(fiche)
         end
     end
     if #steps == 0 then return nil end
-    local a, b = tostring(fiche.nom or ""):match("(%d+)%s*%-%s*(%d+)")
+    local nom = NomGuide(fiche)
+    local a, b = nom:match("(%d+)%s*%-%s*(%d+)")
     local map
     for _, s in ipairs(steps) do if s.map then map = s.map break end end
     return {
-        id = "rxp-" .. Slug(fiche.cle),
-        name = "RestedXP · " .. tostring(fiche.nom or fiche.cle),
-        kind = "rxp",
-        source = "RestedXP",
-        licence = fiche.licence,
+        id = IdGuide(fiche),
+        name = nom .. " (" .. tostring(fiche.classeNom or fiche.classe) .. ")",
+        kind = (not suivre) and "choix" or nil, -- hors suivi : seulement au choix du joueur
+        prive = "rxp",
         faction = fiche.faction ~= "" and fiche.faction or nil,
         minLevel = tonumber(a), maxLevel = tonumber(b),
         map = map,
-        rev = "rxp-" .. tostring(fiche.version or 0) .. "-" .. tostring(fiche.lu or 0),
+        rev = "cl-" .. tostring(fiche.guide and fiche.guide.version or 0) .. "-" .. tostring(fiche.lu or 0),
         quests = quests,
         steps = steps,
     }
 end
 
--- Pour chaque guide noté, la fiche lue par le personnage le plus proche : même race et même classe, puis même
--- classe, puis même race, dans sa faction (RestedXP saute les lignes réservées à une autre race ou classe).
+-- Guides lus par la classe du personnage, dans sa faction : pour chacun, la fiche de sa race si elle existe.
 local function Choisir(base)
     local race, classe, faction = Personnage()
     local meilleures = {}
     for _, f in pairs(base.guides) do
-        if f.faction == faction or f.faction == "" or not f.faction then
-            local score = (f.race == race and 1 or 0) + (f.classe == classe and 2 or 0)
+        if f.classe == classe and (f.faction == faction or f.faction == "" or not f.faction) then
+            local score = f.race == race and 1 or 0
             local m = meilleures[f.cle]
             if not m or score > m[1] or (score == m[1] and (f.lu or 0) > (m[2].lu or 0)) then meilleures[f.cle] = { score, f } end
         end
     end
-    return meilleures
+    local l = {}
+    for _, m in pairs(meilleures) do l[#l + 1] = m[2] end
+    return l
 end
 
-local enregistres = {}
+local enregistres = {}   -- [id] = true
+RXPX.depart = nil
 
-function Rafraichir()
-    local PK = _G.TaverneRoutes
+local function TR() return rawget(_G, "TaverneRoutes") end
+
+local function Rafraichir()
+    local PK = TR()
     if PK and PK.RefreshHub then pcall(PK.RefreshHub, PK) end
 end
 
-function RXPX.Enregistrer(fiche)
-    local base = Base()
-    if not (base and base.routes ~= false and fiche) then return end
-    local ok, guide = pcall(RXPX.VersGuide, fiche)
-    if not (ok and guide) then return end
-    local _, classe = UnitClass("player")
-    if fiche.classe ~= classe then guide.name = guide.name .. " (lu en " .. tostring(fiche.classe):lower() .. ")" end
-    if TT:RegisterGuide(guide) then enregistres[guide.id] = true end
-    return guide
-end
+-- Prévu pour ce personnage par RXPGuides (sinon guide « d'appoint », défaut d'une autre race ou classe)
+local function Prevu(f) return not (f.guide and f.guide.lowPrio) end
 
-function RXPX.EnregistrerTout()
+local function EnregistrerTout()
     local base = Base()
-    if not (base and base.routes ~= false) then return 0 end
-    local n = 0
-    for _, m in pairs(Choisir(base)) do
-        if RXPX.Enregistrer(m[2]) then n = n + 1 end
-    end
-    Rafraichir()
-    return n
-end
-
-function RXPX.Retirer()
+    if not base then return 0 end
     for id in pairs(enregistres) do TT:UnregisterGuide(id) end
     enregistres = {}
+    local parNom, guides = {}, {}
+    for _, f in ipairs(Choisir(base)) do
+        local ok, g = pcall(RXPX.VersGuide, f, base.suivre)
+        if ok and g then
+            guides[#guides + 1] = { f = f, g = g }
+            parNom[tostring(f.guide.group) .. "|" .. tostring(f.guide.name)] = { f = f, g = g }
+        end
+    end
+    -- enchaînement : premier guide suivant prévu pour ce personnage, sinon le premier qui existe
+    for _, p in ipairs(guides) do
+        local suite = p.f.guide.next
+        if type(suite) == "string" then
+            local premier
+            for nom in suite:gmatch("[^;]+") do
+                nom = nom:gsub("^%s+", ""):gsub("%s+$", ""):gsub("^.*\\", "")
+                local c = parNom[tostring(p.f.guide.group) .. "|" .. nom]
+                if c then
+                    premier = premier or c
+                    if Prevu(c.f) then premier = c break end
+                end
+            end
+            if premier then p.g.next = premier.g.id end
+        end
+    end
+    -- départ : le guide prévu pour ce personnage qui commence au plus bas niveau
+    local depart
+    for _, p in ipairs(guides) do
+        if TT:RegisterGuide(p.g) then enregistres[p.g.id] = true end
+        if Prevu(p.f) and p.g.minLevel and (not depart or p.g.minLevel < depart.minLevel) then depart = p.g end
+    end
+    RXPX.depart = depart and depart.id or nil
     Rafraichir()
+    return #guides
 end
 
+local function NotreRoute(id)
+    return type(id) == "string" and (enregistres[id] or id:find("^classe%-")) and true or false
+end
+
+-- Route du personnage dans TaverneRoutes : le guide de classe, sauf si une autre route a été choisie à la main.
+local function Suivre()
+    local base, PK = Base(), TR()
+    if not (base and base.suivre and RXPX.depart and PK and PK.char and PK.SetGroupRoute) then return end
+    local cur = PK.char.groupRoute
+    if cur == RXPX.depart then return end
+    if cur == nil or NotreRoute(cur) then pcall(PK.SetGroupRoute, PK, RXPX.depart) end
+end
+
+function Enregistrer()
+    local n = EnregistrerTout()
+    C_Timer.After(1, function() pcall(Suivre) end)
+    return n
+end
+RXPX.Enregistrer = Enregistrer
+
 ---------------------------------------------------------------------------
--- Texte à copier (format TTR1, usage personnel)
+-- Texte à copier (format TTR1, tout ce qui a été lu)
 ---------------------------------------------------------------------------
 
 local function Propre(v)
     return (tostring(v):gsub("[|;=\r\n]", "/"))
 end
 
-local function Champs(t, ignore)
+local function Aplatir(t, prefixe, out)
     local cles = {}
-    for k, v in pairs(t) do
-        if not ignore[k] and type(v) ~= "table" then cles[#cles + 1] = k end
+    for k in pairs(t) do cles[#cles + 1] = k end
+    table.sort(cles, function(a, b) return tostring(a) < tostring(b) end)
+    for _, k in ipairs(cles) do
+        local v, nom = t[k], prefixe and (prefixe .. "." .. tostring(k)) or tostring(k)
+        if type(v) == "table" then Aplatir(v, nom, out) else out[#out + 1] = nom .. "=" .. Propre(v) end
     end
-    table.sort(cles)
-    local l = {}
-    for _, k in ipairs(cles) do l[#l + 1] = k .. "=" .. Propre(t[k]) end
-    if type(t.objets) == "table" then l[#l + 1] = "objets=" .. table.concat(t.objets, ",") end
-    return table.concat(l, ";")
+    return out
 end
-
-local IGNORE_LIGNE = { tag = true, carte = true, x = true, y = true }
 
 function RXPX.Texte(fiche)
     local o = { "TTR1", "# " .. LICENCE,
-        table.concat({ "g", Propre(fiche.cle), Propre(fiche.nom or ""), Propre(fiche.groupe or ""), fiche.version or 0,
-            fiche.race or "", fiche.classe or "", fiche.faction or "", fiche.rxp or "", fiche.importe and "importe" or "livre" }, "|") }
+        "g|" .. Propre(fiche.cle) .. "|" .. table.concat({ fiche.race or "", fiche.classe or "", fiche.faction or "", fiche.rxp or "" }, "|")
+            .. "|" .. table.concat(Aplatir(fiche.guide or {}, nil, {}), ";") }
     local n = 0
     for _, e in ipairs(fiche.etapes or {}) do
-        o[#o + 1] = table.concat({ "e", e.n, e.carte or "", e.x or "", e.y or "", Propre(e.repere or "") }, "|")
+        o[#o + 1] = "e|" .. e.n .. "|" .. table.concat(Aplatir(e.champs or {}, nil, {}), ";")
         for _, l in ipairs(e.lignes or {}) do
             n = n + 1
-            o[#o + 1] = table.concat({ "l", e.n, l.tag, l.carte or "", l.x or "", l.y or "", Champs(l, IGNORE_LIGNE) }, "|")
+            o[#o + 1] = "l|" .. e.n .. "|" .. table.concat(Aplatir(l, nil, {}), ";")
         end
     end
     o[#o + 1] = "fin|" .. #(fiche.etapes or {}) .. "|" .. n
@@ -437,13 +486,15 @@ local function Trouver(base, arg)
     arg = arg:lower()
     local trouve
     for k, f in pairs(base.guides) do
-        if (f.nom or ""):lower():find(arg, 1, true) or k:lower():find(arg, 1, true) then
+        if NomGuide(f):lower():find(arg, 1, true) or k:lower():find(arg, 1, true) then
             if f.race == race and f.classe == classe then return f end
             trouve = trouve or f
         end
     end
     return trouve
 end
+
+local AIDE = "/tt rxp lire | tout | liste | export [nom] | suivi | suivre | auto | oublier"
 
 function TT:RestedXP(arg)
     local base = Base()
@@ -452,28 +503,29 @@ function TT:RestedXP(arg)
     cmd = (cmd or ""):lower()
     local rxp = RXP()
     if cmd == "" or cmd == "statut" then
-        local n = 0
-        for _ in pairs(base.guides) do n = n + 1 end
+        local n, cl = 0, 0
+        local _, classe = Personnage()
+        for _, f in pairs(base.guides) do n = n + 1; if f.classe == classe then cl = cl + 1 end end
+        self:Print(("RXPGuides %s : %d guide(s) lu(s), dont %d par ta classe ; lecture automatique %s ; guide de classe suivi dans TaverneRoutes : %s."):format(
+            rxp and VersionRXP() or "absent", n, cl, base.auto and "oui" or "non", base.suivre and "oui" or "non"))
         local g = RXPX.Courant()
-        self:Print(("RestedXP %s : %d guide(s) noté(s), lecture automatique %s, proposés dans TaverneRoutes : %s."):format(
-            rxp and VersionRXP() or "absent", n, base.auto and "en marche" or "arrêtée", base.routes ~= false and "oui" or "non"))
-        if g then self:Print(("Guide affiché : %s — étape %s."):format(g.name, tostring(rawget(_G, "RXPCData") and RXPCData.currentStep or "?"))) end
-        self:Print("/tt rxp lire | tout | liste | export [nom] | suivi | routes | auto | oublier")
+        if g then self:Print(("Guide affiché dans RXPGuides : %s — étape %s."):format(g.name, tostring(rawget(_G, "RXPCData") and RXPCData.currentStep or "?"))) end
+        self:Print(AIDE)
     elseif cmd == "lire" then
         local g = RXPX.Courant()
-        if not g then self:Print("Aucun guide RestedXP affiché."); return end
+        if not g then self:Print("Aucun guide affiché dans RXPGuides."); return end
         local f, err = RXPX.Lire(g)
-        if f then self:Print(("%s : %d étapes notées."):format(f.nom, #f.etapes)) else self:Print("Lecture impossible : " .. (err or "?")) end
+        if f then self:Print(("%s : %d étapes lues."):format(NomGuide(f), #f.etapes)) else self:Print("Lecture impossible : " .. (err or "?")) end
     elseif cmd == "tout" or cmd == "all" then
         RXPX.LireTout()
     elseif cmd == "liste" or cmd == "list" then
         local l = {}
         for k, f in pairs(base.guides) do l[#l + 1] = { k, f } end
         table.sort(l, function(a, b) return a[1] < b[1] end)
-        if #l == 0 then self:Print("Aucun guide noté : /tt rxp lire ou /tt rxp tout."); return end
+        if #l == 0 then self:Print("Aucun guide lu : /tt rxp tout."); return end
         for _, p in ipairs(l) do
             local f = p[2]
-            self:Print(("%s — %d étapes (%s %s)%s"):format(f.nom or p[1], #(f.etapes or {}), f.race or "", f.classe or "", f.importe and ", importé" or ""))
+            self:Print(("%s — %d étapes (%s %s)"):format(NomGuide(f), #(f.etapes or {}), f.race or "", f.classe or ""))
         end
     elseif cmd == "export" or cmd == "exporter" then
         local f
@@ -483,8 +535,8 @@ function TT:RestedXP(arg)
         end
         if not f then self:Print("Guide introuvable : /tt rxp liste."); return end
         local texte, n = RXPX.Texte(f)
-        self:ShowTextWindow(("RestedXP — %s (%d étapes)"):format(f.nom or "?", n), texte,
-            "Usage personnel (licence de RestedXP). Lignes : e|étape|carte|x|y|repère, l|étape|quoi|carte|x|y|détails.")
+        self:ShowTextWindow(("%s — %d étapes"):format(NomGuide(f), n), texte,
+            "Usage personnel (licence de RestedXP). Lignes : g| guide, e| étape, l| ligne d'étape, champs tels que lus.")
     elseif cmd == "suivi" then
         local suivi = (self.rec and self.rec.rxpSuivi)
         if not (suivi and #suivi > 0) then
@@ -492,34 +544,38 @@ function TT:RestedXP(arg)
             local j = id and self.db.journaux and self.db.journaux[id]
             suivi = j and j.rxp
         end
-        if not (suivi and #suivi > 0) then self:Print("Aucune étape RestedXP suivie pendant un enregistrement."); return end
-        self:ShowTextWindow(("RestedXP suivi — %d étapes"):format(#suivi), TexteSuivi(suivi),
-            "Étapes de RestedXP affichées pendant l'enregistrement : s|secondes|guide|étape|carte|x|y.")
-    elseif cmd == "routes" or cmd == "taverneroutes" then
-        base.routes = base.routes == false
-        if base.routes then
-            self:Print(("Guides RestedXP dans TaverneRoutes : proposés (%d). Choisis-en un dans « Choisir un guide » ou par /tr load."):format(RXPX.EnregistrerTout()))
+        if not (suivi and #suivi > 0) then self:Print("Aucune étape suivie pendant un enregistrement."); return end
+        self:ShowTextWindow(("Étapes suivies — %d"):format(#suivi), TexteSuivi(suivi),
+            "Étapes affichées pendant l'enregistrement : s|secondes|guide|étape|carte|x|y.")
+    elseif cmd == "suivre" or cmd == "routes" then
+        base.suivre = not base.suivre
+        local PK = TR()
+        if not base.suivre and PK and PK.char and NotreRoute(PK.char.groupRoute) and PK.SetGroupRoute then
+            pcall(PK.SetGroupRoute, PK, nil)
+        end
+        local n = Enregistrer()
+        if base.suivre then
+            self:Print(("Guide de classe suivi dans TaverneRoutes (%d guides lus par ta classe)."):format(n))
         else
-            RXPX.Retirer()
-            self:Print("Guides RestedXP dans TaverneRoutes : retirés.")
+            self:Print("Guide de classe : plus suivi d'office, toujours proposé dans « Choisir un guide ».")
         end
     elseif cmd == "auto" then
         base.auto = not base.auto
-        self:Print("Lecture automatique du guide RestedXP affiché : " .. (base.auto and "en marche." or "arrêtée."))
+        self:Print("Lecture automatique des guides de RXPGuides : " .. (base.auto and "en marche." or "arrêtée."))
     elseif cmd == "oublier" or cmd == "effacer" then
         base.guides = {}
-        RXPX.Retirer()
-        self:Print("Guides RestedXP notés : effacés.")
+        Enregistrer()
+        self:Print("Guides lus : effacés.")
     else
-        self:Print("/tt rxp lire | tout | liste | export [nom] | suivi | routes | auto | oublier")
+        self:Print(AIDE)
     end
 end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_LOGIN")
 f:SetScript("OnEvent", function()
-    -- les guides déjà notés sont proposés à TaverneRoutes dès la connexion, même sans RestedXP
-    pcall(RXPX.EnregistrerTout)
-    -- RestedXP prépare ses guides après la connexion : on attend un peu avant de s'y accrocher
+    -- les guides déjà lus sont proposés à TaverneRoutes dès la connexion, RXPGuides installé ou non
+    C_Timer.After(2, function() pcall(Enregistrer) end)
+    -- RXPGuides prépare ses guides après la connexion : on attend un peu avant de s'y accrocher
     C_Timer.After(5, function() pcall(RXPX.Accrocher) end)
 end)

@@ -4,30 +4,32 @@ Enregistreur de routes pour **TaverneRoutes** : joue normalement, TaverneTrace n
 
 Depuis TaverneRoutes, l'onglet **Enregistrer** reprend ces routes : démarrer ou arrêter l'enregistrement, charger une route dans TaverneRoutes et l'exporter, sans quitter le panneau.
 
-## Nouveautés 1.6.0 : les guides de RestedXP notés, étapes et positions
+## Nouveautés 1.6.0 : le guide de classe de RXPGuides, relevé tel quel et suivi dans TaverneRoutes
 
-Avec **RestedXP Guides** installé, TaverneTrace note chaque guide que RestedXP sait lire pour le personnage : toutes ses
-étapes, dans l'ordre, et pour chaque ligne ce qu'elle demande (prendre, objectif, rendre, objet à ramasser, monstres
-visés, vol, maître de vol, foyer, entraîneur, marchand, niveau, texte) avec sa position (carte du jeu, x et y en %,
-coordonnées du monde). La première position de l'étape la situe sur la carte.
+**Relevé.** Avec RXPGuides installé, TaverneTrace garde exactement ce que RXPGuides tire de chacun de ses guides :
+les champs du guide (nom, groupe, version, guide suivant…), de chaque étape et de chaque ligne d'étape (quête,
+objectif, objet et quantité, monstres, PNJ, vol, foyer, entraîneur, marchand, niveau, textes, position sur la
+carte du jeu et dans le monde, rayon, conditions…), sans tri. Seuls les fonctions, les cadres de l'interface et
+les renvois d'une ligne vers son étape sont laissés. RXPGuides saute les lignes réservées à une autre race ou
+classe : chaque guide est donc gardé pour la race et la classe qui l'ont lu.
 
-- le guide affiché est lu tout seul à la connexion et à chaque changement de guide (`/tt rxp auto` pour couper) ;
-- `/tt rxp tout` lit tous les guides proposés par RestedXP, un toutes les 0,1 s ;
-- pendant un enregistrement, chaque étape de RestedXP affichée est notée avec l'heure et ta position (`/tt rxp suivi`) ;
-- **TaverneRoutes peut les suivre** : chaque guide noté y est proposé sous le nom « RestedXP · … », dans
-  « Choisir un guide » ou par `/tr load rxp-…` (`/tr list` donne les noms). Prendre, faire (objectif seul suivi à
-  part quand l'étape n'en vise qu'un, endroits de RestedXP en `spots`), rendre, niveau, foyer et points à atteindre
-  passent ; les simples conseils restent dans RestedXP. TaverneRoutes ne choisit jamais ces guides tout seul à la
-  place de tes routes. Ils sont reconstruits en mémoire à chaque connexion depuis la sauvegarde de TaverneTrace,
-  RestedXP installé ou non (`/tt rxp routes` pour les retirer ou les remettre) ;
-- `/tt rxp export [nom]` donne le texte d'un guide (format `TTR1` : `e|étape|carte|x|y|repère`, puis
-  `l|étape|quoi|carte|x|y|détails`).
+- à la connexion, les guides pas encore lus par ta race et ta classe (ou changés depuis) sont lus tout seuls, un
+  toutes les 0,1 s ; le guide affiché est relu à chaque changement (`/tt rxp auto` pour couper) ;
+- `/tt rxp tout` relit tout ; `/tt rxp liste` ; `/tt rxp export [nom]` donne tout ce qui a été lu (format `TTR1`) ;
+- pendant un enregistrement, chaque étape affichée par RXPGuides est notée avec l'heure et ta position
+  (`/tt rxp suivi`).
 
-Les étapes dépendent de la race et de la classe : chaque guide est gardé pour le couple race-classe qui l'a lu.
+**Guide de classe dans TaverneRoutes.** À chaque connexion, les guides lus par la classe du personnage sont mis au
+format de TaverneRoutes : prendre, faire (un objectif seul suivi à part, endroits en `spots`), rendre, PNJ visé,
+niveau, foyer, pierre de foyer, point à atteindre ; les simples conseils restent de côté. Ils portent le nom du
+guide et de la classe (« 1-6 Tirisfal Glades (Démoniste) »), s'enchaînent comme dans RXPGuides et deviennent la
+route du personnage, au bon guide pour son niveau. Une route choisie à la main dans TaverneRoutes n'est jamais
+remplacée. `/tt rxp suivre` arrête ou reprend ce suivi (les guides restent dans « Choisir un guide »).
+
 Licence : les guides livrés avec RXPGuides sont sous **CC BY-NC-SA 4.0** (RestedXP), un guide importé depuis
-l'application RestedXP reste sa propriété. Ces notes restent dans la sauvegarde de TaverneTrace, pour un usage
-personnel : elles n'entrent pas dans le journal `/tt journal` envoyé au site, et les guides proposés à TaverneRoutes
-ne sont jamais écrits dans ses fichiers ni dans les routes exportées par `/tt export`.
+l'application RestedXP reste sa propriété. Tout reste sur ce PC : les guides de TaverneRoutes sont reconstruits
+en mémoire à chaque connexion et portent une marque interne qui les tient hors de `/tt export`, du journal envoyé
+au site et des fichiers des addons.
 
 ## Nouveautés 1.5.0 : position des PNJ et des objets de quête
 
@@ -152,7 +154,7 @@ Dans un donjon ou un raid, chaque corps fouillé (et chaque coffre de fin de ren
 | `/tt voyages` | Noter ou non vols, bateaux, zeppelins et pierre de foyer |
 | `/tt maitres` | Noter ou non les visites au maître de classe |
 | `/tt journal [id]` | Journal complet à copier pour le site (off, on) |
-| `/tt rxp` | Guides de RestedXP notés : lire, tout, liste, export [nom], suivi, routes, auto, oublier |
+| `/tt rxp` | Guides de RXPGuides lus tels quels et suivis par classe : lire, tout, liste, export [nom], suivi, suivre, auto, oublier |
 | `/tt butin` | Butin relevé dans les donjons et raids, à copier pour le site |
 | `/tt butin off` / `on` | Arrêter ou reprendre le relevé du butin |
 | `/tt butin oublier` | Vider le relevé du butin (après l'avoir importé sur le site) |
