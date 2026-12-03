@@ -5,10 +5,10 @@ import { exigerAdmin } from "@/lib/admin";
 import { dateLongue } from "@/lib/site";
 import { nomLieu } from "@/lib/quetes";
 import { corrigerGuide, texteCorrectif, type GuideProbe, type Verification } from "@/lib/probe";
-import { analyserCode, annulerCorrectifs, corriger, ecarter, publier, retirer } from "./actions";
+import { annulerCorrectifs, corriger, ecarter, importerRoute, publier, retirer } from "./actions";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Guides à valider de Probe" };
+export const metadata: Metadata = { title: "Routes à valider" };
 
 type Props = { searchParams: Promise<{ erreur?: string; ok?: string; publie?: string; corrige?: string }> };
 
@@ -40,6 +40,7 @@ function Fiche({ l, publies = [] }: { l: LigneProbe; publies?: ReleveProbe[] }) 
         N° {l.id} · {g.personnage || "Personnage inconnu"} · {g.race ?? `race « ${g.raceFichier || "?"} »`}{g.classe ? ` ${g.classe}` : ""} · niveaux {g.niveaux[0]} à {g.niveaux[1]}
       </h2>
       <p className="doux" style={{ marginTop: 0 }}>
+        {g.route ? <>Route TaverneTrace <code>{g.route}</code>{g.credit ? <> · d&apos;après le guide {g.credit}</> : null} · </> : <>Ancien code EternalProbe · </>}
         Reçu le {dateLongue(l.recuLe)} · {g.partie === "depart" ? "zone de départ" : g.partie === "commune" ? "partie commune" : g.partie === "complet" ? "zone de départ et suite" : "partie non précisée"} ·{" "}
         {g.evenements} événements · état : <strong>{ETATS[l.etat]}</strong>{l.decideLe ? ` le ${dateLongue(l.decideLe)}` : ""}
       </p>
@@ -152,8 +153,9 @@ function Fiche({ l, publies = [] }: { l: LigneProbe; publies?: ReleveProbe[] }) 
 }
 
 /**
- * Guides à valider de Probe : coller le code de /ep export, relire ce qui a été joué, publier. Un guide publié passe en
- * tête de ses zones dans les pages du guide de 1 à 60, sans déploiement ; « Retirer » rend l'ordre d'avant.
+ * Routes à valider : coller la route de TaverneTrace (/tt site, bouton « Site » de « Mes routes »), relire ce qui a été
+ * joué, publier. Une route publiée passe en tête de ses zones dans les pages du guide de 1 à 60, sans déploiement ;
+ * « Retirer » rend l'ordre d'avant. Les guides déjà reçus d'EternalProbe restent listés (publiés ou non).
  */
 export default async function AdminProbe({ searchParams }: Props) {
   await exigerAdmin();
@@ -161,22 +163,24 @@ export default async function AdminProbe({ searchParams }: Props) {
   const [aValider, publies, archives, releves] = await Promise.all([guidesProbe(["a_valider"]), guidesProbe(["publie"]), guidesProbe(["retire", "ecarte"]), parcoursProbePublies()]);
   return (
     <div>
-      <h1 style={{ marginTop: 0 }}>Guides à valider de Probe</h1>
-      <p className="doux">
-        En jeu, tapez <code>/ep export</code> : la fenêtre montre un code déjà sélectionné. Ctrl+C, collez-le ci-dessous, puis relisez et publiez.
+      <h1 style={{ marginTop: 0 }}>Routes à valider</h1>
+      <p className="doux" style={{ maxWidth: 860 }}>
+        Les routes enregistrées en jeu avec TaverneTrace alimentent les pages du guide de 1 à 60. En jeu : clic droit sur l&apos;icône de
+        TaverneTrace, puis bouton <strong>Site</strong> de la route (ou <code>/tt site 1</code>) ; Ctrl+A, Ctrl+C, collez ci-dessous, relisez et publiez.
         Avant chaque publication, le site vérifie que l&apos;ordre reste jouable (prendre, faire, rendre, quête préalable d&apos;abord) dans chaque guide concerné.
+        Une route jouée en suivant la fenêtre de RXPGuides garde son crédit (« d&apos;après le guide RestedXP »).
       </p>
       {q.erreur && <p className="info" role="alert" style={{ borderColor: "#ff8d7a", color: "#ffd2c9", background: "rgba(255,141,122,0.08)" }}>{q.erreur}</p>}
-      {q.ok && <p className="succes" role="status">Code lu : guide n° {q.ok} à relire ci-dessous.</p>}
+      {q.ok && <p className="succes" role="status">Route lue : n° {q.ok} à relire ci-dessous.</p>}
       {q.corrige && <p className="succes" role="status">Correctifs appliqués au guide n° {q.corrige} : relisez la vérification, puis publiez.</p>}
       {q.publie && <p className="succes" role="status">Guide n° {q.publie} publié : les pages concernées se mettent à jour dans la minute.</p>}
 
-      <form action={analyserCode} className="formulaire" style={{ maxWidth: 820, marginBottom: 32 }}>
+      <form action={importerRoute} className="formulaire" style={{ maxWidth: 820, marginBottom: 32 }}>
         <div className="champ">
-          <label htmlFor="code">Code de /ep export</label>
-          <textarea id="code" name="code" required rows={6} placeholder="EP1:…" style={{ fontFamily: "monospace", fontSize: 12 }} />
+          <label htmlFor="route">Route de TaverneTrace (/tt site)</label>
+          <textarea id="route" name="route" required rows={6} placeholder={"TTG1\nv|1.6.0\nr|trace-…"} style={{ fontFamily: "monospace", fontSize: 12 }} />
         </div>
-        <button type="submit" className="btn btn-or">Analyser le code</button>
+        <button type="submit" className="btn btn-or">Importer la route</button>
       </form>
 
       <h2>À valider ({aValider.length})</h2>

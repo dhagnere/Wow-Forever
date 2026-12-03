@@ -4,26 +4,26 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { declinerGuideProbe, deposerGuideProbe, lireGuideProbe, majGuideProbe, parcoursProbePublies, publierGuideProbe, type LigneProbe, type PorteeProbe } from "@/modules/veille";
 import { exigerAdmin } from "@/lib/admin";
-import { corrigerGuide, guideDepuisExport, lireExport, porteeConseillee, verifierGuide, versParcoursReleves, type GuideProbe, type Verification } from "@/lib/probe";
+import { corrigerGuide, guideDepuisRoute, lireRouteTrace, porteeConseillee, sourceRoute, verifierGuide, versParcoursReleves, type GuideProbe, type Verification } from "@/lib/probe";
 import { cheminAnglais } from "@/lib/anglais";
 
 const PAGE = "/admin/probe/";
 const PORTEES: PorteeProbe[] = ["classe", "race", "faction"];
 const portee = (v: FormDataEntryValue | null): PorteeProbe | null => (PORTEES.includes(String(v) as PorteeProbe) ? (String(v) as PorteeProbe) : null);
 
-/** Code collé depuis /ep export : lu, analysé, vérifié, rangé « à valider ». Rien n'est publié à ce stade. */
-export async function analyserCode(f: FormData): Promise<void> {
+/** Route collée depuis TaverneTrace (/tt site, format TTG1) : lue, analysée, vérifiée, rangée « à valider ». Rien n'est publié à ce stade. */
+export async function importerRoute(f: FormData): Promise<void> {
   await exigerAdmin();
   let id: number;
   try {
-    const g = guideDepuisExport(lireExport(String(f.get("code") ?? "")));
+    const g = guideDepuisRoute(lireRouteTrace(String(f.get("route") ?? "")));
     const p = porteeConseillee(g);
     id = await deposerGuideProbe({
       personnage: g.personnage, race: g.race, classe: g.classe, faction: g.faction, partie: g.partie,
       portee: p, guide: g, verification: verifierGuide(g, p, await parcoursProbePublies()),
     });
   } catch (e) {
-    redirect(`${PAGE}?erreur=${encodeURIComponent(e instanceof Error ? e.message : "Code illisible.")}`);
+    redirect(`${PAGE}?erreur=${encodeURIComponent(e instanceof Error ? e.message : "Route illisible.")}`);
   }
   revalidatePath(PAGE);
   redirect(`${PAGE}?ok=${id}#guide-${id}`);
@@ -62,7 +62,7 @@ export async function publier(f: FormData): Promise<void> {
     revalidatePath(PAGE);
     redirect(`${PAGE}?erreur=${encodeURIComponent(`Publication refusée : ${v.problemes[0]} Des correctifs sont proposés sous le guide.`)}#guide-${id}`);
   }
-  const source = `EternalProbe, ${g.personnage || "personnage inconnu"}, guide n° ${id}`;
+  const source = g.route ? sourceRoute(g, id) : `EternalProbe, ${g.personnage || "personnage inconnu"}, guide n° ${id}`;
   await publierGuideProbe(id, p, v, versParcoursReleves(g, p, source));
   rafraichir(v);
   revalidatePath(PAGE);

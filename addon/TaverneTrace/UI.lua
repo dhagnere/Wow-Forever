@@ -361,7 +361,7 @@ local function creerLigne(frame, i)
     row.num:SetJustifyH("RIGHT")
     row.nom = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     row.nom:SetPoint("TOPLEFT", 32, -3)
-    row.nom:SetWidth(390)
+    row.nom:SetWidth(342)
     row.nom:SetJustifyH("LEFT")
     row.nom:SetWordWrap(false)
     row.info = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -390,6 +390,8 @@ local function creerLigne(frame, i)
     row.charger:SetPoint("RIGHT", row.renommer, "LEFT", -2, 0)
     row.exporter = bouton(row, "Exporter", 70, function() if row.routeId then TT:Export(row.routeId) end end)
     row.exporter:SetPoint("RIGHT", row.charger, "LEFT", -2, 0)
+    row.site = bouton(row, "Site", 46, function() if row.routeId then TT:ExportSite(row.routeId) end end)
+    row.site:SetPoint("RIGHT", row.exporter, "LEFT", -2, 0)
     return row
 end
 

@@ -124,7 +124,7 @@ export { videosChaine, videosDepuisFlux, idChaineValide, etatFluxChaine, TAG_VID
 export { miniatureVideoYoutube, idVideoValide } from "./youtube/miniature";
 export type { EtatFlux } from "./youtube/chaine";
 
-// Guides à valider de Probe (/admin/probe) : codes de /ep export, publiés dans le guide de 1 à 60 sans déploiement.
+// Routes à valider (/admin/probe) : routes de TaverneTrace (/tt site), publiées dans le guide de 1 à 60 sans déploiement.
 export type { EtatProbe, LigneProbe, PorteeProbe, ReleveProbe } from "./probe/depot";
 export { deposerGuideProbe, guidesProbe, lireGuideProbe, majGuideProbe, publierGuideProbe, decliner as declinerGuideProbe, parcoursProbePublies } from "./probe/depot";
 

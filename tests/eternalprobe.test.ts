@@ -1,7 +1,21 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { lireExport } from "@/lib/probe";
+
+// Le site n'importe plus les codes d'EternalProbe (remplacés par les routes de TaverneTrace le 04/12/2026) : le format de
+// /ep export reste vérifié ici, lu par un petit décodeur local.
+function lireExport(code: string) {
+  const lignes = Buffer.from(code.replace(/\s+/g, "").slice(4), "base64").toString("utf8").split("\n");
+  const ctx = (lignes.find((l) => l.startsWith("ctx|")) ?? "ctx").split("|");
+  const quetes = new Map<number, string>();
+  const evenements: { t: number; type: string }[] = [];
+  for (const l of lignes.slice(1, -1)) {
+    const p = l.split("|");
+    if (p[0] === "q") quetes.set(Number(p[1]), p.slice(2).join("|"));
+    else if (p[0] !== "ctx" && Number.isFinite(Number(p[0])) && p[1]) evenements.push({ t: Number(p[0]), type: p[1] });
+  }
+  return { partie: ctx[7] ?? "", quetes, evenements };
+}
 // @ts-expect-error fengari n'a pas de types
 import { lauxlib, lua, lualib, to_luastring } from "fengari";
 

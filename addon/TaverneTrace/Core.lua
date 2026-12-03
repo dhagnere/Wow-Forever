@@ -714,6 +714,54 @@ end
 -- Chargement dans TaverneRoutes
 ---------------------------------------------------------------------------
 
+---------------------------------------------------------------------------
+-- Export pour le site (format TTG1) : la route, étape par étape, collée dans /admin/probe/ du site
+---------------------------------------------------------------------------
+-- TTG1
+-- v|<version de TaverneTrace>
+-- r|<route>|<race>|<classe>|<faction>|<niveau min>|<niveau max>|<début>|<nom>
+-- c|<crédit>                                   (route jouée en suivant la fenêtre de RXPGuides)
+-- q|<numéro>|<titre>                           (une ligne par quête de la route)
+-- e|<n°>|prendre|faire|rendre|<quête>|<carte>|<x>|<y>|<objectif>
+-- e|<n°>|niveau|<niveau>|<carte>|<x>|<y>
+-- fin|<nombre de lignes>
+local function propreSite(v) return (tostring(v or ""):gsub("[|\r\n]", "/")) end
+
+function TT:TexteSite(g)
+    local j = self.db.journaux and self.db.journaux[g.id] or {}
+    local o = { "TTG1", "v|" .. TT.version,
+        table.concat({ "r", propreSite(g.id), g.race or j.race or "", g.classe or j.classe or "", g.faction or j.faction or "",
+            g.minLevel or "", g.maxLevel or "", TT.DateRoute(g) or "", propreSite(g.name) }, "|") }
+    if g.prive == "rxp" then o[#o + 1] = "c|RestedXP (CC BY-NC-SA 4.0)" end
+    local quetes = {}
+    for q in pairs(g.quests or {}) do if tonumber(q) then quetes[#quetes + 1] = tonumber(q) end end
+    table.sort(quetes)
+    for _, q in ipairs(quetes) do
+        local nom = g.quests[q] or g.quests[tostring(q)]
+        if nom and nom ~= "" then o[#o + 1] = "q|" .. q .. "|" .. propreSite(nom) end
+    end
+    local function pos(s)
+        local at = s.at or {}
+        return (s.map or "") .. "|" .. (at[1] or "") .. "|" .. (at[2] or "")
+    end
+    for n, s in ipairs(g.steps or {}) do
+        -- dans une même étape, on rend d'abord (fin de chaîne), puis on prend la suite, puis on fait
+        for _, q in ipairs(s.turnin or {}) do o[#o + 1] = ("e|%d|rendre|%s|%s|"):format(n, q, pos(s)) end
+        for _, q in ipairs(s.accept or {}) do o[#o + 1] = ("e|%d|prendre|%s|%s|"):format(n, q, pos(s)) end
+        for _, q in ipairs(s.complete or {}) do o[#o + 1] = ("e|%d|faire|%s|%s|%s"):format(n, q, pos(s), s.obj or "") end
+        if s.level then o[#o + 1] = ("e|%d|niveau|%s|%s"):format(n, s.level, pos(s)) end
+    end
+    o[#o + 1] = "fin|" .. (#o + 1)
+    return table.concat(o, "\n")
+end
+
+function TT:ExportSite(ref)
+    local g = self:TrouverRoute(ref)
+    if not g then self:Print("Route introuvable. /tt liste pour les numéros."); return end
+    self:ShowTextWindow("Pour le site — " .. (g.name or g.id), self:TexteSite(g),
+        "Ctrl+A puis Ctrl+C, puis collez dans l'administration du site : Routes à valider (/admin/probe/).")
+end
+
 function TT:ExportTout(filtre)
     local l = self:RoutesTriees(filtre)
     if #l == 0 then self:Print("Aucune route enregistrée."); return end
@@ -831,6 +879,7 @@ local function helpLines()
         "/tt liste [mot] — routes numérotées, de la plus récente à la plus ancienne (mot : filtre sur le nom ou la zone)",
         "/tt charger [n° ou nom] — charger une route dans TaverneRoutes (sans rien : la dernière)",
         "/tt export [n° ou nom | tout] — code Lua à coller dans TaverneRoutes/Guides",
+        "/tt site [n° ou nom] — la route pour le site (Routes à valider, /admin/probe/), qui alimente les pages du guide",
         "/tt renommer <n°> <nom> — donner un nom à une route (sans nom : nom automatique)",
         "/tt supprimer <n° ou nom> — supprimer une route",
         "/tt statut — état de l'enregistrement",
@@ -881,6 +930,8 @@ SlashCmdList.TAVERNETRACE = function(input)
         TT:Diag()
     elseif cmd == "recuperer" or cmd == "récupérer" or cmd == "restore" then
         TT:Recuperer()
+    elseif cmd == "site" then
+        TT:ExportSite(arg)
     elseif cmd == "renommer" or cmd == "rename" then
         TT:RenommerRoute(arg)
     elseif cmd == "charger" or cmd == "load" then

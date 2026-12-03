@@ -6,6 +6,10 @@ Depuis TaverneRoutes, l'onglet **Enregistrer** reprend ces routes : démarrer ou
 
 ## Mes routes : retrouver, renommer et exporter
 
+**Pour le site** : bouton **Site** de chaque route (ou `/tt site 2`) → texte TTG1 à coller dans l'administration du site,
+« Routes à valider » (`/admin/probe/`). Après vérification et publication, la route passe en tête de ses zones dans les
+pages du guide de 1 à 60.
+
 Chaque route porte un nom lisible, fait des zones traversées, des niveaux et de la classe
 (« Clairières de Tirisfal → Forêt des Pins-Argentés · niv. 5-12 · Démoniste ») ; les routes plus anciennes,
 appelées « Ma route — … », sont renommées ainsi au chargement.
@@ -180,6 +184,7 @@ Dans un donjon ou un raid, chaque corps fouillé (et chaque coffre de fin de ren
 | `/tt liste [mot]` | Routes numérotées, de la plus récente à la plus ancienne (mot : filtre) |
 | `/tt charger [n°, nom]` | Charger une route dans TaverneRoutes (sans rien : la dernière) |
 | `/tt export [n°, nom, tout]` | Code Lua du guide à copier |
+| `/tt site [n°, nom]` | La route pour le site (aussi bouton « Site » de « Mes routes ») : à coller dans Routes à valider (`/admin/probe/`), elle alimente les pages du guide de 1 à 60 |
 | `/tt renommer <n°> [nom]` | Donner un nom à une route (sans nom : nom automatique) |
 | `/tt supprimer <n°, nom>` | Supprimer une route |
 | `/tt statut` | État de l'enregistrement |
