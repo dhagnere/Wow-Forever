@@ -4,7 +4,7 @@ import { guidesProbe, parcoursProbePublies, type LigneProbe, type ReleveProbe } 
 import { exigerAdmin } from "@/lib/admin";
 import { dateLongue } from "@/lib/site";
 import { nomLieu } from "@/lib/quetes";
-import { corrigerGuide, texteCorrectif, type GuideProbe, type Verification } from "@/lib/probe";
+import { comparerAvecPublie, corrigerGuide, texteCorrectif, type ComparaisonZone, type EtapeComparee, type GuideProbe, type Verification } from "@/lib/probe";
 import { annulerCorrectifs, corriger, ecarter, importerRoute, publier, retirer } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +25,51 @@ function minutes(s: number | null) {
   return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
 }
 
+const VERBE: Record<EtapeComparee["action"], string> = { prendre: "Prendre", faire: "Faire", rendre: "Rendre" };
+
+/** Rang d'une étape dans l'autre colonne : ↑ montée, ↓ descendue, = même place, « nouvelle » si absente. */
+function Mouvement({ e, cote }: { e: EtapeComparee; cote: "avant" | "apres" }) {
+  const autre = cote === "avant" ? e.apres : e.avant;
+  const ici = cote === "avant" ? e.avant : e.apres;
+  if (autre === null) return <span className="doux"> · {cote === "apres" ? "nouvelle" : "retirée"}</span>;
+  if (autre === ici) return null;
+  const monte = cote === "apres" ? (e.avant ?? 0) > (e.apres ?? 0) : (e.apres ?? 0) < (e.avant ?? 0);
+  return <span style={{ color: monte ? "#8fd18f" : "#ffb38a" }}> {monte ? "↑" : "↓"} {cote === "apres" ? `était n° ${e.avant}` : `devient n° ${e.apres}`}</span>;
+}
+
+/** Ordre publié et ordre avec cette route, côte à côte, zone par zone. */
+function Comparaison({ zones }: { zones: ComparaisonZone[] }) {
+  if (!zones.length) return null;
+  const ligne = (e: EtapeComparee, cote: "avant" | "apres") => {
+    const bouge = e.avant !== e.apres;
+    return (
+      <li key={`${cote}-${e.cle}`} style={bouge ? { background: "rgba(255,200,120,0.07)" } : undefined}>
+        {VERBE[e.action]} « {e.titre} »<Mouvement e={e} cote={cote} />
+      </li>
+    );
+  };
+  return (
+    <details open={zones.some((z) => z.deplacees > 0)} style={{ marginTop: 16 }}>
+      <summary><strong>Ce que la route change dans le guide</strong> — {zones.map((z) => `${nomLieu(z.lieu)} : ${z.deplacees} étape(s) sur ${z.total} changent de place`).join(" · ")}</summary>
+      {zones.map((z) => (
+        <div key={z.lieu} style={{ marginTop: 12 }}>
+          <h4 style={{ margin: "8px 0" }}>{nomLieu(z.lieu)} <span className="doux">({z.page.titre})</span></h4>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+            <div>
+              <p className="doux" style={{ margin: "0 0 4px" }}>Ordre publié aujourd&apos;hui</p>
+              <ol style={{ margin: 0, paddingLeft: 22, fontSize: 14 }}>{z.avant.map((e) => ligne(e, "avant"))}</ol>
+            </div>
+            <div>
+              <p className="doux" style={{ margin: "0 0 4px" }}>Ordre avec cette route</p>
+              <ol style={{ margin: 0, paddingLeft: 22, fontSize: 14 }}>{z.apres.map((e) => ligne(e, "apres"))}</ol>
+            </div>
+          </div>
+        </div>
+      ))}
+    </details>
+  );
+}
+
 function Fiche({ l, publies = [] }: { l: LigneProbe; publies?: ReleveProbe[] }) {
   const g = l.guide as GuideProbe;
   const v = l.verification as Verification;
@@ -40,7 +85,7 @@ function Fiche({ l, publies = [] }: { l: LigneProbe; publies?: ReleveProbe[] }) 
         N° {l.id} · {g.personnage || "Personnage inconnu"} · {g.race ?? `race « ${g.raceFichier || "?"} »`}{g.classe ? ` ${g.classe}` : ""} · niveaux {g.niveaux[0]} à {g.niveaux[1]}
       </h2>
       <p className="doux" style={{ marginTop: 0 }}>
-        {g.route ? <>Route TaverneTrace <code>{g.route}</code>{g.credit ? <> · d&apos;après le guide {g.credit}</> : null} · </> : <>Ancien code EternalProbe · </>}
+        {g.route ? <>Route TaverneTrace <code>{g.route}</code> · </> : <>Ancien code EternalProbe · </>}
         Reçu le {dateLongue(l.recuLe)} · {g.partie === "depart" ? "zone de départ" : g.partie === "commune" ? "partie commune" : g.partie === "complet" ? "zone de départ et suite" : "partie non précisée"} ·{" "}
         {g.evenements} événements · état : <strong>{ETATS[l.etat]}</strong>{l.decideLe ? ` le ${dateLongue(l.decideLe)}` : ""}
       </p>
@@ -50,6 +95,10 @@ function Fiche({ l, publies = [] }: { l: LigneProbe; publies?: ReleveProbe[] }) 
           ? <>Vérification réussie : l&apos;ordre reste jouable dans {v.pages.length} guide(s). {v.reconnues} étape(s) sur {v.total} reprise(s) par le guide.</>
           : <>À corriger avant publication : <ul style={{ margin: "6px 0 0" }}>{v.problemes.map((p) => <li key={p}>{p}</li>)}</ul></>}
       </div>
+
+      {modifiable && (
+        <Comparaison zones={comparerAvecPublie(g, l.portee, publies.filter((r) => !l.releves.some((x) => x.race === r.race && x.lieu === r.lieu && x.source === r.source)))} />
+      )}
 
       {proposition && proposition.correctifs.length > 0 && (
         <div className="encadre" style={{ marginTop: 12 }}>
@@ -168,7 +217,7 @@ export default async function AdminProbe({ searchParams }: Props) {
         Les routes enregistrées en jeu avec TaverneTrace alimentent les pages du guide de 1 à 60. En jeu : clic droit sur l&apos;icône de
         TaverneTrace, puis bouton <strong>Site</strong> de la route (ou <code>/tt site 1</code>) ; Ctrl+A, Ctrl+C, collez ci-dessous, relisez et publiez.
         Avant chaque publication, le site vérifie que l&apos;ordre reste jouable (prendre, faire, rendre, quête préalable d&apos;abord) dans chaque guide concerné.
-        Une route jouée en suivant la fenêtre de RXPGuides garde son crédit (« d&apos;après le guide RestedXP »).
+        Sous chaque route, « Ce que la route change dans le guide » montre, zone par zone, l&apos;ordre publié et l&apos;ordre avec cette route.
       </p>
       {q.erreur && <p className="info" role="alert" style={{ borderColor: "#ff8d7a", color: "#ffd2c9", background: "rgba(255,141,122,0.08)" }}>{q.erreur}</p>}
       {q.ok && <p className="succes" role="status">Route lue : n° {q.ok} à relire ci-dessous.</p>}

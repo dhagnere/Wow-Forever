@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.6.0"
+TT.version = "1.6.1"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /tt diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -380,7 +380,7 @@ end
 function TT:InfoRoute(g)
     local t = TT.DateRoute(g)
     local d = (t and date) and date("%d/%m %Hh%M", t) or "?"
-    return ("%s · %d étapes%s"):format(d, #(g.steps or {}), g.prive == "rxp" and " · avec la fenêtre du guide suivi" or "")
+    return ("%s · %d étapes"):format(d, #(g.steps or {}))
 end
 
 -- Routes de la plus récente à la plus ancienne ; filtre : texte cherché dans le nom, les zones ou l'identifiant
@@ -650,7 +650,11 @@ function TT:StepSource(step)
         parts[#parts + 1] = "bind = { " .. table.concat(b, ", ") .. " }"
     end
     if step.hearth then parts[#parts + 1] = "hearth = true" end
-    if step.text then parts[#parts + 1] = "text = " .. qstr(step.text) end
+    -- texte exporté : celui de TaverneTrace (ce que tu as fait) ; les textes de la fenêtre du guide suivi restent en jeu
+    local texte = step.text
+    if step.texteFenetre then texte = step.texteTrace
+    elseif step.source == "rxp" then texte = step.manual and "Maître de classe : apprends tes nouveaux sorts." or nil end
+    if texte then parts[#parts + 1] = "text = " .. qstr(texte) end
     if step.manual then parts[#parts + 1] = "manual = true" end
     return "        { " .. table.concat(parts, ", ") .. " },"
 end
@@ -658,10 +662,6 @@ end
 function TT:SourceFor(guide)
     local out = {}
     out[#out + 1] = "-- TaverneRoutes - route enregistrée avec TaverneTrace"
-    if guide.prive == "rxp" then
-        out[#out + 1] = "-- Route jouée en suivant la fenêtre de RXPGuides : certains textes d'étape viennent des guides RestedXP"
-        out[#out + 1] = "-- (CC BY-NC-SA 4.0, https://github.com/RestedXP/RXPGuides). Crédit à garder si la route est publiée."
-    end
     out[#out + 1] = "local _, PK = ..."
     out[#out + 1] = ""
     out[#out + 1] = "PK:RegisterGuide({"
@@ -720,7 +720,6 @@ end
 -- TTG1
 -- v|<version de TaverneTrace>
 -- r|<route>|<race>|<classe>|<faction>|<niveau min>|<niveau max>|<début>|<nom>
--- c|<crédit>                                   (route jouée en suivant la fenêtre de RXPGuides)
 -- q|<numéro>|<titre>                           (une ligne par quête de la route)
 -- e|<n°>|prendre|faire|rendre|<quête>|<carte>|<x>|<y>|<objectif>
 -- e|<n°>|niveau|<niveau>|<carte>|<x>|<y>
@@ -732,7 +731,6 @@ function TT:TexteSite(g)
     local o = { "TTG1", "v|" .. TT.version,
         table.concat({ "r", propreSite(g.id), g.race or j.race or "", g.classe or j.classe or "", g.faction or j.faction or "",
             g.minLevel or "", g.maxLevel or "", TT.DateRoute(g) or "", propreSite(g.name) }, "|") }
-    if g.prive == "rxp" then o[#o + 1] = "c|RestedXP (CC BY-NC-SA 4.0)" end
     local quetes = {}
     for q in pairs(g.quests or {}) do if tonumber(q) then quetes[#quetes + 1] = tonumber(q) end end
     table.sort(quetes)

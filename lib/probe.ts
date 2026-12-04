@@ -23,8 +23,6 @@ export interface RouteTrace {
   niveaux: [number, number] | null;
   debut: number | null;
   nom: string;
-  /** Crédit à garder quand la route reprend des textes d'un guide (route jouée en suivant la fenêtre de RXPGuides). */
-  credit: string | null;
   quetes: Map<number, string>;
   etapes: EtapeTrace[];
 }
@@ -42,7 +40,7 @@ export function lireRouteTrace(texte: string): RouteTrace {
   if (lignes[0] !== "TTG1") throw new Error("Ce n'est pas une route de TaverneTrace : le texte doit commencer par « TTG1 » (bouton « Site » de la fenêtre « Mes routes », ou /tt site en jeu).");
   const fin = lignes[lignes.length - 1].match(/^fin\|(\d+)$/);
   if (!fin || Number(fin[1]) !== lignes.length) throw new Error("Route incomplète : elle a été coupée au collage. Recopiez-la en entier (Ctrl+A puis Ctrl+C dans la fenêtre du jeu).");
-  const r: RouteTrace = { route: "", raceFichier: "", classeFichier: "", faction: "", niveaux: null, debut: null, nom: "", credit: null, quetes: new Map(), etapes: [] };
+  const r: RouteTrace = { route: "", raceFichier: "", classeFichier: "", faction: "", niveaux: null, debut: null, nom: "", quetes: new Map(), etapes: [] };
   for (const l of lignes.slice(1, -1)) {
     const p = l.split("|");
     if (p[0] === "r") {
@@ -50,8 +48,7 @@ export function lireRouteTrace(texte: string): RouteTrace {
       const a = nombre(p[5]), b = nombre(p[6]);
       if (a !== null || b !== null) r.niveaux = [a ?? b ?? 1, b ?? a ?? 1];
       r.debut = nombre(p[7]); r.nom = p.slice(8).join("|");
-    } else if (p[0] === "c") r.credit = p.slice(1).join("|").slice(0, 120) || null;
-    else if (p[0] === "q") {
+    } else if (p[0] === "q") {
       const id = nombre(p[1]);
       if (id !== null && p[2]) r.quetes.set(id, p.slice(2).join("|"));
     } else if (p[0] === "e") {
@@ -92,9 +89,8 @@ export interface GuideProbe {
   trajets: TrajetProbe[];
   exploits: { nom: string; classement: string; lieu: string | null; x: number; y: number }[];
   evenements: number;
-  /** Route de TaverneTrace d'où vient le guide, et crédit à garder (textes repris de RXPGuides). */
+  /** Route de TaverneTrace d'où vient le guide. */
   route?: string;
-  credit?: string | null;
   /** Correctifs appliqués depuis /admin/probe (« Appliquer les correctifs »), dans l'ordre. */
   correctifs?: Correctif[];
   /** Zones telles que jouées, gardées au premier correctif pour pouvoir l'annuler. */
@@ -164,13 +160,12 @@ export function guideDepuisRoute(rt: RouteTrace): GuideProbe {
     personnage: rt.nom || rt.route, race, raceFichier: rt.raceFichier, classe, faction,
     niveaux: [Math.max(1, niveauMin || 1), Math.max(niveauMin || 1, niveauMax || 1)],
     partie, zones, inconnues: [...inconnues.values()], trajets: [], exploits: [], evenements: rt.etapes.length,
-    route: rt.route, credit: rt.credit,
+    route: rt.route,
   };
 }
 
-/** Source affichée d'un parcours publié, avec le crédit du guide suivi quand il y en a un. */
-export const sourceRoute = (g: GuideProbe, id: number) =>
-  `TaverneTrace, ${g.personnage || "route sans nom"}, route n° ${id}${g.credit ? ` · d'après le guide ${g.credit}` : ""}`;
+/** Source d'un parcours publié : la route jouée en jeu. */
+export const sourceRoute = (g: GuideProbe, id: number) => `TaverneTrace, ${g.personnage || "route sans nom"}, route n° ${id}`;
 
 /** Portée proposée d'office : la zone de départ (ou départ et suite réunis, « complet ») vaut pour toutes les classes de la race, la partie commune pour toute la faction. */
 export const porteeConseillee = (g: GuideProbe): Portee => (g.partie === "commune" ? "faction" : "race");
@@ -287,3 +282,44 @@ export function corrigerGuide(g: GuideProbe, portee: Portee, autres: ParcoursRel
 /** Phrase d'un correctif, pour la page d'administration. */
 export const texteCorrectif = (c: Correctif) =>
   `${nomLieu(c.lieu)} : « ${c.titre} » (${c.raisons.join(", ")}) retirée du parcours relevé (${c.etapes.length} étape${c.etapes.length > 1 ? "s" : ""}) ; le guide la replace lui-même dans un ordre jouable.`;
+
+// ——— Comparaison avec l'ordre publié ———
+
+export interface EtapeComparee { cle: string; action: "prendre" | "faire" | "rendre"; titre: string; avant: number | null; apres: number | null }
+export interface ComparaisonZone {
+  lieu: string;
+  /** Guide montré (le premier concerné) : la même zone peut différer d'une classe à l'autre par ses quêtes de classe. */
+  page: { race: string; classe: string; titre: string };
+  avant: EtapeComparee[];
+  apres: EtapeComparee[];
+  deplacees: number;
+  total: number;
+}
+
+/**
+ * Zone par zone, l'ordre actuellement publié dans la page du guide et l'ordre qu'elle aurait avec cette route : rang de
+ * chaque étape avant et après, et nombre d'étapes qui changent de place. Montré avant publication dans /admin/probe.
+ */
+export function comparerAvecPublie(g: GuideProbe, portee: Portee, autres: ParcoursReleve[] = []): ComparaisonZone[] {
+  const races = new Set(racesConcernees(g, portee).map((r) => r.slug));
+  const avecRoute = [...versParcoursReleves(g, portee, "comparaison"), ...autres, ...PARCOURS_RELEVES];
+  const sansRoute = [...autres, ...PARCOURS_RELEVES];
+  const res: ComparaisonZone[] = [];
+  for (const zj of g.zones) {
+    const combo = combinaisons().find(({ race, classe }) =>
+      races.has(race.slug) && (portee !== "classe" || classe.slug === g.classe) && guidePour(race, classe.slug).some((z) => z.lieu === zj.lieu));
+    if (!combo) continue;
+    const z = guidePour(combo.race, combo.classe.slug).find((x) => x.lieu === zj.lieu)!;
+    const cles = (parcours: ParcoursReleve[]) => ordreDuGuide(z, combo.race, combo.classe.slug, parcours)
+      .flatMap((ar) => ar.actions.map((x) => ({ cle: `${x.a}:${z.etapes[x.q].id}`, action: x.a as EtapeComparee["action"], titre: z.etapes[x.q].t })));
+    const a = cles(sansRoute), b = cles(avecRoute);
+    const rangA = new Map(a.map((e, i) => [e.cle, i + 1])), rangB = new Map(b.map((e, i) => [e.cle, i + 1]));
+    const avant = a.map((e) => ({ ...e, avant: rangA.get(e.cle) ?? null, apres: rangB.get(e.cle) ?? null }));
+    const apres = b.map((e) => ({ ...e, avant: rangA.get(e.cle) ?? null, apres: rangB.get(e.cle) ?? null }));
+    res.push({
+      lieu: zj.lieu, page: { race: combo.race.slug, classe: combo.classe.slug, titre: `${nomRace(combo.race)} ${combo.classe.nom.toLowerCase()}` },
+      avant, apres, deplacees: apres.filter((e) => e.avant !== e.apres).length, total: apres.length,
+    });
+  }
+  return res;
+}

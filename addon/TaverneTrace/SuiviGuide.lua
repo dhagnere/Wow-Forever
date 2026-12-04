@@ -1,4 +1,4 @@
--- TaverneTrace - lecture des guides de l'addon RestedXP Guides (RXPGuides) installé sur ce PC
+-- TaverneTrace - lecture des guides de l'addon de guide installé sur ce PC (RXPGuides)
 --
 -- 1. Relevé : pour chaque guide que RXPGuides sait lire pour ce personnage, TaverneTrace garde exactement ce que
 --    RXPGuides en a tiré : les champs du guide, de chaque étape et de chaque ligne d'étape (quête, objectif, objet,
@@ -11,18 +11,16 @@
 --    enchaînés comme dans RXPGuides (champ « next ») et suivis comme route du personnage (/tt rxp suivre).
 -- 3. Suivi : pendant un enregistrement, chaque étape affichée par RXPGuides est notée avec l'heure et la position.
 --
--- Licence : les guides livrés avec RXPGuides sont sous Creative Commons BY-NC-SA 4.0 (attribution à RestedXP,
--- pas d'usage commercial, partage dans les mêmes conditions) ; un guide importé depuis l'application RestedXP
--- (guide acheté) reste la propriété de RestedXP. Les guides de classe reconstruits pour TaverneRoutes restent sur ce
--- PC (en mémoire). Une route jouée en suivant la fenêtre est la tienne (étapes faites en jeu) : elle peut être
--- exportée et publiée, avec le crédit RestedXP pour les textes repris (marque interne `prive = "rxp"`).
+-- Les routes que tu enregistres sont les tiennes : ce sont les étapes faites en jeu. Ce qui en sort (export pour
+-- TaverneRoutes, texte pour le site) ne garde que les données et les textes de TaverneTrace ; les textes de la fenêtre
+-- du guide suivi ne servent qu'en jeu, sur ce PC. Marque interne `prive = "rxp"` : route jouée avec la fenêtre.
 
 local ADDON, TT = ...
 
 local RXPX = {}
 TT.LecteurRXP = RXPX
 
-local LICENCE = "Guides de RXPGuides (RestedXP) — CC BY-NC-SA 4.0 pour les guides livrés avec l'addon, guides importés : propriété de RestedXP. Usage personnel, sur ce PC."
+local LICENCE = "Relevé de la fenêtre du guide suivi, pour un usage en jeu sur ce PC."
 
 local function RXP()
     local r = rawget(_G, "RXP")
@@ -649,7 +647,7 @@ function TT:RestedXP(arg)
         if not f then self:Print("Guide introuvable : /tt rxp liste."); return end
         local texte, n = RXPX.Texte(f)
         self:ShowTextWindow(("%s — %d étapes"):format(NomGuide(f), n), texte,
-            "Usage personnel (licence de RestedXP). Lignes : g| guide, e| étape, l| ligne d'étape, champs tels que lus.")
+            "Usage en jeu. Lignes : g| guide, e| étape, l| ligne d'étape, champs tels que lus.")
     elseif cmd == "suivi" then
         local suivi = (self.rec and self.rec.rxpSuivi)
         if not (suivi and #suivi > 0) then

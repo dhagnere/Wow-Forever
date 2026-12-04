@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 // @ts-expect-error fengari n'a pas de types
 import { lauxlib, lua, lualib, to_luastring } from "fengari";
-import { corrigerGuide, guideDepuisRoute, lireRouteTrace, porteeConseillee, sourceRoute, texteCorrectif, verifierGuide, versParcoursReleves } from "@/lib/probe";
+import { corrigerGuide, guideDepuisRoute, lireRouteTrace, porteeConseillee, sourceRoute, texteCorrectif, verifierGuide, versParcoursReleves, comparerAvecPublie } from "@/lib/probe";
 
 vi.mock("server-only", () => ({}));
 
@@ -28,15 +28,15 @@ const SEANCE = [
 describe("lecture de la route de TaverneTrace (/tt site)", () => {
   it("lit l'en-tête, les quêtes et les étapes", () => {
     const r = lireRouteTrace(route(SEANCE));
-    expect(r).toMatchObject({ route: "trace-durotar-1", raceFichier: "Orc", classeFichier: "HUNTER", faction: "Horde", niveaux: [1, 2], credit: null });
+    expect(r).toMatchObject({ route: "trace-durotar-1", raceFichier: "Orc", classeFichier: "HUNTER", faction: "Horde", niveaux: [1, 2] });
     expect(r.quetes.get(4641)).toBe("Votre place en ce monde");
     expect(r.etapes).toHaveLength(SEANCE.length);
     expect(r.etapes[3]).toEqual({ n: 4, action: "faire", id: 788, carte: 1411, x: 45, y: 64 });
   });
 
-  it("accepte les fins de ligne Windows et garde le crédit du guide suivi", () => {
-    const r = lireRouteTrace(route(SEANCE, { extra: ["c|RestedXP (CC BY-NC-SA 4.0)"] }).replace(/\n/g, "\r\n"));
-    expect(r.credit).toBe("RestedXP (CC BY-NC-SA 4.0)");
+  it("accepte les fins de ligne Windows", () => {
+    const r = lireRouteTrace(route(SEANCE).replace(/\n/g, "\r\n"));
+    expect(r.etapes).toHaveLength(SEANCE.length);
   });
 
   it("refuse une route coupée au collage, un autre texte, une étape illisible", () => {
@@ -113,9 +113,7 @@ describe("conversion en guide et vérification", () => {
     expect(g3.inconnues).toEqual([{ id: 99999, titre: "Une quête de Forever", lieu: "durotar" }]);
   });
 
-  it("garde le crédit du guide suivi dans la source publiée", () => {
-    const avecCredit = guideDepuisRoute(lireRouteTrace(route(SEANCE, { extra: ["c|RestedXP (CC BY-NC-SA 4.0)"] })));
-    expect(sourceRoute(avecCredit, 12)).toBe("TaverneTrace, Durotar · niv. 1-2 · Chasseur, route n° 12 · d'après le guide RestedXP (CC BY-NC-SA 4.0)");
+  it("publie la route sous le nom de TaverneTrace, sans autre mention", () => {
     expect(sourceRoute(g, 3)).toBe("TaverneTrace, Durotar · niv. 1-2 · Chasseur, route n° 3");
   });
 });
@@ -153,10 +151,24 @@ describe("de bout en bout : la route produite par TaverneTrace se lit sur le sit
     const texte = lua.lua_tojsstring(L, -1) as string;
     expect(texte.startsWith("TTG1\n")).toBe(true);
     const r = lireRouteTrace(texte);
-    expect(r.credit).toBe("RestedXP (CC BY-NC-SA 4.0)");
+    expect(texte).not.toMatch(/RestedXP|RXP|\nc\|/);
     const g = guideDepuisRoute(r);
     expect(g).toMatchObject({ race: "orc", classe: "chasseur", partie: "depart", niveaux: [1, 2] });
     expect(g.zones).toEqual([{ lieu: "durotar", etapes: ["prendre:4641", "rendre:4641", "prendre:788", "faire:788", "rendre:788"] }]);
     expect(verifierGuide(g, "race").ok).toBe(true);
+  });
+});
+
+describe("comparaison avec l'ordre publié", () => {
+  it("met côte à côte, zone par zone, l'ordre publié et l'ordre avec la route", () => {
+    const g = guideDepuisRoute(lireRouteTrace(route(SEANCE)));
+    const zones = comparerAvecPublie(g, "race");
+    expect(zones.map((z) => z.lieu)).toEqual(["durotar"]);
+    const z = zones[0];
+    expect(z.apres.length).toBe(z.total);
+    // la route passe en tête de la zone, dans l'ordre joué
+    expect(z.apres.slice(0, 2).map((e) => e.cle)).toEqual(["prendre:4641", "rendre:4641"]);
+    expect(z.deplacees).toBe(z.apres.filter((e) => e.avant !== e.apres).length);
+    for (const e of z.apres) expect(e.apres).toBe(z.apres.indexOf(e) + 1);
   });
 });

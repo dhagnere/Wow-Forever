@@ -57,11 +57,9 @@ texte de la fenêtre (« Rendez la quête au garde, en bas de la rampe ») ; ce 
 ajouté (« Parlez à Azar Stronghammer à l'intérieur, en haut des escaliers », maître de classe, aller à un endroit,
 vol, foyer). Les niveaux viennent toujours du jeu. `/tt rxp etapes` coupe ce mélange (seulement ce que tu fais).
 
-Licence : les guides livrés avec RXPGuides sont sous **CC BY-NC-SA 4.0** (RestedXP), un guide importé depuis
-l'application RestedXP reste sa propriété. Les guides de classe reconstruits pour TaverneRoutes restent sur ce PC
-(en mémoire, à chaque connexion). Une route que tu joues en suivant la fenêtre est la tienne : les étapes ont été
-faites en jeu. Elle s'exporte et se publie comme les autres ; son export porte en tête le crédit RestedXP
-(CC BY-NC-SA 4.0) pour les textes d'étape repris de la fenêtre.
+Une route que tu joues en suivant la fenêtre est la tienne : les étapes ont été faites en jeu. Elle s'exporte et se
+publie comme les autres, avec les seuls textes de TaverneTrace : ceux de la fenêtre servent en jeu, sur ce PC. Les
+guides de classe reconstruits pour TaverneRoutes restent aussi sur ce PC (en mémoire, à chaque connexion).
 
 ## Nouveautés 1.5.0 : position des PNJ et des objets de quête
 
@@ -110,8 +108,8 @@ des monstres) ou « Récolter 6 × Patte de loup » (`loot` = numéro de l'objet
 du secteur où il a avancé. Une quête se lit donc : prendre → tuer / récolter → rendre. TaverneRoutes 1.5.1 suit ces
 étapes objectif par objectif.
 
-Si **RestedXP Guides** est installé, il est lu en jeu (rien n'est recopié) : durée prévue des vols entre deux nœuds,
-objet à utiliser pour faire une quête (`use`). Données RestedXP sous licence CC BY-NC-SA 4.0.
+Si l'addon de guide RXPGuides est installé, il est lu en jeu (rien n'est recopié) : durée prévue des vols entre deux
+nœuds, objet à utiliser pour faire une quête (`use`).
 
 `/tt journal` affiche le journal (format `TTJ1`, une ligne par événement : `genre|secondes|carte|x|y|détails`) à copier
 pour le site. `/tt journal <id>` pour une route enregistrée, `/tt journal off` / `on` pour le couper ou le remettre.

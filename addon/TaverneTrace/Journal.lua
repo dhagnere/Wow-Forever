@@ -11,7 +11,7 @@
 -- 6 × Patte de loup » (champ obj = rang de l'objectif dans le journal de quêtes, kill = numéros des monstres,
 -- loot = numéro de l'objet, from = d'où il vient), placée au centre du secteur où il a avancé.
 --
--- RestedXP Guides (RXPGuides, CC BY-NC-SA 4.0), s'il est chargé, est lu en jeu, sans rien recopier dans l'addon :
+-- L'addon de guide RXPGuides, s'il est chargé, est lu en jeu, sans rien recopier dans l'addon :
 -- durée prévue des vols entre deux nœuds (FPDB), objets à utiliser pour faire, prendre ou rendre une quête.
 --
 -- Pas de journal de combat : sur WoW Forever, s'y inscrire bloque l'addon (réservé à l'interface de Blizzard).
@@ -79,7 +79,7 @@ local function SansCompteur(texte)
     return (t:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
--- RestedXP Guides en jeu (table de l'addon exposée par RXPGuides)
+-- Addon de guide en jeu (table exposée par RXPGuides)
 local function RXP()
     local r = rawget(_G, "RXP")
     if type(r) == "table" and r.game then return r end
@@ -571,7 +571,7 @@ if hooksecurefunc then
 end
 
 -- ---------------------------------------------------------------------------
--- Vols : maître de vol, trajet, arrivée (durée prévue d'après RestedXP Guides)
+-- Vols : maître de vol, trajet, arrivée (durée prévue d'après l'addon de guide)
 -- ---------------------------------------------------------------------------
 
 local vol = { noeuds = {}, actuel = nil, enCours = nil }
