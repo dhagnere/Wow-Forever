@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.7.2"
+TT.version = "1.7.3"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /tt diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -506,6 +506,12 @@ function TT:RegisterGuide(guide)
     if not (PK and PK.RegisterGuide) then return false end
     -- la route de sa race, ou sa copie adaptée à la classe du personnage connecté (Adaptation.lua)
     if self.Adaptation then guide = self.Adaptation.PourPersonnage(guide, PK) end
+    -- une partie d'une chaîne (départ, suites) reste chargeable, mais c'est la chaîne entière que TaverneRoutes propose
+    if self.db.grouper ~= false and type(guide.id) == "string" and not guide.groupe and guide ~= self.db.routes[guide.id] then
+        local r0 = self.db.routes[guide.id]
+        local routes = self.db.routes
+        if r0 and ((r0.suiteDe and routes[r0.suiteDe]) or (r0.next and routes[r0.next])) then guide.kind = "partie" end
+    end
     local ok, err = pcall(PK.RegisterGuide, PK, guide)
     if ok and PK.currentGuide and PK.currentGuide.id == guide.id then PK.currentGuide = guide end
     if not ok then
@@ -518,7 +524,58 @@ end
 -- Après un ajout ou un retrait : liens refaits, noms du modèle à jour, routes reproposées à TaverneRoutes
 function TT:RechainerEtNommer()
     self:RenommerAnciennes()
+    self:ReproposerTout()
+end
+
+-- Toutes les routes proposées à TaverneRoutes, puis chaque chaîne d'un seul tenant
+function TT:ReproposerTout()
     for _, g in pairs(self.db.routes or {}) do self:RegisterGuide(g) end
+    pcall(self.Grouper, self)
+end
+
+-- Lecture d'un seul tenant : une route enregistrée en plusieurs parties (départ, puis suites, liées par Chainer) est
+-- proposée à TaverneRoutes comme une seule route, « Nain Chaman · Dun Morogh · 1-7 · 3 parties », étapes mises bout à
+-- bout dans l'ordre joué. Les parties restent enregistrées telles quelles (export, site, Charger) ; TaverneRoutes ne les
+-- choisit plus seul, et sa reprise intelligente place le joueur au bon endroit de la route groupée.
+function TT:RouteGroupee(liste)
+    local tete, fin = liste[1], liste[#liste]
+    local g = {
+        id = "trace-chaine-" .. tete.id, groupe = {}, quests = {}, steps = {},
+        race = tete.race, raceNom = tete.raceNom, classe = tete.classe, classeNom = tete.classeNom, faction = tete.faction,
+        minLevel = tete.minLevel, maxLevel = fin.maxLevel, debut = tete.debut, startedAt = tete.startedAt,
+    }
+    for _, p in ipairs(liste) do
+        g.groupe[#g.groupe + 1] = p.id
+        if p.prive then g.prive = p.prive end
+        for q, t in pairs(p.quests or {}) do if g.quests[q] == nil then g.quests[q] = t end end
+        for _, st in ipairs(p.steps or {}) do
+            local c = {}
+            for k, v in pairs(st) do c[k] = v end
+            g.steps[#g.steps + 1] = c
+        end
+        if (p.maxLevel or 0) > (g.maxLevel or 0) then g.maxLevel = p.maxLevel end
+    end
+    g.name = TT.NomAuto(g) .. (" · %d parties"):format(#liste)
+    return g
+end
+
+function TT:Grouper()
+    local avant = self.chaines or {}
+    self.chaines = {}
+    if self.db.grouper ~= false then
+        local routes = self.db.routes or {}
+        for _, g in pairs(routes) do
+            if g.next and routes[g.next] and not (g.suiteDe and routes[g.suiteDe]) then
+                local liste = self:ChaineDe(g)
+                if #liste >= 2 then
+                    local c = self:RouteGroupee(liste)
+                    self.chaines[c.id] = c
+                    self:RegisterGuide(c)
+                end
+            end
+        end
+    end
+    for id in pairs(avant) do if not self.chaines[id] then self:UnregisterGuide(id) end end
 end
 
 function TT:UnregisterGuide(id)
@@ -884,9 +941,27 @@ function TT:LoadRoute(id)
         return
     end
     self:RegisterGuide(guide)
+    -- partie d'une chaîne : c'est la route groupée qui se charge, au début de cette partie
+    local debut = 1
+    if self.db.grouper ~= false then
+        pcall(self.Grouper, self)
+        local liste = self:ChaineDe(guide)
+        local c = #liste >= 2 and self.chaines and self.chaines["trace-chaine-" .. liste[1].id]
+        if c then
+            for _, p in ipairs(liste) do
+                if p.id == guide.id then break end
+                debut = debut + #(p.steps or {})
+            end
+            id = c.id
+        end
+    end
+    -- copie adaptée à une autre classe : ses étapes ne tombent plus aux mêmes rangs, la reprise de TaverneRoutes décide
+    local reg = PK.guides and PK.guides[id]
+    if reg and reg.adaptee and PK.FindResumeIndex then debut = PK:FindResumeIndex(reg) or debut end
     PK.char.manualGuide = true
-    PK:LoadGuide(id, 1)
-    self:Print("Route chargée dans TaverneRoutes : " .. id)
+    PK:LoadGuide(id, debut)
+    self:Print("Route chargée dans TaverneRoutes : " .. ((PK.guides and PK.guides[id] and PK.guides[id].name) or id)
+        .. (debut > 1 and (" (étape " .. debut .. ")") or ""))
 end
 
 function TT:ListRoutes(filtre)
@@ -1003,6 +1078,7 @@ local function helpLines()
         "/tt vider — effacer toutes les routes et leurs journaux (puis /tt vider confirmer)",
         "/tt classes [n°] — ce que la route donne aux autres classes de sa race (quêtes de classe ajoutées / retirées)",
         "/tt quetes — quêtes de classe de Forever apprises en jeu (absentes de la base de TaverneRoutes)",
+        "/tt grouper oui|non — lire une route en plusieurs parties d'un seul tenant dans TaverneRoutes",
         "/tt statut — état de l'enregistrement",
         "/tt diag — diagnostic : événements reçus, étapes, journal, erreurs notées",
         "/tt niveaux — enregistrer ou non les montées de niveau",
@@ -1069,6 +1145,11 @@ SlashCmdList.TAVERNETRACE = function(input)
         if TT.ListerQuetesClasse then TT:ListerQuetesClasse() end
     elseif cmd == "classes" then
         TT:BilanClasses(arg ~= "" and arg or nil)
+    elseif cmd == "grouper" then
+        if arg == "non" or arg == "off" then TT.db.grouper = false else TT.db.grouper = nil end
+        TT:ReproposerTout()
+        TT:Print(TT.db.grouper == false and "Routes lues partie par partie dans TaverneRoutes (/tt grouper oui pour les regrouper)."
+            or "Chaque route en plusieurs parties est lue d'un seul tenant dans TaverneRoutes (/tt grouper non pour revenir aux parties).")
     elseif cmd == "vider" then
         TT:Vider(arg)
     elseif cmd == "supprimer" or cmd == "delete" then
@@ -1401,7 +1482,7 @@ frame:SetScript("OnEvent", TT.Protege("Core", function(self, event, arg1, arg2, 
         end
         -- les routes sauvegardées sont proposées dès le chargement de TaverneRoutes, sous un nom lisible
         pcall(TT.RenommerAnciennes, TT)
-        for _, guide in pairs(TT.db.routes) do TT:RegisterGuide(guide) end
+        TT:ReproposerTout()
         return
     end
 
@@ -1411,7 +1492,7 @@ frame:SetScript("OnEvent", TT.Protege("Core", function(self, event, arg1, arg2, 
         end
         if TT.BuildMinimapButtons then TT:BuildMinimapButtons() end
         -- classe et race du personnage sont sûres ici : les routes sont reproposées, adaptées à sa classe
-        for _, guide in pairs(TT.db.routes or {}) do TT:RegisterGuide(guide) end
+        TT:ReproposerTout()
         suivi.lieuFoyer = GetBindLocation and GetBindLocation() or nil
         journal = LireJournal()
         return

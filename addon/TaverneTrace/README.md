@@ -24,6 +24,12 @@ haut) en est la **suite**, de préférence celle qui finit dans la zone où elle
 toute seule (`next`). Une partie rejouée remplace l'ancienne dans la chaîne (la plus récente l'emporte) ; supprimer
 une route refait les liens.
 
+**Lue d'un seul tenant dans TaverneRoutes (1.7.3).** Une route enregistrée en plusieurs parties est proposée à
+TaverneRoutes comme une seule route, « Nain Chaman · Dun Morogh · 1-7 · 3 parties », étapes mises bout à bout dans
+l'ordre joué ; c'est elle que TaverneRoutes choisit seul, et sa reprise place le joueur où il en est. Les parties
+restent telles quelles (export, site) ; « Charger » sur une partie charge la route groupée au début de cette partie.
+`/tt grouper non` revient à la lecture partie par partie, `/tt grouper oui` regroupe.
+
 **Pour le site, toute la chaîne d'un coup (1.6.6).** Le bouton « Site » (ou `/tt site <n°>`) donne la route et toute
 sa chaîne, du départ à la dernière suite : un bloc `TTG1` par route, à coller en une fois dans « Routes à valider ».
 Le site les assemble dans l'ordre joué et vérifie le parcours entier : une quête prise dans une route et rendue dans

@@ -368,6 +368,7 @@ local function EstNomDeClasse(texte, classe)
 end
 
 local function Reproposer()
+    if TT.ReproposerTout then pcall(TT.ReproposerTout, TT) return end
     for _, g in pairs(TT.db and TT.db.routes or {}) do pcall(TT.RegisterGuide, TT, g) end
 end
 
