@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.7.4"
+TT.version = "1.7.5"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /tt diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -435,7 +435,7 @@ end
 function TT:InfoRoute(g)
     local t = TT.DateRoute(g)
     local d = (t and date) and date("%d/%m %Hh%M", t) or "?"
-    local lien = ""
+    local lien = g.rassemblee and (" · rassemble " .. #g.rassemblee .. " routes") or ""
     if g.suiteDe and self.db.routes[g.suiteDe] then lien = " · après « " .. (self.db.routes[g.suiteDe].name or g.suiteDe) .. " »" end
     if g.next and self.db.routes[g.next] then lien = lien .. " · puis la suite" end
     return ("%s · %d étapes%s"):format(d, #(g.steps or {}), lien)
@@ -998,6 +998,88 @@ function TT:DeleteRoute(ref)
     self:Print("Route supprimée : " .. (g.name or id))
 end
 
+-- Rassembler plusieurs routes d'un même personnage (même race, même classe) en une seule, par exemple toutes les
+-- séances de Dun Morogh en « Nain Chaman · Dun Morogh · 1-11 » : étapes mises bout à bout dans l'ordre joué, quêtes et
+-- journaux réunis, niveaux de la plus basse à la plus haute. Les routes d'origine sont mises de côté (db.archives) et
+-- reviennent par /tt separer <n°> ; la route rassemblée est une route comme les autres (export, site, chaîne).
+function TT:Rassembler(refs)
+    local routes, vus = {}, {}
+    for _, ref in ipairs(refs or {}) do
+        local g = self:TrouverRoute(ref)
+        if g and not vus[g.id] then vus[g.id] = true; routes[#routes + 1] = g end
+    end
+    if #routes < 2 then self:Print("Rassembler : coche au moins deux routes.") return end
+    local p = routes[1]
+    for _, g in ipairs(routes) do
+        if g.race ~= p.race or g.classe ~= p.classe then
+            self:Print(("Rassembler : « %s » et « %s » ne sont pas du même personnage (race et classe)."):format(p.name or p.id, g.name or g.id))
+            return
+        end
+    end
+    table.sort(routes, function(a, b) return (TT.DateRoute(a) or 0) < (TT.DateRoute(b) or 0) end)
+    p = routes[1]
+    local id = p.id .. "-r" .. time()
+    local g = { id = id, quests = {}, steps = {}, rassemblee = {} }
+    for k, v in pairs(p) do
+        if type(v) ~= "table" and k ~= "id" and k ~= "name" and k ~= "nomPerso" and k ~= "next" and k ~= "suiteDe" and k ~= "partie" then g[k] = v end
+    end
+    local journal = { entrees = {}, race = p.race, classe = p.classe, faction = p.faction, debut = p.startedAt or p.debut, rxp = {} }
+    local archive = { routes = {}, journaux = {}, le = time() }
+    for _, r0 in ipairs(routes) do
+        g.rassemblee[#g.rassemblee + 1] = r0.name or r0.id
+        if (r0.minLevel or 99) < (g.minLevel or 99) then g.minLevel = r0.minLevel end
+        if (r0.maxLevel or 0) > (g.maxLevel or 0) then g.maxLevel = r0.maxLevel end
+        if r0.prive then g.prive = r0.prive end
+        for q, t in pairs(r0.quests or {}) do if g.quests[q] == nil then g.quests[q] = t end end
+        for _, st in ipairs(r0.steps or {}) do
+            local c = {}
+            for cle, v in pairs(st) do c[cle] = v end
+            g.steps[#g.steps + 1] = c
+        end
+        local j = self.db.journaux and self.db.journaux[r0.id]
+        if j then
+            for _, e in ipairs(j.entrees or {}) do journal.entrees[#journal.entrees + 1] = e end
+            for _, e in ipairs(j.rxp or {}) do journal.rxp[#journal.rxp + 1] = e end
+            archive.journaux[r0.id] = j
+            self.db.journaux[r0.id] = nil
+        end
+        archive.routes[r0.id] = r0
+        self.db.routes[r0.id] = nil
+        if self.db.lastId == r0.id then self.db.lastId = nil end
+        self:UnregisterGuide(r0.id)
+    end
+    self.db.routes[id] = g
+    if #journal.entrees > 0 or #journal.rxp > 0 then
+        self.db.journaux = self.db.journaux or {}
+        self.db.journaux[id] = journal
+    end
+    self.db.archives = self.db.archives or {}
+    self.db.archives[id] = archive
+    self:RechainerEtNommer() -- nom du modèle (« Nain Chaman · Dun Morogh · 1-11 »), chaîne refaite
+    notifyRoutes()
+    if self.RafraichirRoutes then self:RafraichirRoutes() end
+    self:Print(("%d routes rassemblées en « %s » (%d étapes). /tt separer pour revenir aux routes d'origine."):format(#routes, g.name or id, #g.steps))
+    if self.OuvrirRenommer then self:OuvrirRenommer(id, "Route rassemblée — son nom (Entrée pour garder celui-ci)") end
+    return g
+end
+
+-- Défait un rassemblement : la route rassemblée disparaît, les routes d'origine et leurs journaux reviennent.
+function TT:Separer(ref)
+    local g = self:TrouverRoute(ref)
+    local a = g and self.db.archives and self.db.archives[g.id]
+    if not a then self:Print("Cette route n'est pas un rassemblement (ou il est trop ancien pour être défait).") return end
+    for id, r0 in pairs(a.routes or {}) do self.db.routes[id] = r0 end
+    for id, j in pairs(a.journaux or {}) do self.db.journaux = self.db.journaux or {}; self.db.journaux[id] = j end
+    self.db.routes[g.id] = nil
+    if self.db.journaux then self.db.journaux[g.id] = nil end
+    self.db.archives[g.id] = nil
+    self:UnregisterGuide(g.id)
+    self:RechainerEtNommer()
+    notifyRoutes()
+    if self.RafraichirRoutes then self:RafraichirRoutes() end
+    self:Print("Rassemblement défait : les routes d'origine sont revenues.")
+end
+
 -- Tout effacer : routes, journaux de ces routes et enregistrement mis de côté. Les positions des PNJ (lieux), le
 -- butin et les guides lus restent. Deux temps : /tt vider, puis /tt vider confirmer.
 function TT:Vider(arg)
@@ -1080,6 +1162,8 @@ local function helpLines()
         "/tt classes [n°] — ce que la route donne aux autres classes de sa race (quêtes de classe ajoutées / retirées)",
         "/tt quetes — quêtes de classe de Forever apprises en jeu (absentes de la base de TaverneRoutes)",
         "/tt grouper oui|non — lire une route en plusieurs parties d'un seul tenant dans TaverneRoutes",
+        "/tt rassembler 1 2 3 — rassembler plusieurs routes d'un même personnage en une seule (ou les cocher dans « Mes routes »)",
+        "/tt separer <n°> — défaire un rassemblement : les routes d'origine reviennent",
         "/tt statut — état de l'enregistrement",
         "/tt diag — diagnostic : événements reçus, étapes, journal, erreurs notées",
         "/tt niveaux — enregistrer ou non les montées de niveau",
@@ -1151,6 +1235,12 @@ SlashCmdList.TAVERNETRACE = function(input)
         TT:ReproposerTout()
         TT:Print(TT.db.grouper == false and "Routes lues partie par partie dans TaverneRoutes (/tt grouper oui pour les regrouper)."
             or "Chaque route en plusieurs parties est lue d'un seul tenant dans TaverneRoutes (/tt grouper non pour revenir aux parties).")
+    elseif cmd == "rassembler" then
+        local refs = {}
+        for x in (arg or ""):gmatch("%S+") do refs[#refs + 1] = x end
+        TT:Rassembler(refs)
+    elseif cmd == "separer" or cmd == "séparer" then
+        TT:Separer(arg)
     elseif cmd == "vider" then
         TT:Vider(arg)
     elseif cmd == "supprimer" or cmd == "delete" then

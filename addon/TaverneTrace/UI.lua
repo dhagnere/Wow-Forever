@@ -376,8 +376,8 @@ local function OuvrirRenommer(id, titre)
 end
 
 -- À l'arrêt d'un enregistrement : nom proposé sur le modèle « Race Classe · Zone · niveaux »
-function TT:OuvrirRenommer(id)
-    OuvrirRenommer(id, "Route enregistrée — son nom (Entrée pour garder celui-ci)")
+function TT:OuvrirRenommer(id, titre)
+    OuvrirRenommer(id, titre or "Route enregistrée — son nom (Entrée pour garder celui-ci)")
 end
 
 local function creerLigne(frame, i)
@@ -389,13 +389,22 @@ local function creerLigne(frame, i)
     fond:SetAllPoints()
     fond:SetColorTexture(1, 1, 1, i % 2 == 0 and 0.04 or 0)
 
+    -- case à cocher : routes à rassembler en une seule
+    row.coche = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
+    row.coche:SetSize(22, 22)
+    row.coche:SetPoint("LEFT", 0, 0)
+    row.coche:SetScript("OnClick", function(self)
+        if not row.routeId then return end
+        frame.coches[row.routeId] = self:GetChecked() and true or nil
+        TT:RafraichirSelection()
+    end)
     row.num = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    row.num:SetPoint("LEFT", 4, 0)
-    row.num:SetWidth(22)
+    row.num:SetPoint("LEFT", 22, 0)
+    row.num:SetWidth(20)
     row.num:SetJustifyH("RIGHT")
     row.nom = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    row.nom:SetPoint("TOPLEFT", 32, -3)
-    row.nom:SetWidth(342)
+    row.nom:SetPoint("TOPLEFT", 48, -3)
+    row.nom:SetWidth(326)
     row.nom:SetJustifyH("LEFT")
     row.nom:SetWordWrap(false)
     row.info = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -499,7 +508,7 @@ local function creerFenetreRoutes()
     local contenu = CreateFrame("Frame", nil, scroll)
     contenu:SetSize(720, 10)
     scroll:SetScrollChild(contenu)
-    frame.scroll, frame.contenu, frame.lignes = scroll, contenu, {}
+    frame.scroll, frame.contenu, frame.lignes, frame.coches = scroll, contenu, {}, {}
 
     frame.vide = contenu:CreateFontString(nil, "OVERLAY", "GameFontDisable")
     frame.vide:SetPoint("TOPLEFT", 8, -8)
@@ -509,11 +518,27 @@ local function creerFenetreRoutes()
     fermer:SetPoint("BOTTOMRIGHT", -16, 14)
     local tout = bouton(frame, "Tout exporter", 120, function() TT:ExportTout(frame.filtre:GetText()) end)
     tout:SetPoint("RIGHT", fermer, "LEFT", -6, 0)
+    -- rassembler les routes cochées en une seule (même personnage), par exemple Dun Morogh 1-11
+    frame.rassembler = bouton(frame, "Rassembler la sélection", 190, function()
+        local ids = {}
+        for id in pairs(frame.coches) do if TT.db.routes[id] then ids[#ids + 1] = id end end
+        frame.coches = {}
+        TT:Rassembler(ids)
+        TT:RafraichirRoutes()
+    end)
+    frame.rassembler:SetPoint("RIGHT", tout, "LEFT", -6, 0)
+    frame.rassembler:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Rassembler les routes cochées", 1, 1, 1)
+        GameTooltip:AddLine("Une seule route, étapes dans l'ordre joué, niveaux de la plus basse à la plus haute (Dun Morogh · 1-11). Même race et même classe. /tt separer la défait.", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    frame.rassembler:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local aide = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     aide:SetPoint("BOTTOMLEFT", 22, 20)
-    aide:SetPoint("RIGHT", tout, "LEFT", -10, 0)
+    aide:SetPoint("RIGHT", frame.rassembler, "LEFT", -10, 0)
     aide:SetJustifyH("LEFT")
-    aide:SetText("Le numéro sert aussi dans le chat : /tt export 2, /tt charger 2. « Tout exporter » suit le filtre.")
+    aide:SetText("Coche des routes pour les rassembler. Le numéro sert dans le chat : /tt charger 2.")
     return frame
 end
 
@@ -536,6 +561,7 @@ function TT:RafraichirRoutes()
         local row = frame.lignes[i] or creerLigne(frame, i)
         frame.lignes[i] = row
         row.routeId = g.id
+        row.coche:SetChecked(frame.coches[g.id] and true or false)
         row.num:SetText(numeros[g.id] .. ".")
         row.nom:SetText(g.name or g.id)
         row.info:SetText(self:InfoRoute(g) .. (g.id == self.db.lastId and " · dernière enregistrée" or ""))
@@ -549,6 +575,18 @@ function TT:RafraichirRoutes()
     local total = 0
     for _ in pairs(self.db.routes or {}) do total = total + 1 end
     frame.compte:SetText(#liste == total and (total .. " route(s)") or (#liste .. " / " .. total .. " route(s)"))
+    for id in pairs(frame.coches) do if not self.db.routes[id] then frame.coches[id] = nil end end
+    self:RafraichirSelection()
+end
+
+-- Bouton « Rassembler » : actif à partir de deux routes cochées
+function TT:RafraichirSelection()
+    local frame = routesFrame
+    if not frame then return end
+    local n = 0
+    for _ in pairs(frame.coches) do n = n + 1 end
+    frame.rassembler:SetText(n >= 2 and ("Rassembler les " .. n .. " routes") or "Rassembler la sélection")
+    if n >= 2 then frame.rassembler:Enable() else frame.rassembler:Disable() end
 end
 
 function TT:OuvrirRoutes(filtre)

@@ -31,6 +31,12 @@ restent telles quelles (export, site) ; « Charger » sur une partie charge la r
 `/tt grouper non` revient à la lecture partie par partie, `/tt grouper oui` regroupe. Dans la fenêtre de TaverneRoutes, le compteur
 indique la partie de l'étape en cours : « Étape 30 / 101 · partie 2/3 ».
 
+**Rassembler des routes (1.7.5).** Dans « Mes routes », coche plusieurs routes d'un même personnage (même race, même
+classe) puis « Rassembler les N routes » : elles deviennent une seule route, étapes dans l'ordre joué, niveaux de la plus
+basse à la plus haute, nommée sur le modèle (« Nain Chaman · Dun Morogh · 1-11 », la fenêtre « Renommer » s'ouvre pour
+la retoucher). C'est cette route, plus lisible, que l'on choisit ensuite dans TaverneRoutes. Les routes d'origine et
+leurs journaux sont mis de côté : `/tt separer <n°>` défait le rassemblement. En commande : `/tt rassembler 1 2 3`.
+
 **Sauvegarde allégée (1.7.4).** Des guides lus dans la fenêtre du guide suivi, TaverneTrace ne garde que les guides de
 la faction du personnage (groupes marqués « (A) » ou « (H) » : montée de niveau, avec ou sans donjons, quêtes de
 donjon), et de chacun seulement ce qui en fait un guide : quêtes, objectifs, lieux, niveaux, PNJ et un texte par ligne.
