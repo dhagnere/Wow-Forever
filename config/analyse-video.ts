@@ -3,10 +3,16 @@
  * la sonde n'a rien noté. Zones relevées sur l'interface de Jobwow, enregistrée en 2560 × 1080 par Warcraft Recorder ;
  * pour une autre taille d'image, les positions sont mises à l'échelle (même disposition de l'interface).
  *
- * - lieu : le nom du lieu au-dessus de la minicarte (texte doré ; l'heure, en blanc, est écartée par la couleur) ;
- * - niveau : le chiffre du médaillon de niveau, sous le portrait du personnage ;
- * - nom : le nom du personnage, sur son cadre (« Jobwow Thesham ») ;
- * - cible : la barre de vie de la cible (verte quand une cible est prise : combat ou PNJ) ;
+ * Interface recalée le 04/12/2026 sur une capture de Jobwow (2553 × 1069, ramenée à 2560 × 1080) ; les
+ * enregistrements d'avant gardent l'interface relevée le 19/11 (`ANCIENNE_INTERFACE`, choisie d'après la date du
+ * fichier par `zonesPour`).
+ *
+ * - lieu : le nom du lieu, dans le bandeau tout en haut à droite, au-dessus de la minicarte (texte doré ; l'heure, en
+ *   blanc, est écartée par la couleur) ;
+ * - niveau : le chiffre du médaillon de niveau, en bas à gauche du portrait du personnage ;
+ * - nom : le nom du personnage, sur son cadre (« Jobwow Asham ») ;
+ * - cible : la barre de vie de la cible (verte quand une cible est prise : combat ou PNJ) ; pas visible sur la capture
+ *   du 04/12 (aucune cible) : position du 19/11 gardée, à recaler sur une capture avec une cible ;
  * - etape et guide : la fenêtre du guide suivi, à gauche de l'écran, toujours à cet endroit (demandé par Jobwow le
  *   04/12/2026, pour la surveillance) : en haut le cadre « Étape n » (l'étape en cours), dessous la fenêtre du guide
  *   (nom du guide, étapes suivantes). Relevé sur sa capture d'écran du 04/12/2026 (2553 × 1069, ramenée ici à
@@ -18,9 +24,9 @@ export const ANALYSE_VIDEO = {
   largeur: 2560,
   hauteur: 1080,
   zones: {
-    lieu: { x: 2158, y: 66, w: 182, h: 26 },
-    niveau: { x: 582, y: 852, w: 36, h: 36 },
-    nom: { x: 650, y: 822, w: 130, h: 20 },
+    lieu: { x: 2362, y: 2, w: 146, h: 18 },
+    niveau: { x: 760, y: 790, w: 36, h: 36 },
+    nom: { x: 828, y: 762, w: 130, h: 20 },
     cible: { x: 1425, y: 840, w: 115, h: 14 },
     etape: { x: 0, y: 350, w: 226, h: 66 },
     guide: { x: 0, y: 420, w: 226, h: 148 },
@@ -39,4 +45,23 @@ export function zoneALEchelle(z: Zone, largeur: number, hauteur: number): Zone {
   const sx = largeur / ANALYSE_VIDEO.largeur, sy = hauteur / ANALYSE_VIDEO.hauteur;
   const pair = (v: number) => Math.max(2, Math.round(v / 2) * 2);
   return { x: pair(z.x * sx), y: pair(z.y * sy), w: pair(z.w * sx), h: pair(z.h * sy) };
+}
+
+/** Interface relevée le 19/11/2026, valable pour les enregistrements faits avant le 04/12/2026. */
+export const ANCIENNE_INTERFACE = {
+  jusquAu: new Date("2026-12-04T00:00:00+01:00"),
+  zones: {
+    lieu: { x: 2158, y: 66, w: 182, h: 26 },
+    niveau: { x: 582, y: 852, w: 36, h: 36 },
+    nom: { x: 650, y: 822, w: 130, h: 20 },
+    cible: { x: 1425, y: 840, w: 115, h: 14 },
+  },
+} as const;
+
+export type NomZone = keyof typeof ANALYSE_VIDEO.zones;
+
+/** Zones de l'interface en place à la date de l'enregistrement, et le nom de cette interface (gardé avec l'analyse). */
+export function zonesPour(date: Date): { interface: "2026-12" | "2026-11"; zones: Record<NomZone, Zone> } {
+  if (date < ANCIENNE_INTERFACE.jusquAu) return { interface: "2026-11", zones: { ...ANALYSE_VIDEO.zones, ...ANCIENNE_INTERFACE.zones } };
+  return { interface: "2026-12", zones: { ...ANALYSE_VIDEO.zones } };
 }

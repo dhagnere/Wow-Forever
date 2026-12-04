@@ -25,7 +25,11 @@ export interface Echantillon {
   saturation: number | null;  // 0 à 1, null pour une image presque noire (écran de chargement)
   cible: boolean;
 }
-export interface Analyse { version: number; fichier: string; taille: number; duree: number; echantillons: Echantillon[] }
+export interface Analyse {
+  version: number; fichier: string; taille: number; duree: number; echantillons: Echantillon[];
+  /** Interface de jeu dont les zones ont servi (config/analyse-video.ts, zonesPour) ; absente : celle du 19/11. */
+  interface?: string;
+}
 
 const sansAccent = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
 const cle = (s: string) => sansAccent(s).toLowerCase().replace(/[^a-z0-9]+/g, "");
