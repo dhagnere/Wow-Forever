@@ -527,7 +527,10 @@ function PK:UpdateUI()
         frame.range:SetText(name:match("%((.-)%)$") or "")
         local pos, total = self:VisibleStepPos(g, i)
         frac = total > 0 and (pos - 1) / total or 0
-        frame.counter:SetText(LF("Étape %d / %d", pos, total))
+        -- route enregistrée en plusieurs séances et lue d'un seul tenant (TaverneTrace) : partie de l'étape en cours
+        local partie = step and step.partie and step.parties and step.parties > 1
+            and ("  ·  " .. LF("partie %d/%d", step.partie, step.parties)) or ""
+        frame.counter:SetText(LF("Étape %d / %d", pos, total) .. partie)
         content = fillStep(step, i, compact)
     end
     frame.title:SetWidth(w - 150)

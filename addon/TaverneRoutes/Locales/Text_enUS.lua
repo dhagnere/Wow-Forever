@@ -6355,6 +6355,7 @@ local N = {
     ["Érudit Runethorn. Fin de l'itinéraire."] = "Scholar Runethorn. End of the route.",
     ["Étain (et argent)"] = "Tin (and silver)",
     ["Étape %d / %d"] = "Step %d / %d",
+    ["partie %d/%d"] = "part %d/%d",
     ["Étape %d sur %d  ·  niveaux %d à %d"] = "Step %d of %d  ·  levels %d to %d",
     ["Étape en cours : la flèche t'y guide"] = "Current step: the arrow guides you there",
     ["Étape précédente"] = "Previous step",

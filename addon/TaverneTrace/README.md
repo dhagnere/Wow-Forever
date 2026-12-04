@@ -28,7 +28,14 @@ une route refait les liens.
 TaverneRoutes comme une seule route, « Nain Chaman · Dun Morogh · 1-7 · 3 parties », étapes mises bout à bout dans
 l'ordre joué ; c'est elle que TaverneRoutes choisit seul, et sa reprise place le joueur où il en est. Les parties
 restent telles quelles (export, site) ; « Charger » sur une partie charge la route groupée au début de cette partie.
-`/tt grouper non` revient à la lecture partie par partie, `/tt grouper oui` regroupe.
+`/tt grouper non` revient à la lecture partie par partie, `/tt grouper oui` regroupe. Dans la fenêtre de TaverneRoutes, le compteur
+indique la partie de l'étape en cours : « Étape 30 / 101 · partie 2/3 ».
+
+**Sauvegarde allégée (1.7.4).** Des guides lus dans la fenêtre du guide suivi, TaverneTrace ne garde que les guides de
+la faction du personnage (groupes marqués « (A) » ou « (H) » : montée de niveau, avec ou sans donjons, quêtes de
+donjon), et de chacun seulement ce qui en fait un guide : quêtes, objectifs, lieux, niveaux, PNJ et un texte par ligne.
+Les guides de fin de jeu, les doublons de texte et l'état interne de la fenêtre ne sont plus gardés. Une sauvegarde plus
+ancienne est allégée une fois, au premier chargement (quelques secondes), avec un message dans le chat.
 
 **Pour le site, toute la chaîne d'un coup (1.6.6).** Le bouton « Site » (ou `/tt site <n°>`) donne la route et toute
 sa chaîne, du départ à la dernière suite : un bloc `TTG1` par route, à coller en une fois dans « Routes à valider ».

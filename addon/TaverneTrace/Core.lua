@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.7.3"
+TT.version = "1.7.4"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /tt diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -544,13 +544,14 @@ function TT:RouteGroupee(liste)
         race = tete.race, raceNom = tete.raceNom, classe = tete.classe, classeNom = tete.classeNom, faction = tete.faction,
         minLevel = tete.minLevel, maxLevel = fin.maxLevel, debut = tete.debut, startedAt = tete.startedAt,
     }
-    for _, p in ipairs(liste) do
+    for k, p in ipairs(liste) do
         g.groupe[#g.groupe + 1] = p.id
         if p.prive then g.prive = p.prive end
         for q, t in pairs(p.quests or {}) do if g.quests[q] == nil then g.quests[q] = t end end
         for _, st in ipairs(p.steps or {}) do
             local c = {}
-            for k, v in pairs(st) do c[k] = v end
+            for cle, v in pairs(st) do c[cle] = v end
+            c.partie, c.parties = k, #liste -- affiché par TaverneRoutes : « Étape 30 / 101 · partie 2/3 »
             g.steps[#g.steps + 1] = c
         end
         if (p.maxLevel or 0) > (g.maxLevel or 0) then g.maxLevel = p.maxLevel end

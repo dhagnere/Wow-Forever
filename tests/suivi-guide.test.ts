@@ -47,4 +47,28 @@ RXP.RXPFrame.activeSteps = { s[1] } ; TICK()
 return table.concat(l, " ") .. "|" .. #TT.rec.rxpSuivi`);
     expect(r).toBe("1@1426:10 2@1426:10 3@1426:10|3");
   });
+
+  it("ne garde que les guides de la faction, réduits à ce qui en fait un guide", () => {
+    const r = executer(`
+C_Timer = { After = function() end, NewTicker = function() return {} end }
+hooksecurefunc = function() end
+CreateFrame = function() return { RegisterEvent = function() end, SetScript = function() end } end
+SlashCmdList = {}
+TT = { db = {} } ; TT.Print = function(_, m) MSG = m end
+`, SUIVI, `
+local base = { guides = {
+  ["RestedXP Guide Forever (A)|Speedrun|Dun Morogh@Dwarf-PALADIN"] = { faction = "Alliance", guide = { group = "RestedXP Guide Forever (A)" },
+    etapes = { { n = 1, champs = { optional = true, text = "long", hiddentext = "x" },
+      lignes = { { tag = "accept", questId = 179, x = 29.9, y = 71.2, zone = 1426, text = "Prendre", textReplaced = { a = 1 }, tooltipText = "t", rawtext = "Parlez à Sten" } } } } },
+  ["RestedXP Guide Forever (H)|Speedrun|Durotar@Dwarf-PALADIN"] = { faction = "Alliance", guide = { group = "RestedXP Guide Forever (H)" }, etapes = {} },
+  ["RestedXP Guides Endgame|Clés|Scholomance@Dwarf-PALADIN"] = { faction = "Alliance", guide = { group = "RestedXP Guides Endgame" }, etapes = {} },
+} }
+local retires, alleges = TT.LecteurRXP.Alleger(base)
+local f = base.guides["RestedXP Guide Forever (A)|Speedrun|Dun Morogh@Dwarf-PALADIN"]
+local l = f.etapes[1].lignes[1]
+local cles = {} for k in pairs(l) do cles[#cles + 1] = k end table.sort(cles)
+local n = 0 for _ in pairs(base.guides) do n = n + 1 end
+return retires .. "|" .. alleges .. "|" .. n .. "|" .. table.concat(cles, ",") .. "|" .. l.text .. "|" .. tostring(f.etapes[1].champs.optional) .. "|" .. tostring(f.etapes[1].champs.text)`);
+    expect(r).toBe("2|1|1|questId,tag,text,x,y,zone|Parlez à Sten|true|nil");
+  });
 });

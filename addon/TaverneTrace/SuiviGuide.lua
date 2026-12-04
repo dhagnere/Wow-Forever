@@ -47,6 +47,13 @@ local function Base()
     db.rxp.guides = db.rxp.guides or {}
     if db.rxp.auto == nil then db.rxp.auto = true end
     if db.rxp.suivre == nil then db.rxp.suivre = true end
+    if not db.rxp.allege then
+        local ok, retires, alleges = pcall(RXPX.Alleger, db.rxp)
+        db.rxp.allege = true
+        if ok and (retires > 0 or alleges > 0) and TT.Print then
+            TT:Print(("Sauvegarde allégée : %d guides hors faction ou hors montée de niveau retirés, %d guides réduits à l'essentiel."):format(retires, alleges))
+        end
+    end
     return db.rxp
 end
 
@@ -76,7 +83,35 @@ local function Copie(v, prof, vus, ignorer)
 end
 
 local SANS_ETAPES = { steps = true }
-local SANS_LIGNES = { elements = true }
+
+-- Ce que la sauvegarde garde de chaque guide : seulement ce qui en fait un guide (quêtes, objectifs, lieux, niveaux,
+-- PNJ, le texte de la ligne). Les doublons d'affichage (texte remplacé, texte seul, infobulle, texte caché, icônes,
+-- drapeaux, état interne) ne sont plus gardés : la sauvegarde passait les 80 Mo. Ils restent lisibles en jeu.
+local GARDER_LIGNE = { tag = true, questId = true, obj = true, level = true, location = true, unitlist = true, mobs = true,
+    x = true, y = true, zone = true, id = true, qty = true }
+local GARDER_ETAPE = { optional = true, level = true }
+
+local function Compacte(el, garder)
+    local c, n = {}, 0
+    for k in pairs(garder) do
+        local v = el[k]
+        local t = type(v)
+        if t == "string" or t == "number" or t == "boolean" then c[k] = v; n = n + 1
+        elseif t == "table" then
+            local l = {}
+            for _, x in ipairs(v) do if type(x) == "string" or type(x) == "number" then l[#l + 1] = x end end
+            if #l > 0 then c[k] = l; n = n + 1 end
+        end
+    end
+    return c, n
+end
+
+local function LigneCompacte(el)
+    local c, n = Compacte(el, GARDER_LIGNE)
+    local t = el.rawtext or el.text -- un seul texte par ligne
+    if type(t) == "string" and t ~= "" then c.text = t; n = n + 1 end
+    return n > 0 and c or nil
+end
 
 local function LireEtapes(guide)
     local etapes = {}
@@ -84,13 +119,51 @@ local function LireEtapes(guide)
         local lignes = {}
         for _, el in ipairs(type(st.elements) == "table" and st.elements or {}) do
             if type(el) == "table" then
-                local c = Copie(el, 1, {})
+                local c = LigneCompacte(el)
                 if c then lignes[#lignes + 1] = c end
             end
         end
-        etapes[i] = { n = i, champs = Copie(st, 1, {}, SANS_LIGNES) or {}, lignes = lignes }
+        etapes[i] = { n = i, champs = (Compacte(st, GARDER_ETAPE)), lignes = lignes }
     end
     return etapes
+end
+
+-- Guides gardés : ceux de la faction du personnage, repérés au « (A) » ou « (H) » de leur groupe (guides de montée
+-- de niveau, avec ou sans donjons, quêtes de donjon). Les guides sans faction (fin de jeu, clés, ensembles d'objets)
+-- et ceux de l'autre faction ne sont ni lus ni gardés.
+local function FactionDuGroupe(groupe)
+    local m = tostring(groupe or ""):match("%((%u)%)")
+    return m == "A" and "Alliance" or m == "H" and "Horde" or nil
+end
+
+function RXPX.Garder(groupe, faction)
+    local f = FactionDuGroupe(groupe)
+    return f ~= nil and f == faction
+end
+
+-- Allège une sauvegarde faite avant la 1.7.4 : guides hors sujet retirés, les autres réduits à l'essentiel.
+function RXPX.Alleger(base)
+    local retires, alleges = 0, 0
+    for cle, f in pairs(base and base.guides or {}) do
+        local groupe = f.guide and f.guide.group or (f.cle or ""):match("^([^|]*)")
+        if not RXPX.Garder(groupe, f.faction) then
+            base.guides[cle] = nil
+            retires = retires + 1
+        elseif not f.compacte then
+            for _, e in ipairs(f.etapes or {}) do
+                local lignes = {}
+                for _, l in ipairs(e.lignes or {}) do
+                    local c = type(l) == "table" and LigneCompacte(l)
+                    if c then lignes[#lignes + 1] = c end
+                end
+                e.lignes = lignes
+                e.champs = (Compacte(e.champs or {}, GARDER_ETAPE))
+            end
+            f.compacte = true
+            alleges = alleges + 1
+        end
+    end
+    return retires, alleges
 end
 
 local function Cle(guide)
@@ -116,7 +189,7 @@ function RXPX.Lire(guide, sansTaverneRoutes)
     local fiche = {
         cle = Cle(lu), guide = Copie(lu, 1, {}, SANS_ETAPES) or {}, etapes = LireEtapes(lu),
         race = race, classe = classe, classeNom = classeNom, faction = faction,
-        lu = time(), rxp = VersionRXP(), licence = LICENCE,
+        lu = time(), rxp = VersionRXP(), licence = LICENCE, compacte = true,
     }
     base.guides[fiche.cle .. "@" .. race .. "-" .. classe] = fiche
     if not sansTaverneRoutes and Enregistrer then Enregistrer() end
@@ -168,17 +241,22 @@ end
 function RXPX.LireTout()
     local rxp = RXP()
     if not rxp then TT:Print("RXPGuides n'est pas chargé."); return end
-    LireListe(ListeGuides(rxp), true)
+    local _, _, faction = Personnage()
+    local l = {}
+    for _, g in ipairs(ListeGuides(rxp)) do if RXPX.Garder(g.group, faction) then l[#l + 1] = g end end
+    LireListe(l, true)
 end
 
 -- Guides pas encore lus par cette race et cette classe, ou lus dans une version plus ancienne.
 local function AMettreAJour(rxp, base)
-    local race, classe = Personnage()
+    local race, classe, faction = Personnage()
     local liste = {}
     for _, g in ipairs(ListeGuides(rxp)) do
-        local f = base.guides[Cle(g) .. "@" .. race .. "-" .. classe]
-        local v = tonumber(g.version) or 0
-        if not f or (tonumber(f.guide and f.guide.version) or 0) < v or f.rxp ~= VersionRXP() then liste[#liste + 1] = g end
+        if RXPX.Garder(g.group, faction) then
+            local f = base.guides[Cle(g) .. "@" .. race .. "-" .. classe]
+            local v = tonumber(g.version) or 0
+            if not f or (tonumber(f.guide and f.guide.version) or 0) < v or f.rxp ~= VersionRXP() then liste[#liste + 1] = g end
+        end
     end
     return liste
 end

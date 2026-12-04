@@ -45,11 +45,12 @@ describe("TaverneTrace : routes groupées pour TaverneRoutes", () => {
        TT:LoadRoute("trace-a")
        local premier = PK.charge[2]
        return table.concat({ c.name, #c.steps, table.concat(c.groupe, ","), tostring(c.kind), tostring(PK.guides["trace-b"].kind),
-         charge[1], charge[2], premier, tostring(TT.db.routes["trace-b"].kind) }, "|")`,
+         charge[1], charge[2], premier, tostring(TT.db.routes["trace-b"].kind),
+         c.steps[1].partie .. "/" .. c.steps[1].parties, c.steps[16].partie .. "/" .. c.steps[16].parties, c.steps[101].partie .. "/" .. c.steps[101].parties }, "|")`,
     );
     expect(r.split("|")).toEqual([
       "Nain Chaman · Dun Morogh · 1-7 · 3 parties", "101", "trace-a,trace-b,trace-c", "nil", "partie",
-      "trace-chaine-trace-a", "29", "1", "nil",
+      "trace-chaine-trace-a", "29", "1", "nil", "1/3", "2/3", "3/3",
     ]);
   });
 });
