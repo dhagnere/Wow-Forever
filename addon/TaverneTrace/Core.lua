@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.6.5"
+TT.version = "1.6.6"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /tt diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -823,11 +823,39 @@ function TT:TexteSite(g)
     return table.concat(o, "\n")
 end
 
+-- La chaîne d'une route : du départ (en remontant les suiteDe) jusqu'à la dernière suite (en suivant next)
+function TT:ChaineDe(g)
+    local routes, vus = self.db.routes or {}, {}
+    local tete = g
+    while tete.suiteDe and routes[tete.suiteDe] and not vus[tete.id] do vus[tete.id] = true; tete = routes[tete.suiteDe] end
+    local liste, deja = {}, {}
+    local cur = tete
+    while cur and not deja[cur.id] do
+        deja[cur.id] = true
+        liste[#liste + 1] = cur
+        cur = cur.next and routes[cur.next]
+    end
+    return liste
+end
+
+-- /tt site <n°> : toute la chaîne de la route (départ et suites), un bloc TTG1 par route, collés en une fois ;
+-- le site les assemble et vérifie le parcours entier. /tt site <n°> seule : cette route seulement.
 function TT:ExportSite(ref)
+    local seule = false
+    if ref then
+        local r2 = ref:match("^(.-)%s+seule$")
+        if r2 then ref, seule = r2, true end
+    end
     local g = self:TrouverRoute(ref)
     if not g then self:Print("Route introuvable. /tt liste pour les numéros."); return end
-    self:ShowTextWindow("Pour le site — " .. (g.name or g.id), self:TexteSite(g),
-        "Ctrl+A puis Ctrl+C, puis collez dans l'administration du site : Routes à valider (/admin/probe/).")
+    local liste = seule and { g } or self:ChaineDe(g)
+    local blocs = {}
+    for _, x in ipairs(liste) do blocs[#blocs + 1] = self:TexteSite(x) end
+    local titre = #liste > 1 and ("Pour le site — chaîne de %d routes, de « %s » à « %s »"):format(#liste, liste[1].name or liste[1].id, liste[#liste].name or liste[#liste].id)
+        or ("Pour le site — " .. (g.name or g.id))
+    self:ShowTextWindow(titre, table.concat(blocs, "\n"),
+        "Ctrl+A puis Ctrl+C, puis collez dans l'administration du site : Routes à valider (/admin/probe/)."
+        .. (#liste > 1 and " Toute la chaîne part d'un coup (/tt site <n°> seule : cette route seulement)." or ""))
 end
 
 function TT:ExportTout(filtre)
@@ -964,7 +992,7 @@ local function helpLines()
         "/tt liste [mot] — routes numérotées, de la plus récente à la plus ancienne (mot : filtre sur le nom ou la zone)",
         "/tt charger [n° ou nom] — charger une route dans TaverneRoutes (sans rien : la dernière)",
         "/tt export [n° ou nom | tout] — code Lua à coller dans TaverneRoutes/Guides",
-        "/tt site [n° ou nom] — la route pour le site (Routes à valider, /admin/probe/), qui alimente les pages du guide",
+        "/tt site [n° ou nom] — la route et toute sa chaîne (départ, suites) pour le site (Routes à valider, /admin/probe/) ; « seule » à la fin : cette route seulement",
         "/tt renommer <n°> <nom> — donner un nom à une route (sans nom : nom automatique)",
         "/tt nommer oui|non — proposer le nom de la route à l'arrêt de l'enregistrement",
         "/tt supprimer <n° ou nom> — supprimer une route",

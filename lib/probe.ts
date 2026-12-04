@@ -25,6 +25,8 @@ export interface RouteTrace {
   nom: string;
   quetes: Map<number, string>;
   etapes: EtapeTrace[];
+  /** Routes assemblées quand une chaîne a été collée d'un coup (départ, puis suites), dans l'ordre joué. */
+  morceaux?: { route: string; nom: string; niveaux: [number, number] | null }[];
 }
 
 export const TAILLE_MAX_ROUTE = 2_000_000;
@@ -61,6 +63,51 @@ export function lireRouteTrace(texte: string): RouteTrace {
   return r;
 }
 
+/**
+ * Une route ou une chaîne de routes (bouton « Site » de TaverneTrace : un bloc TTG1 par route, départ puis suites).
+ * Les routes d'une chaîne sont rangées dans l'ordre joué et assemblées en une seule : la vérification porte sur le
+ * parcours entier (une quête prise dans une route et rendue dans la suivante n'est plus une erreur).
+ */
+export function lireChaineTrace(texte: string): RouteTrace {
+  if (texte.length > TAILLE_MAX_ROUTE) throw new Error("Route trop longue : exportez-la en plusieurs morceaux.");
+  const lignes = texte.replace(/\r/g, "").split("\n");
+  const blocs: string[][] = [];
+  for (const l of lignes) {
+    if (l.trim() === "TTG1") blocs.push([]);
+    if (blocs.length) blocs[blocs.length - 1].push(l);
+    else if (l.trim()) blocs.push([l]); // texte avant le premier TTG1 : lireRouteTrace dira ce qui ne va pas
+  }
+  if (blocs.length <= 1) return lireRouteTrace(texte);
+  const routes = blocs.map((b, i) => {
+    try { return lireRouteTrace(b.join("\n")); }
+    catch (e) { throw new Error(`Route ${i + 1} sur ${blocs.length} : ${e instanceof Error ? e.message : "illisible"}`); }
+  });
+  const uniques = [...new Map(routes.map((r) => [r.route, r])).values()]
+    .sort((a, b) => (a.debut ?? 0) - (b.debut ?? 0) || (a.niveaux?.[0] ?? 0) - (b.niveaux?.[0] ?? 0));
+  const [p] = uniques;
+  const autre = uniques.find((r) => r.raceFichier !== p.raceFichier || r.classeFichier !== p.classeFichier);
+  if (autre) throw new Error(`Ces routes ne sont pas du même personnage : « ${p.nom} » et « ${autre.nom} ». Collez une chaîne à la fois.`);
+  const quetes = new Map<number, string>();
+  const etapes: EtapeTrace[] = [];
+  for (const r of uniques) {
+    for (const [id, t] of r.quetes) if (!quetes.has(id)) quetes.set(id, t);
+    for (const e of r.etapes) etapes.push({ ...e, n: etapes.length + 1 });
+  }
+  const bas = Math.min(...uniques.map((r) => r.niveaux?.[0] ?? Infinity));
+  const haut = Math.max(...uniques.map((r) => r.niveaux?.[1] ?? -Infinity));
+  const niveaux: [number, number] | null = Number.isFinite(bas) && Number.isFinite(haut) ? [bas, haut] : null;
+  // « Nain Paladin · Dun Morogh · 1-6 · départ » → « Nain Paladin · chaîne de 3 routes · 1-12 »
+  const qui = p.nom.split(" · ")[0] || p.nom;
+  return {
+    route: uniques.map((r) => r.route).join("+"),
+    raceFichier: p.raceFichier, classeFichier: p.classeFichier, faction: p.faction,
+    niveaux, debut: p.debut,
+    nom: `${qui} · chaîne de ${uniques.length} routes${niveaux ? ` · ${niveaux[0]}-${niveaux[1]}` : ""}`,
+    quetes, etapes,
+    morceaux: uniques.map((r) => ({ route: r.route, nom: r.nom, niveaux: r.niveaux })),
+  };
+}
+
 // ——— Conversion en parcours ———
 
 const LIEU_PAR_CARTE = new Map(Object.entries(CARTES_JEU).filter(([, c]) => c.type === "zone").map(([lieu, c]) => [c.id, lieu]));
@@ -89,8 +136,10 @@ export interface GuideProbe {
   trajets: TrajetProbe[];
   exploits: { nom: string; classement: string; lieu: string | null; x: number; y: number }[];
   evenements: number;
-  /** Route de TaverneTrace d'où vient le guide. */
+  /** Route de TaverneTrace d'où vient le guide (identifiants joints par « + » pour une chaîne). */
   route?: string;
+  /** Routes d'une chaîne collée d'un coup, dans l'ordre joué. */
+  morceaux?: { route: string; nom: string; niveaux: [number, number] | null }[];
   /** Correctifs appliqués depuis /admin/probe (« Appliquer les correctifs »), dans l'ordre. */
   correctifs?: Correctif[];
   /** Zones telles que jouées, gardées au premier correctif pour pouvoir l'annuler. */
@@ -161,6 +210,7 @@ export function guideDepuisRoute(rt: RouteTrace): GuideProbe {
     niveaux: [Math.max(1, niveauMin || 1), Math.max(niveauMin || 1, niveauMax || 1)],
     partie, zones, inconnues: [...inconnues.values()], trajets: [], exploits: [], evenements: rt.etapes.length,
     route: rt.route,
+    ...(rt.morceaux ? { morceaux: rt.morceaux } : {}),
   };
 }
 

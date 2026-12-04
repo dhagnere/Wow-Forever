@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { declinerGuideProbe, deposerGuideProbe, lireGuideProbe, majGuideProbe, parcoursProbePublies, publierGuideProbe, type LigneProbe, type PorteeProbe } from "@/modules/veille";
 import { exigerAdmin } from "@/lib/admin";
-import { corrigerGuide, guideDepuisRoute, lireRouteTrace, porteeConseillee, sourceRoute, verifierGuide, versParcoursReleves, type GuideProbe, type Verification } from "@/lib/probe";
+import { corrigerGuide, guideDepuisRoute, lireChaineTrace, porteeConseillee, sourceRoute, verifierGuide, versParcoursReleves, type GuideProbe, type Verification } from "@/lib/probe";
 import { cheminAnglais } from "@/lib/anglais";
 
 const PAGE = "/admin/probe/";
@@ -16,7 +16,7 @@ export async function importerRoute(f: FormData): Promise<void> {
   await exigerAdmin();
   let id: number;
   try {
-    const g = guideDepuisRoute(lireRouteTrace(String(f.get("route") ?? "")));
+    const g = guideDepuisRoute(lireChaineTrace(String(f.get("route") ?? "")));
     const p = porteeConseillee(g);
     id = await deposerGuideProbe({
       personnage: g.personnage, race: g.race, classe: g.classe, faction: g.faction, partie: g.partie,

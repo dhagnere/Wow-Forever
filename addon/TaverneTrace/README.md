@@ -24,6 +24,11 @@ haut) en est la **suite**, de préférence celle qui finit dans la zone où elle
 toute seule (`next`). Une partie rejouée remplace l'ancienne dans la chaîne (la plus récente l'emporte) ; supprimer
 une route refait les liens.
 
+**Pour le site, toute la chaîne d'un coup (1.6.6).** Le bouton « Site » (ou `/tt site <n°>`) donne la route et toute
+sa chaîne, du départ à la dernière suite : un bloc `TTG1` par route, à coller en une fois dans « Routes à valider ».
+Le site les assemble dans l'ordre joué et vérifie le parcours entier : une quête prise dans une route et rendue dans
+la suivante passe. `/tt site <n°> seule` : cette route seulement.
+
 - **Clic droit sur l'icône de TaverneTrace** (ou `/tt routes`) : fenêtre « Mes routes », de la plus récente à la plus
   ancienne, avec une recherche par nom ou par zone, et pour chaque route **Exporter**, **Charger**, **Renommer**,
   **Suppr.** (deux clics) ; **Tout exporter** donne toutes les routes affichées d'un coup.

@@ -85,10 +85,16 @@ function Fiche({ l, publies = [] }: { l: LigneProbe; publies?: ReleveProbe[] }) 
         N° {l.id} · {g.personnage || "Personnage inconnu"} · {g.race ?? `race « ${g.raceFichier || "?"} »`}{g.classe ? ` ${g.classe}` : ""} · niveaux {g.niveaux[0]} à {g.niveaux[1]}
       </h2>
       <p className="doux" style={{ marginTop: 0 }}>
-        {g.route ? <>Route TaverneTrace <code>{g.route}</code> · </> : <>Ancien code EternalProbe · </>}
+        {g.morceaux?.length ? <>Chaîne de {g.morceaux.length} routes TaverneTrace · </> : g.route ? <>Route TaverneTrace <code>{g.route}</code> · </> : <>Ancien code EternalProbe · </>}
         Reçu le {dateLongue(l.recuLe)} · {g.partie === "depart" ? "zone de départ" : g.partie === "commune" ? "partie commune" : g.partie === "complet" ? "zone de départ et suite" : "partie non précisée"} ·{" "}
         {g.evenements} événements · état : <strong>{ETATS[l.etat]}</strong>{l.decideLe ? ` le ${dateLongue(l.decideLe)}` : ""}
       </p>
+
+      {g.morceaux?.length ? (
+        <ol className="doux" style={{ margin: "0 0 12px", paddingLeft: 22, fontSize: 14 }}>
+          {g.morceaux.map((m) => <li key={m.route}>{m.nom} <code>{m.route}</code></li>)}
+        </ol>
+      ) : null}
 
       <div className={v.ok ? "succes" : "info"} role="note" style={v.ok ? undefined : { borderColor: "#ff8d7a", color: "#ffd2c9", background: "rgba(255,141,122,0.08)" }}>
         {v.ok
@@ -226,7 +232,7 @@ export default async function AdminProbe({ searchParams }: Props) {
 
       <form action={importerRoute} className="formulaire" style={{ maxWidth: 820, marginBottom: 32 }}>
         <div className="champ">
-          <label htmlFor="route">Route de TaverneTrace (/tt site)</label>
+          <label htmlFor="route">Route ou chaîne de routes de TaverneTrace (bouton « Site » ou /tt site : départ et suites partent ensemble)</label>
           <textarea id="route" name="route" required rows={6} placeholder={"TTG1\nv|1.6.0\nr|trace-…"} style={{ fontFamily: "monospace", fontSize: 12 }} />
         </div>
         <button type="submit" className="btn btn-or">Importer la route</button>
