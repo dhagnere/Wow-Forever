@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.6.2"
+TT.version = "1.6.3"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /tt diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -819,6 +819,22 @@ function TT:DeleteRoute(ref)
     self:Print("Route supprimée : " .. (g.name or id))
 end
 
+-- Tout effacer : routes, journaux de ces routes et enregistrement mis de côté. Les positions des PNJ (lieux), le
+-- butin et les guides lus restent. Deux temps : /tt vider, puis /tt vider confirmer.
+function TT:Vider(arg)
+    local n = 0
+    for _ in pairs(self.db.routes or {}) do n = n + 1 end
+    if arg ~= "confirmer" then
+        self:Print(("%d route(s) et leurs journaux seront effacés (positions des PNJ, butin et guides gardés). Tape /tt vider confirmer."):format(n))
+        return
+    end
+    for id in pairs(self.db.routes or {}) do self:UnregisterGuide(id) end
+    self.db.routes, self.db.journaux, self.db.dernier, self.db.lastId = {}, {}, nil, nil
+    notifyRoutes()
+    if self.RafraichirRoutes then self:RafraichirRoutes() end
+    self:Print(("%d route(s) effacée(s). Fais /reload pour l'écrire tout de suite dans la sauvegarde."):format(n))
+end
+
 -- L'enregistrement en cours (ou en pause) n'est pas encore une route : il le devient à l'arrêt.
 function TT:EnCours()
     local rec = self.rec
@@ -880,6 +896,7 @@ local function helpLines()
         "/tt site [n° ou nom] — la route pour le site (Routes à valider, /admin/probe/), qui alimente les pages du guide",
         "/tt renommer <n°> <nom> — donner un nom à une route (sans nom : nom automatique)",
         "/tt supprimer <n° ou nom> — supprimer une route",
+        "/tt vider — effacer toutes les routes et leurs journaux (puis /tt vider confirmer)",
         "/tt statut — état de l'enregistrement",
         "/tt diag — diagnostic : événements reçus, étapes, journal, erreurs notées",
         "/tt niveaux — enregistrer ou non les montées de niveau",
@@ -936,6 +953,8 @@ SlashCmdList.TAVERNETRACE = function(input)
         TT:LoadRoute(arg ~= "" and arg or nil)
     elseif cmd == "export" or cmd == "exporter" then
         TT:Export(arg ~= "" and arg or nil)
+    elseif cmd == "vider" then
+        TT:Vider(arg)
     elseif cmd == "supprimer" or cmd == "delete" then
         TT:DeleteRoute(arg ~= "" and arg or nil)
     elseif cmd == "statut" or cmd == "status" then
