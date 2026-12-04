@@ -1,11 +1,15 @@
--- TaverneTrace - une route enregistrée avec une classe, suivie par une autre classe de la même race.
+-- TaverneTrace - une route enregistrée par un personnage, suivie par les autres classes et les autres races.
 --
--- La route enregistrée n'est jamais modifiée : TaverneRoutes reçoit une copie faite pour la classe du personnage, refaite
--- à chaque connexion.
---   1. Les quêtes réservées à une autre classe sortent des étapes (une étape vidée de ses quêtes disparaît).
---   2. Les quêtes de la classe jouée (et de sa race) que la base de TaverneRoutes connaît sont ajoutées : prendre, faire,
---      rendre, au premier endroit de la route où le niveau requis est atteint sur la carte du donneur ; une suite de
---      quête vient après celle qui la débloque.
+-- Races servies : une route qui commence dans une zone de départ sert toutes les races qui y démarrent (nain et gnome à
+-- Dun Morogh, orc et troll à Durotar) ; une route jouée hors des zones de départ sert toute la faction (Skyborne compris).
+-- La route enregistrée n'est jamais modifiée : TaverneRoutes reçoit une copie faite pour la classe et la race du
+-- personnage, refaite à chaque connexion, et nommée « <nom de la route> · <classe jouée> ».
+--   1. Les quêtes réservées à une autre classe ou à une autre race sortent des étapes (une étape vidée de ses quêtes
+--      disparaît).
+--   2. Les quêtes que le personnage peut faire et que le personnage enregistré ne pouvait pas faire (classe ou race) sont
+--      ajoutées : prendre, faire, rendre, au premier endroit de la route où le niveau requis est atteint sur la carte du
+--      donneur ; une suite de quête vient après celle qui la débloque. Une quête ouverte aux deux et laissée de côté pendant
+--      l'enregistrement n'est pas rajoutée : c'est un choix de la route.
 --   3. Chaque visite au maître de classe mène au maître de la classe jouée le plus proche, sur la même carte.
 -- Données lues dans TaverneRoutes : PK.worldQuests (race, classe, niveaux, prérequis, donneur, receveur) et
 -- PK.trainerData (maîtres de chaque classe). Une route enregistrée avec la classe elle-même passe toujours devant.
@@ -17,6 +21,24 @@ TT.Adaptation = A
 A.BITS_CLASSES = { WARRIOR = 1, PALADIN = 2, HUNTER = 4, ROGUE = 8, PRIEST = 16, SHAMAN = 64, MAGE = 128, WARLOCK = 256, DRUID = 1024 }
 A.BITS_RACES = { Human = 1, Orc = 2, Dwarf = 4, NightElf = 8, Scourge = 16, Tauren = 32, Gnome = 64, Troll = 128 }
 local CLASSIC_RACES = A.BITS_RACES
+
+A.FACTIONS = {
+    Alliance = { "Human", "Dwarf", "NightElf", "Gnome" },
+    Horde = { "Orc", "Scourge", "Tauren", "Troll" },
+}
+A.FACTION_RACE = { Human = "Alliance", Dwarf = "Alliance", NightElf = "Alliance", Gnome = "Alliance",
+    Orc = "Horde", Scourge = "Horde", Tauren = "Horde", Troll = "Horde" }
+
+-- Zones de départ (carte UiMap) et races qui y démarrent
+A.ZONES_DEPART = {
+    [1429] = { "Human" },            -- Forêt d'Elwynn
+    [1426] = { "Dwarf", "Gnome" },   -- Dun Morogh
+    [1438] = { "NightElf" },         -- Teldrassil
+    [1411] = { "Orc", "Troll" },     -- Durotar
+    [1412] = { "Tauren" },           -- Mulgore
+    [1420] = { "Scourge" },          -- Clairières de Tirisfal
+}
+A.NIVEAU_DEPART = 12 -- au-delà, une route qui commence dans une zone de départ est une route de faction
 
 -- Classes de chaque race (Azeroth d'origine), pour le bilan de /tt classes ; une race propre à Forever n'y figure
 -- pas : ses classes ne sont pas devinées. L'adaptation, elle, marche pour toute classe.
@@ -51,18 +73,26 @@ local function copie(t)
     return c
 end
 
---- Quête réservée à des classes qui n'incluent pas `classe` ?
-local function AutreClasse(W, q, bitClasse)
+--- La quête est-elle ouverte à cette classe et à cette race ? (race inconnue des bits, Skyborne : pas de contrôle)
+local function Jouable(e, bitClasse, bitRace)
+    local races, classes = e[3] or 0, e[4] or 0
+    if classes ~= 0 and bitClasse and band(classes, bitClasse) == 0 then return false end
+    if races ~= 0 and bitRace and band(races, bitRace) == 0 then return false end
+    return true
+end
+A.Jouable = Jouable
+
+--- Quête réservée à d'autres classes ou à d'autres races que celles du personnage ?
+local function Interdite(W, q, bitClasse, bitRace)
     local e = W and W[q]
     if not e then return false end
-    local masque = e[4] or 0
-    return masque ~= 0 and band(masque, bitClasse) == 0
+    return not Jouable(e, bitClasse, bitRace)
 end
 
-local function Filtrer(liste, W, bitClasse)
+local function Filtrer(liste, W, bitClasse, bitRace)
     if not liste then return nil end
     local out = {}
-    for _, q in ipairs(liste) do if not AutreClasse(W, q, bitClasse) then out[#out + 1] = q end end
+    for _, q in ipairs(liste) do if not Interdite(W, q, bitClasse, bitRace) then out[#out + 1] = q end end
     return #out > 0 and out or nil
 end
 
@@ -112,12 +142,15 @@ function A.Base(PK, appris)
     return base
 end
 
---- Copie de la route pour `classe` (jeton anglais du jeu : PALADIN…), d'après les données de TaverneRoutes.
---- Rend la copie et le bilan { retirees, ajoutees, maitres }.
-function A.Adapter(g, classe, PK, appris)
+--- Copie de la route pour `classe` (jeton anglais du jeu : PALADIN…) et `race` (jeton du jeu : Gnome…, la race
+--- enregistrée par défaut), d'après les données de TaverneRoutes. Rend la copie et le bilan { retirees, ajoutees, maitres }.
+function A.Adapter(g, classe, PK, appris, race)
     local W = A.Base(PK, appris)
-    local bitClasse = A.BITS_CLASSES[classe]
-    local bitRace = A.BITS_RACES[g.race or ""]
+    classe = classe or g.classe
+    race = race or g.race
+    local bitClasse = A.BITS_CLASSES[classe or ""]
+    local bitRace = A.BITS_RACES[race or ""]
+    local bitClasseOrigine, bitRaceOrigine = A.BITS_CLASSES[g.classe or ""], A.BITS_RACES[g.race or ""]
     local copieG = copie(g)
     copieG.steps = {}
     local bilan = { retirees = {}, ajoutees = {}, maitres = 0 }
@@ -137,10 +170,10 @@ function A.Adapter(g, classe, PK, appris)
         local avaitQuete = n.accept or n.complete or n.turnin
         for _, k in ipairs({ "accept", "complete", "turnin" }) do
             local avant = n[k]
-            n[k] = Filtrer(n[k], W, bitClasse)
+            n[k] = Filtrer(n[k], W, bitClasse, bitRace)
             if avant and #avant > #(n[k] or {}) then
                 for _, q in ipairs(avant) do
-                    if AutreClasse(W, q, bitClasse) and k == "accept" then bilan.retirees[#bilan.retirees + 1] = q end
+                    if Interdite(W, q, bitClasse, bitRace) and k == "accept" then bilan.retirees[#bilan.retirees + 1] = q end
                 end
             end
         end
@@ -165,14 +198,15 @@ function A.Adapter(g, classe, PK, appris)
         end
     end
 
-    -- 2 : quêtes de la classe jouée, dans la tranche de niveaux de la route et sur une carte qu'elle traverse
+    -- 2 : quêtes que le personnage peut faire et que le personnage enregistré ne pouvait pas faire (classe ou race),
+    -- dans la tranche de niveaux de la route et sur une carte qu'elle traverse
     local cartes = {}
     for _, r in pairs(reperes) do if r.carte then cartes[r.carte] = true end end
     local maxL = g.maxLevel or niveau
     local candidates = {}
     for q, e in pairs(W) do
-        local requis, races, classes = e[2] or e[1] or 1, e[3] or 0, e[4] or 0
-        if classes ~= 0 and band(classes, bitClasse) ~= 0 and (races == 0 or not bitRace or band(races, bitRace) ~= 0)
+        local requis = e[2] or e[1] or 1
+        if Jouable(e, bitClasse, bitRace) and not Jouable(e, bitClasseOrigine, bitRaceOrigine)
             and requis >= (g.minLevel or 1) and requis <= maxL and cartes[e[7]] and not dansRoute[q] then
             candidates[q] = e
         end
@@ -256,32 +290,72 @@ function A.Adapter(g, classe, PK, appris)
         end
         copieG.steps = etapes
     end
-    copieG.adaptee, copieG.classeOrigine = classe, g.classe
+    if classe ~= g.classe then copieG.adaptee = classe end
+    if race ~= g.race then copieG.adapteeRace = race end
+    copieG.classeOrigine, copieG.raceOrigine = g.classe, g.race
     return copieG, bilan
 end
 
---- Races acceptées par TaverneRoutes pour la route (une race propre à Forever y est appelée « Skyborne »).
-function A.Races(g)
-    if not g.race then return nil end
-    if CLASSIC_RACES[g.race] then return { g.race } end
-    return { "Skyborne", g.race }
+--- Première carte de la route
+local function PremiereCarte(g)
+    for _, st in ipairs(g.steps or {}) do if st.map then return st.map end end
 end
 
---- Ce que TaverneRoutes reçoit pour le personnage connecté : la route elle-même (avec sa race), ou sa copie adaptée.
+--- Races acceptées par TaverneRoutes pour la route : celles de sa zone de départ si elle y commence (niveau bas), sinon
+--- toute sa faction, Skyborne compris. Une race propre à Forever (Skyborne, île de Zéphras) garde sa route à elle.
+function A.Races(g)
+    if not g.race then return nil end
+    if not CLASSIC_RACES[g.race] then return { "Skyborne", g.race } end
+    local depart = A.ZONES_DEPART[PremiereCarte(g) or 0]
+    if depart and (g.minLevel or 1) <= A.NIVEAU_DEPART then
+        local out, vu = {}, {}
+        for _, r in ipairs(depart) do
+            if A.FACTION_RACE[r] == A.FACTION_RACE[g.race] then out[#out + 1] = r; vu[r] = true end
+        end
+        if not vu[g.race] then out[#out + 1] = g.race end
+        return out
+    end
+    local out = {}
+    for _, r in ipairs(A.FACTIONS[A.FACTION_RACE[g.race]] or { g.race }) do out[#out + 1] = r end
+    out[#out + 1] = "Skyborne"
+    return out
+end
+
+local function NomClasseJeu(c) return LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c] or c end
+
+--- Nom proposé dans TaverneRoutes : le nom de la route (zone et niveaux), puis la classe du personnage connecté,
+--- reconnue à la connexion : « Dun Morogh · 1-11 · Chaman », « Dun Morogh · 1-11 · Mage ». La classe n'est pas répétée
+--- si le nom la porte déjà ; « · 3 parties » d'une route groupée reste à la fin.
+function A.NomPour(g, classe)
+    local base, suffixe = g.nomBase or g.name or g.id, g.nomSuffixe or ""
+    local nom = classe and NomClasseJeu(classe)
+    if not nom or nom == "" or tostring(base):lower():find(nom:lower(), 1, true) then return base .. suffixe end
+    return base .. " · " .. nom .. suffixe
+end
+
+local function contient(liste, x)
+    for _, v in ipairs(liste or {}) do if v == x then return true end end
+    return false
+end
+
+--- Ce que TaverneRoutes reçoit pour le personnage connecté : la route (avec ses races), ou sa copie adaptée à sa classe
+--- et à sa race ; dans les deux cas nommée avec sa classe.
 function A.PourPersonnage(g, PK)
     if not (g and g.classe and type(g.id) == "string" and g.id:find("^trace%-")) then return g end
     local classe = UnitClass and select(2, UnitClass("player"))
+    local race = UnitRace and select(2, UnitRace("player"))
+    local races = A.Races(g)
+    -- une race servie par la route reçoit sa copie ; une autre (route chargée à la main) garde les quêtes enregistrées
+    if not (race and CLASSIC_RACES[race] and contient(races, race)) then race = g.race end
+    if not A.BITS_CLASSES[classe or ""] then classe = g.classe end
     local out
-    if classe and classe ~= g.classe and A.BITS_CLASSES[classe] then
-        local ok, c = pcall(A.Adapter, g, classe, PK)
+    if classe ~= g.classe or race ~= g.race then
+        local ok, c = pcall(A.Adapter, g, classe, PK, nil, race)
         out = ok and c or nil
-        if out then
-            local nom = LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[classe] or classe
-            out.name = (g.name or g.id) .. " · pour " .. nom
-        end
     end
     out = out or copie(g)
-    out.races = A.Races(g)
+    out.name = A.NomPour(g, classe)
+    out.races = races
     return out
 end
 
@@ -299,23 +373,48 @@ function A.Bilan(g, PK)
     return lignes
 end
 
-local function NomClasse(c) return LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c] or c end
+--- Bilan pour chaque autre race servie : quêtes de race ajoutées et retirées (même classe que la route).
+function A.BilanRaces(g, PK)
+    local lignes = {}
+    for _, race in ipairs(A.Races(g) or {}) do
+        if race ~= g.race and CLASSIC_RACES[race] then
+            local ok, _, b = pcall(A.Adapter, g, g.classe, PK, nil, race)
+            if ok and b then lignes[#lignes + 1] = { race = race, ajoutees = #b.ajoutees, retirees = #b.retirees } end
+        end
+    end
+    return lignes
+end
 
---- /tt classes [n°] : ce que la route donnerait aux autres classes de sa race.
+local NOMS_RACES = { Human = "Humain", Dwarf = "Nain", NightElf = "Elfe de la nuit", Gnome = "Gnome", Orc = "Orc",
+    Scourge = "Mort-vivant", Tauren = "Tauren", Troll = "Troll", Skyborne = "Skyborne" }
+A.NOMS_RACES = NOMS_RACES
+
+local NomClasse = NomClasseJeu
+
+--- /tt classes [n°] : ce que la route donnerait aux autres classes de sa race, et les races qui peuvent la suivre.
 function TT:BilanClasses(ref, discret)
     local g = self:TrouverRoute(ref)
     if not g then if not discret then self:Print("Route introuvable. /tt liste pour les numéros.") end return end
     local PK = _G.TaverneRoutes
     if not (PK and PK.worldQuests) then if not discret then self:Print("TaverneRoutes n'est pas chargé : bilan impossible.") end return end
     local l = A.Bilan(g, PK)
-    if #l == 0 then if not discret then self:Print("Aucune autre classe connue pour cette race.") end return end
     local morceaux = {}
     for _, x in ipairs(l) do
         local t = ("%s +%d / −%d"):format(NomClasse(x.classe), x.ajoutees, x.retirees)
         if x.apart then t = t .. " (à enregistrer à part : " .. x.apart .. ")" end
         morceaux[#morceaux + 1] = t
     end
-    self:Print("Pour les autres classes (quêtes de classe ajoutées / retirées) : " .. table.concat(morceaux, " · "))
+    if #morceaux > 0 then
+        self:Print("Pour les autres classes (quêtes de classe ajoutées / retirées) : " .. table.concat(morceaux, " · "))
+    elseif not discret then
+        self:Print("Aucune autre classe connue pour cette race.")
+    end
+    local races = {}
+    for _, r in ipairs(A.Races(g) or {}) do races[#races + 1] = NOMS_RACES[r] or r end
+    local lr = {}
+    for _, x in ipairs(A.BilanRaces(g, PK)) do lr[#lr + 1] = ("%s +%d / −%d"):format(NOMS_RACES[x.race] or x.race, x.ajoutees, x.retirees) end
+    self:Print("Races qui peuvent suivre la route : " .. table.concat(races, ", ")
+        .. (#lr > 0 and (" (quêtes de race ajoutées / retirées : " .. table.concat(lr, " · ") .. ")") or ""))
 end
 
 -- ---------------------------------------------------------------------------

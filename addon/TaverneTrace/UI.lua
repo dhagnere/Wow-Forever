@@ -375,7 +375,7 @@ local function OuvrirRenommer(id, titre)
     renommerFrame.box:HighlightText()
 end
 
--- À l'arrêt d'un enregistrement : nom proposé sur le modèle « Race Classe · Zone · niveaux »
+-- À l'arrêt d'un enregistrement : nom proposé sur le modèle « Zone · niveaux » (la classe s'ajoute à la connexion)
 function TT:OuvrirRenommer(id, titre)
     OuvrirRenommer(id, titre or "Route enregistrée — son nom (Entrée pour garder celui-ci)")
 end
@@ -530,7 +530,7 @@ local function creerFenetreRoutes()
     frame.rassembler:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Rassembler les routes cochées", 1, 1, 1)
-        GameTooltip:AddLine("Une seule route, étapes dans l'ordre joué, niveaux de la plus basse à la plus haute (Dun Morogh · 1-11). Même race et même classe. /tt separer la défait.", 0.8, 0.8, 0.8, true)
+        GameTooltip:AddLine("Une seule route, étapes dans l'ordre joué, niveaux de la plus basse à la plus haute, nommée par sa zone et ses niveaux (Dun Morogh · 1-11) : TaverneRoutes y ajoute la classe du personnage connecté. Même race et même classe. /tt separer la défait.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
     end)
     frame.rassembler:SetScript("OnLeave", function() GameTooltip:Hide() end)

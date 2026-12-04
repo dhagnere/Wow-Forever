@@ -25,7 +25,7 @@ toute seule (`next`). Une partie rejouée remplace l'ancienne dans la chaîne (l
 une route refait les liens.
 
 **Lue d'un seul tenant dans TaverneRoutes (1.7.3).** Une route enregistrée en plusieurs parties est proposée à
-TaverneRoutes comme une seule route, « Nain Chaman · Dun Morogh · 1-7 · 3 parties », étapes mises bout à bout dans
+TaverneRoutes comme une seule route, « Dun Morogh · 1-7 · Chaman · 3 parties », étapes mises bout à bout dans
 l'ordre joué ; c'est elle que TaverneRoutes choisit seul, et sa reprise place le joueur où il en est. Les parties
 restent telles quelles (export, site) ; « Charger » sur une partie charge la route groupée au début de cette partie.
 `/tt grouper non` revient à la lecture partie par partie, `/tt grouper oui` regroupe. Dans la fenêtre de TaverneRoutes, le compteur
@@ -33,9 +33,21 @@ indique la partie de l'étape en cours : « Étape 30 / 101 · partie 2/3 ».
 
 **Rassembler des routes (1.7.5).** Dans « Mes routes », coche plusieurs routes d'un même personnage (même race, même
 classe) puis « Rassembler les N routes » : elles deviennent une seule route, étapes dans l'ordre joué, niveaux de la plus
-basse à la plus haute, nommée sur le modèle (« Nain Chaman · Dun Morogh · 1-11 », la fenêtre « Renommer » s'ouvre pour
+basse à la plus haute, nommée sur le modèle (« Dun Morogh · 1-11 », la fenêtre « Renommer » s'ouvre pour
 la retoucher). C'est cette route, plus lisible, que l'on choisit ensuite dans TaverneRoutes. Les routes d'origine et
 leurs journaux sont mis de côté : `/tt separer <n°>` défait le rassemblement. En commande : `/tt rassembler 1 2 3`.
+
+**Noms et races servies (1.7.6).** Une route s'appelle par sa zone et ses niveaux, sans race ni classe : « Dun Morogh ·
+1-11 ». À la connexion, TaverneRoutes y ajoute la classe du personnage : un chaman voit « Dun Morogh · 1-11 · Chaman », un
+mage gnome « Dun Morogh · 1-11 · Mage ». Le personnage qui a joué la route reste écrit dans « Mes routes » et `/tt liste`,
+et part sur le site avec la route. Les races servies dépendent de l'endroit où la route commence : dans une zone de
+départ (niveau 12 au plus), toutes les races qui y démarrent (nain et gnome à Dun Morogh, orc et troll à Durotar,
+humain à Elwynn, elfe de la nuit à Teldrassil, tauren à Mulgore, mort-vivant à Tirisfal) ; ailleurs, toute la faction,
+Skyborne compris. Chacune reçoit sa copie, comme pour les classes : les quêtes réservées à une autre race sortent, les
+siennes entrent au bon endroit (la note de service du gnome à la place de la rune du nain). Une quête laissée de côté
+pendant l'enregistrement n'est pas rajoutée : c'est un choix de la route. Quand plusieurs routes conviennent,
+TaverneRoutes essaie d'abord celle jouée par la même race et la même classe, puis la même classe, puis la même race.
+`/tt classes` donne aussi les races qui peuvent suivre la route.
 
 **Sauvegarde allégée (1.7.4).** Des guides lus dans la fenêtre du guide suivi, TaverneTrace ne garde que les guides de
 la faction du personnage (groupes marqués « (A) » ou « (H) » : montée de niveau, avec ou sans donjons, quêtes de

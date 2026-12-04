@@ -29,7 +29,7 @@ const ADAPTATION = addon("TaverneTrace/Adaptation.lua").replace(/^local ADDON, T
 
 // Vallée de Northshire (Forêt d'Elwynn, carte 1429) jouée par un guerrier : 783 → 7, puis la lettre du guerrier (3100)
 const ROUTE = `
-ROUTE = { id = "trace-elwynn-1", name = "Humain Guerrier · Forêt d'Elwynn · 1-4 · départ", race = "Human", classe = "WARRIOR",
+ROUTE = { id = "trace-elwynn-1", name = "Forêt d'Elwynn · 1-4 · départ", race = "Human", classe = "WARRIOR",
   faction = "Alliance", minLevel = 1, maxLevel = 4, steps = {
     { accept = { 783 }, map = 1429, at = { 48.2, 42.9 } },
     { turnin = { 783 }, accept = { 7 }, map = 1429, at = { 48.9, 41.6 } },
@@ -85,10 +85,10 @@ local bilan = {}
 for _, x in ipairs(TT.Adaptation.Bilan(ROUTE, PK)) do bilan[#bilan + 1] = x.classe .. "+" .. x.ajoutees .. "-" .. x.retirees end
 return pal.name .. "§" .. table.concat(pal.races, ",") .. "§" .. tostring(pal.adaptee) .. "§" .. guer.name .. "§" .. tostring(guer.adaptee) .. "§" .. #guer.steps .. "§" .. table.concat(bilan, " ")`);
     const [nomPal, races, adaptee, nomGuer, adapteeGuer, nGuer, bilan] = r.split("§");
-    expect(nomPal).toBe("Humain Guerrier · Forêt d'Elwynn · 1-4 · départ · pour Paladin");
+    expect(nomPal).toBe("Forêt d'Elwynn · 1-4 · départ · Paladin");
     expect(races).toBe("Human");
     expect(adaptee).toBe("PALADIN");
-    expect(nomGuer).toBe("Humain Guerrier · Forêt d'Elwynn · 1-4 · départ");
+    expect(nomGuer).toBe("Forêt d'Elwynn · 1-4 · départ · Guerrier"); // la classe jouée, ajoutée à la connexion
     expect(adapteeGuer).toBe("nil");
     expect(nGuer).toBe("8");
     expect(bilan).toMatch(/PALADIN\+\d+-1/);
@@ -143,5 +143,79 @@ return table.concat({ e.titre, tostring(e.prealable), e.donneur.nom, tostring(e.
     const l = etapes.split(" ");
     expect(l.indexOf("accept:990001")).toBeGreaterThan(l.findIndex((x) => x === "turnin:7"));
     expect(etapes).not.toContain("990003");
+  });
+});
+
+// Vallée des Frigères (Dun Morogh, carte 1426) jouée par un guerrier nain : la rune du guerrier nain (3106), une quête de
+// toute l'Alliance (98319). Un gnome démarre au même endroit : la route le sert, avec sa note de service à la place.
+const ROUTE_NAIN = `
+ROUTE = { id = "trace-dun-1", name = "Dun Morogh · 1-4 · départ", race = "Dwarf", raceNom = "Nain", classe = "WARRIOR",
+  classeNom = "Guerrier", faction = "Alliance", minLevel = 1, maxLevel = 4, steps = {
+    { accept = { 3106 }, map = 1426, at = { 29.7, 71.2 } },
+    { turnin = { 3106 }, map = 1426, at = { 28.8, 67.2 } },
+    { accept = { 98319 }, map = 1426, at = { 29.9, 71.2 } },
+    { complete = { 98319 }, map = 1426, at = { 30.0, 74.0 } },
+    { turnin = { 98319 }, map = 1426, at = { 29.9, 71.2 } },
+    { level = 4 },
+  } }
+`;
+
+describe("TaverneTrace : une route de guerrier nain suivie par les autres races de Dun Morogh", () => {
+  const donnees = [avecPK(addon("TaverneRoutes/World_Forever.lua")), avecPK(addon("TaverneRoutes/Data_Forever.lua"))];
+  const decrire = `
+function DECRIRE(g)
+  local out = {}
+  for _, s in ipairs(g.steps) do
+    for _, k in ipairs({ "accept", "complete", "turnin" }) do if s[k] then out[#out + 1] = k .. ":" .. table.concat(s[k], ",") end end
+  end
+  return table.concat(out, " ")
+end`;
+
+  it("sert le nain et le gnome, refait la route pour un gnome (quêtes de race), garde la route d'un humain intacte", () => {
+    const r = executer(JEU, ...donnees, ADAPTATION, ROUTE_NAIN, decrire, `
+LOCALIZED_CLASS_NAMES_MALE.SHAMAN = "Chaman"
+RACE = "Gnome" ; JOUEUR = "WARRIOR"
+function UnitRace() return RACE, RACE end
+local gnomeGuer = TT.Adaptation.PourPersonnage(ROUTE, PK)
+JOUEUR = "MAGE"
+local gnomeMage = TT.Adaptation.PourPersonnage(ROUTE, PK)
+RACE = "Human" ; JOUEUR = "WARRIOR"
+local humain = TT.Adaptation.PourPersonnage(ROUTE, PK)
+RACE = "Dwarf"
+local nain = TT.Adaptation.PourPersonnage(ROUTE, PK)
+local br = {}
+for _, x in ipairs(TT.Adaptation.BilanRaces(ROUTE, PK)) do br[#br + 1] = x.race .. "+" .. x.ajoutees .. "-" .. x.retirees end
+return table.concat({ table.concat(gnomeGuer.races, ","), gnomeGuer.name, DECRIRE(gnomeGuer), tostring(gnomeGuer.adapteeRace), tostring(gnomeGuer.adaptee),
+  gnomeMage.name, DECRIRE(gnomeMage), humain.name, DECRIRE(humain), tostring(humain.adapteeRace), nain.name, DECRIRE(nain), table.concat(br, " "), #ROUTE.steps }, "§")`);
+    const [races, nomGG, etGG, raceGG, classeGG, nomGM, etGM, nomH, etH, raceH, nomN, etN, bilan, origine] = r.split("§");
+    expect(races).toBe("Dwarf,Gnome");
+    expect(nomGG).toBe("Dun Morogh · 1-4 · départ · Guerrier");
+    expect(etGG).not.toContain("3106"); // rune du nain retirée
+    expect(etGG).toContain("accept:3112"); // note de service du guerrier gnome ajoutée
+    expect(etGG).toContain("accept:98319"); // la quête de toute l'Alliance reste
+    expect(raceGG).toBe("Gnome");
+    expect(classeGG).toBe("nil");
+    expect(nomGM).toBe("Dun Morogh · 1-4 · départ · Mage");
+    expect(etGM).toContain("accept:3114");
+    expect(etGM).not.toMatch(/\b(3106|3112)\b/);
+    // un humain ne démarre pas à Dun Morogh : route non proposée (races), quêtes enregistrées telles quelles s'il la charge
+    expect(nomH).toBe("Dun Morogh · 1-4 · départ · Guerrier");
+    expect(etH).toContain("accept:3106");
+    expect(raceH).toBe("nil");
+    expect(nomN).toBe("Dun Morogh · 1-4 · départ · Guerrier");
+    expect(etN).toContain("accept:3106");
+    expect(bilan).toBe("Gnome+1-1");
+    expect(origine).toBe("6"); // la route enregistrée n'a pas bougé
+  });
+
+  it("donne une route jouée hors des zones de départ à toute la faction", () => {
+    const r = executer(JEU, ...donnees, ADAPTATION, `
+local loch = { id = "trace-loch", name = "Loch Modan · 11-14", race = "Dwarf", classe = "WARRIOR", minLevel = 11, maxLevel = 14,
+  steps = { { accept = { 416 }, map = 1432 } } }
+local tard = { id = "trace-dun-tard", name = "Dun Morogh · 14-15", race = "Dwarf", classe = "WARRIOR", minLevel = 14, maxLevel = 15,
+  steps = { { accept = { 1 }, map = 1426 } } }
+local horde = { id = "trace-durotar", race = "Troll", classe = "SHAMAN", minLevel = 1, maxLevel = 6, steps = { { map = 1411 } } }
+return table.concat(TT.Adaptation.Races(loch), ",") .. "§" .. table.concat(TT.Adaptation.Races(tard), ",") .. "§" .. table.concat(TT.Adaptation.Races(horde), ",")`);
+    expect(r.split("§")).toEqual(["Human,Dwarf,NightElf,Gnome,Skyborne", "Human,Dwarf,NightElf,Gnome,Skyborne", "Orc,Troll"]);
   });
 });

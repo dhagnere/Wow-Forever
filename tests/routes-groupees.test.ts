@@ -25,6 +25,7 @@ describe("TaverneTrace : routes groupées pour TaverneRoutes", () => {
        SlashCmdList = {} ; C_Timer = { After = function() end } ; hooksecurefunc = function() end
        unpack = table.unpack ; time = os.time ; date = os.date
        function UnitClass() return "Chaman", "SHAMAN" end
+       LOCALIZED_CLASS_NAMES_MALE = { SHAMAN = "Chaman", WARRIOR = "Guerrier" }
        C_Map = { GetMapInfo = function(id) return { name = ({ [1426] = "Dun Morogh" })[id] } end }
        TaverneRoutes = { guides = {}, guideOrder = {}, char = {} }
        function TaverneRoutes:RegisterGuide(g) if not self.guides[g.id] then table.insert(self.guideOrder, g.id) end self.guides[g.id] = g end
@@ -49,7 +50,7 @@ describe("TaverneTrace : routes groupées pour TaverneRoutes", () => {
          c.steps[1].partie .. "/" .. c.steps[1].parties, c.steps[16].partie .. "/" .. c.steps[16].parties, c.steps[101].partie .. "/" .. c.steps[101].parties }, "|")`,
     );
     expect(r.split("|")).toEqual([
-      "Nain Chaman · Dun Morogh · 1-7 · 3 parties", "101", "trace-a,trace-b,trace-c", "nil", "partie",
+      "Dun Morogh · 1-7 · Chaman · 3 parties", "101", "trace-a,trace-b,trace-c", "nil", "partie",
       "trace-chaine-trace-a", "29", "1", "nil", "1/3", "2/3", "3/3",
     ]);
   });
@@ -84,7 +85,50 @@ describe("TaverneTrace : routes groupées pour TaverneRoutes", () => {
     );
     const [refus, apres, defait] = r.split("§");
     expect(refus).toContain("ne sont pas du même personnage");
-    expect(apres).toBe("Nain Chaman · Dun Morogh · 1-7 · départ|101|3001|3|2|nil");
+    expect(apres).toBe("Dun Morogh · 1-7 · départ|101|3001|3|2|nil"); // ni race ni classe : TaverneRoutes ajoute la classe jouée
     expect(defait).toBe("4|nil|2");
+  });
+
+  it("nomme les routes par zone et niveaux, garde le personnage pour le site, propose d'abord la route de sa classe", () => {
+    const r = executer(
+      `local function objet() return setmetatable({}, { __index = function(_, k) if type(k) == "string" and k:match("^[A-Z]") then return function() end end end }) end
+       CreateFrame = function() return objet() end
+       SlashCmdList = {} ; C_Timer = { After = function() end } ; hooksecurefunc = function() end
+       unpack = table.unpack ; time = os.time ; date = os.date
+       function UnitClass() return "Guerrier", "WARRIOR" end
+       function UnitRace() return "Gnome", "Gnome" end
+       LOCALIZED_CLASS_NAMES_MALE = { SHAMAN = "Chaman", WARRIOR = "Guerrier" }
+       C_Map = { GetMapInfo = function(id) return { name = ({ [1426] = "Dun Morogh" })[id] } end }
+       TaverneRoutes = { guides = {}, guideOrder = { "autre-guide" }, char = {} }
+       function TaverneRoutes:RegisterGuide(g) if not self.guides[g.id] then table.insert(self.guideOrder, g.id) end self.guides[g.id] = g end`,
+      `TT = {} ; assert(load(${JSON.stringify(lire("Core.lua"))}, "Core.lua", "t", _ENV))("TaverneTrace", TT)
+       assert(load(${JSON.stringify(lire("Adaptation.lua"))}, "Adaptation.lua", "t", _ENV))("TaverneTrace", TT)
+       TT.Print = function() end
+       local function R(id, debut, classe, nomClasse, nom)
+         return { id = id, race = "Dwarf", raceNom = "Nain", classe = classe, classeNom = nomClasse, faction = "Alliance", minLevel = 1, maxLevel = 3,
+           debut = debut, steps = { { map = 1426, accept = { 3106 } } }, quests = {}, name = nom, nomPerso = nom and true or nil } end
+       TT.db = { routes = {
+         ["trace-sham"] = R("trace-sham", 200, "SHAMAN", "Chaman", "Nain Chaman · Dun Morogh · 1-3 · départ"), -- nom de l'ancien modèle
+         ["trace-guer"] = R("trace-guer", 100, "WARRIOR", "Guerrier"),
+         ["trace-perso"] = R("trace-perso", 50, "SHAMAN", "Chaman", "Ma Vallée des Frigères") }, journaux = {} }
+       TT:RechainerEtNommer()
+       local PK = TaverneRoutes
+       local site = TT:TexteSite(TT.db.routes["trace-sham"]):match("\\nr|[^\\n]+")
+       local ordre = {} for _, id in ipairs(PK.guideOrder) do ordre[#ordre + 1] = id end
+       return table.concat({ TT.db.routes["trace-sham"].name, tostring(TT.db.routes["trace-sham"].nomPerso), TT.db.routes["trace-perso"].name,
+         PK.guides["trace-guer"].name, PK.guides["trace-sham"].name, PK.guides["trace-perso"].name, site, table.concat(ordre, ","),
+         TT:InfoRoute(TT.db.routes["trace-guer"]):match("^[^·]+· ") }, "§")`,
+    );
+    const [nomSham, perso, nomPerso, tGuer, tSham, tPerso, site, ordre, info] = r.split("§");
+    expect(nomSham).toBe("Dun Morogh · 1-3 · départ"); // l'ancien « Nain Chaman · … » repasse au modèle
+    expect(perso).toBe("nil");
+    expect(nomPerso).toBe("Ma Vallée des Frigères"); // un nom choisi à la main est gardé
+    // un gnome guerrier se connecte : chaque route porte sa classe à lui
+    expect(tGuer).toBe("Dun Morogh · 1-3 · départ · Guerrier");
+    expect(tSham).toBe("Dun Morogh · 1-3 · départ · Guerrier");
+    expect(tPerso).toBe("Ma Vallée des Frigères · Guerrier");
+    expect(site).toContain("|Nain Chaman · Dun Morogh · 1-3 · départ"); // le site garde le personnage qui a joué
+    expect(ordre).toBe("autre-guide,trace-guer,trace-sham,trace-perso"); // sa classe d'abord, puis la plus récente
+    expect(info).toBe("Nain Guerrier · "); // le personnage enregistré reste affiché dans « Mes routes »
   });
 });

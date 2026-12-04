@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.7.5"
+TT.version = "1.7.6"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /tt diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -366,21 +366,34 @@ local function NomRace(g)
     return g.race
 end
 
--- Nom sur un modèle fixe : « Race Classe · Zone · niveaux », par exemple « Nain Paladin · Dun Morogh · 1-6 » ou
--- « Mort-vivant Démoniste · Clairières de Tirisfal → Forêt des Pins-Argentés · 5-12 ». Le même nom sert de source
--- sur le site (« TaverneTrace, <nom>, route n° … »).
+-- Nom sur un modèle fixe : « Zone · niveaux », par exemple « Dun Morogh · 1-11 » ou « Clairières de Tirisfal → Forêt des
+-- Pins-Argentés · 5-12 », avec « · départ » ou « · suite » pour les morceaux d'une chaîne. Ni race ni classe : la route sert
+-- toutes les classes de sa race (et les races de sa zone de départ, voir Adaptation.lua), et TaverneRoutes y ajoute la
+-- classe du personnage connecté (« Dun Morogh · 1-11 · Chaman »). Le personnage enregistré reste affiché à part
+-- (« Mes routes », /tt liste) et part avec la route sur le site (TT.NomComplet).
 function TT.NomAuto(g)
     local zones = TT.ZonesRoute(g)
     local lieu = zones[1] or "Zone"
     if #zones > 1 then lieu = lieu .. " → " .. zones[#zones] end
     local a, b = g.minLevel, g.maxLevel
     local niv = (a and b and a ~= b) and (a .. "-" .. b) or tostring(a or b or "?")
+    local partie = g.partie == "depart" and " · départ" or g.partie == "suite" and " · suite" or ""
+    return lieu .. " · " .. niv .. partie
+end
+
+--- Personnage qui a joué la route : « Nain Chaman »
+function TT.Personnage(g)
     local qui = {}
     if NomRace(g) then qui[#qui + 1] = NomRace(g) end
     if NomClasse(g) then qui[#qui + 1] = NomClasse(g) end
-    local tete = #qui > 0 and (table.concat(qui, " ") .. " · ") or ""
-    local partie = g.partie == "depart" and " · départ" or g.partie == "suite" and " · suite" or ""
-    return tete .. lieu .. " · " .. niv .. partie
+    return #qui > 0 and table.concat(qui, " ") or nil
+end
+
+--- Nom avec le personnage, pour le site et les messages : « Nain Chaman · Dun Morogh · 1-11 »
+function TT.NomComplet(g)
+    local nom, qui = g.name or g.id or "", TT.Personnage(g)
+    if not qui or nom:sub(1, #qui) == qui then return nom end
+    return qui .. " · " .. nom
 end
 
 -- Enchaînement des routes d'un même personnage (même race, même classe), refait à chaque changement :
@@ -431,10 +444,12 @@ function TT.DateRoute(g)
     return tonumber(g.debut) or tonumber((g.rev or ""):match("tt%-(%d+)")) or tonumber((g.id or ""):match("%-(%d+)$"))
 end
 
--- Détail affiché à côté du nom : date et nombre d'étapes
+-- Détail affiché à côté du nom : personnage enregistré, date et nombre d'étapes
 function TT:InfoRoute(g)
     local t = TT.DateRoute(g)
     local d = (t and date) and date("%d/%m %Hh%M", t) or "?"
+    local qui = TT.Personnage(g)
+    if qui then d = qui .. " · " .. d end
     local lien = g.rassemblee and (" · rassemble " .. #g.rassemblee .. " routes") or ""
     if g.suiteDe and self.db.routes[g.suiteDe] then lien = " · après « " .. (self.db.routes[g.suiteDe].name or g.suiteDe) .. " »" end
     if g.next and self.db.routes[g.next] then lien = lien .. " · puis la suite" end
@@ -448,7 +463,7 @@ function TT:RoutesTriees(filtre)
     for id, g in pairs(self.db.routes or {}) do
         local ok = true
         if filtre then
-            local texte = ((g.name or "") .. " " .. id .. " " .. table.concat(TT.ZonesRoute(g), " ")):lower()
+            local texte = (TT.NomComplet(g) .. " " .. id .. " " .. table.concat(TT.ZonesRoute(g), " ")):lower()
             ok = texte:find(filtre, 1, true) ~= nil
         end
         if ok then l[#l + 1] = g end
@@ -474,6 +489,9 @@ end
 function TT:RenommerAnciennes()
     pcall(TT.Chainer, self)
     for id, g in pairs(self.db.routes or {}) do
+        -- nom de l'ancien modèle (« Nain Chaman · Dun Morogh · 1-11 », avant la 1.7.6) gardé à l'Entrée : il suit le modèle
+        local qui = TT.Personnage(g)
+        if g.nomPerso and qui and g.name == qui .. " · " .. TT.NomAuto(g) then g.nomPerso = nil end
         if not g.nomPerso then
             local j = self.db.journaux and self.db.journaux[id]
             if j then g.classe = g.classe or j.classe; g.race = g.race or j.race; g.debut = g.debut or j.debut end
@@ -487,7 +505,8 @@ function TT:RenommerRoute(arg)
     local g = ref and self:TrouverRoute(ref)
     if not g then self:Print("Route introuvable. /tt liste pour les numéros."); return end
     local avant = g.name
-    if not nom or nom == "" or nom == TT.NomAuto(g) then
+    local qui = TT.Personnage(g)
+    if not nom or nom == "" or nom == TT.NomAuto(g) or (qui and nom == qui .. " · " .. TT.NomAuto(g)) then
         g.nomPerso = nil -- nom du modèle : il suivra le modèle
         g.name = TT.NomAuto(g)
     else
@@ -531,10 +550,43 @@ end
 function TT:ReproposerTout()
     for _, g in pairs(self.db.routes or {}) do self:RegisterGuide(g) end
     pcall(self.Grouper, self)
+    pcall(self.Ordonner, self)
+end
+
+-- Plusieurs routes servent maintenant le même personnage (sa race, sa zone de départ, sa faction) : TaverneRoutes
+-- essaie en premier celle jouée par la même race et la même classe, puis la même classe, puis la même race, puis les
+-- autres, la plus récente d'abord. Seules les places des routes TaverneTrace changent dans guideOrder.
+function TT:Ordonner()
+    local PK = _G.TaverneRoutes
+    if not (PK and PK.guideOrder and PK.guides) then return end
+    local classe = UnitClass and select(2, UnitClass("player"))
+    local race = UnitRace and select(2, UnitRace("player"))
+    local places, ids = {}, {}
+    for i, id in ipairs(PK.guideOrder) do
+        if type(id) == "string" and id:find("^trace%-") then places[#places + 1] = i; ids[#ids + 1] = id end
+    end
+    local function rang(id)
+        local g = PK.guides[id] or {}
+        local c, r = g.classeOrigine or g.classe, g.raceOrigine or g.race
+        local memeC, memeR = c and c == classe, r and r == race
+        return (memeC and memeR) and 0 or memeC and 1 or memeR and 2 or 3
+    end
+    local function quand(id)
+        local g = PK.guides[id] or {}
+        return TT.DateRoute(g) or tonumber(g.debut) or 0
+    end
+    table.sort(ids, function(a, b)
+        local ra, rb = rang(a), rang(b)
+        if ra ~= rb then return ra < rb end
+        local da, db = quand(a), quand(b)
+        if da ~= db then return da > db end
+        return a < b
+    end)
+    for k, i in ipairs(places) do PK.guideOrder[i] = ids[k] end
 end
 
 -- Lecture d'un seul tenant : une route enregistrée en plusieurs parties (départ, puis suites, liées par Chainer) est
--- proposée à TaverneRoutes comme une seule route, « Nain Chaman · Dun Morogh · 1-7 · 3 parties », étapes mises bout à
+-- proposée à TaverneRoutes comme une seule route, « Dun Morogh · 1-7 · Chaman · 3 parties », étapes mises bout à
 -- bout dans l'ordre joué. Les parties restent enregistrées telles quelles (export, site, Charger) ; TaverneRoutes ne les
 -- choisit plus seul, et sa reprise intelligente place le joueur au bon endroit de la route groupée.
 function TT:RouteGroupee(liste)
@@ -556,7 +608,8 @@ function TT:RouteGroupee(liste)
         end
         if (p.maxLevel or 0) > (g.maxLevel or 0) then g.maxLevel = p.maxLevel end
     end
-    g.name = TT.NomAuto(g) .. (" · %d parties"):format(#liste)
+    g.nomBase, g.nomSuffixe = TT.NomAuto(g), (" · %d parties"):format(#liste)
+    g.name = g.nomBase .. g.nomSuffixe -- la classe du personnage connecté s'insère entre les deux (Adaptation.NomPour)
     return g
 end
 
@@ -862,7 +915,7 @@ function TT:TexteSite(g)
     local j = self.db.journaux and self.db.journaux[g.id] or {}
     local o = { "TTG1", "v|" .. TT.version,
         table.concat({ "r", propreSite(g.id), g.race or j.race or "", g.classe or j.classe or "", g.faction or j.faction or "",
-            g.minLevel or "", g.maxLevel or "", TT.DateRoute(g) or "", propreSite(g.name) }, "|") }
+            g.minLevel or "", g.maxLevel or "", TT.DateRoute(g) or "", propreSite(TT.NomComplet(g)) }, "|") }
     local quetes = {}
     for q in pairs(g.quests or {}) do if tonumber(q) then quetes[#quetes + 1] = tonumber(q) end end
     table.sort(quetes)
@@ -999,7 +1052,7 @@ function TT:DeleteRoute(ref)
 end
 
 -- Rassembler plusieurs routes d'un même personnage (même race, même classe) en une seule, par exemple toutes les
--- séances de Dun Morogh en « Nain Chaman · Dun Morogh · 1-11 » : étapes mises bout à bout dans l'ordre joué, quêtes et
+-- séances de Dun Morogh d'un chaman nain en « Dun Morogh · 1-11 » : étapes mises bout à bout dans l'ordre joué, quêtes et
 -- journaux réunis, niveaux de la plus basse à la plus haute. Les routes d'origine sont mises de côté (db.archives) et
 -- reviennent par /tt separer <n°> ; la route rassemblée est une route comme les autres (export, site, chaîne).
 function TT:Rassembler(refs)
@@ -1012,7 +1065,7 @@ function TT:Rassembler(refs)
     local p = routes[1]
     for _, g in ipairs(routes) do
         if g.race ~= p.race or g.classe ~= p.classe then
-            self:Print(("Rassembler : « %s » et « %s » ne sont pas du même personnage (race et classe)."):format(p.name or p.id, g.name or g.id))
+            self:Print(("Rassembler : « %s » et « %s » ne sont pas du même personnage (race et classe)."):format(TT.NomComplet(p), TT.NomComplet(g)))
             return
         end
     end
@@ -1055,11 +1108,11 @@ function TT:Rassembler(refs)
     end
     self.db.archives = self.db.archives or {}
     self.db.archives[id] = archive
-    self:RechainerEtNommer() -- nom du modèle (« Nain Chaman · Dun Morogh · 1-11 »), chaîne refaite
+    self:RechainerEtNommer() -- nom du modèle (« Dun Morogh · 1-11 »), chaîne refaite
     notifyRoutes()
     if self.RafraichirRoutes then self:RafraichirRoutes() end
     self:Print(("%d routes rassemblées en « %s » (%d étapes). /tt separer pour revenir aux routes d'origine."):format(#routes, g.name or id, #g.steps))
-    if self.OuvrirRenommer then self:OuvrirRenommer(id, "Route rassemblée — son nom (Entrée pour garder celui-ci)") end
+    if self.OuvrirRenommer then self:OuvrirRenommer(id, "Route rassemblée — zone et niveaux (la classe s'ajoute à la connexion)") end
     return g
 end
 
