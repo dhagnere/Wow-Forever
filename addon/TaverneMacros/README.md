@@ -14,6 +14,8 @@ macros au choix ; une macro raciale par race et des macros communes à toutes le
 | `/tm ajouter <nom>` · `/tm enlever <nom>` | coche ou décoche une macro (puis `/tm installer`) |
 | `/tm defaut` | revient aux macros de base |
 | `/tm nourriture <nom>` | chasseur : nourriture ajoutée à la macro « Nourrir » |
+| `/tm armes 1` · `/tm armes 2` | mémorise les armes portées comme jeu 1 ou jeu 2 (macros « Armes », « Tank/DPS », « Pêche ») ; `/tm armes` les affiche |
+| `/tm monture <lien>` | monture de la macro « Monture » : tapez `/tm monture `, Maj + clic sur la monture (sac ou grimoire), Entrée |
 | `/tm retirer` | supprime toutes les macros créées par l'addon |
 
 Un personnage n'a que 18 places de macros : la fenêtre compte celles qui restent et signale en rouge une sélection trop grande.
@@ -24,6 +26,28 @@ l'installation : la macro servira dès qu'il sera connu. Identifiants et noms de
 
 Touches : **Maj**, **Ctrl** et **Alt** choisissent une variante en appuyant sur la macro. « Survol » : la cible sous la souris
 passe avant votre cible, puis vous-même pour un soin ou un renfort.
+
+## Équipement et sacs (2.3.0, toutes classes sauf mention)
+
+Ces macros sont écrites pour votre personnage, d'après ce qu'il porte et ce qu'il a dans ses sacs : chaque objet est
+désigné par son identifiant (`item:12345`), chaque type d'arme par son nom dans la langue du client, lu dans le jeu.
+Une macro installée **se met à jour seule** quand les sacs, l'équipement ou les sorts changent (jamais en combat : à
+la fin du combat). Tant qu'il manque quelque chose (jeu d'armes non mémorisé, aucun poison…), la macro le dit dans le
+chat et se remplit dès que c'est réglé.
+
+| Macro | Effet | |
+|---|---|---|
+| Armes | bascule entre vos deux jeux d'armes (deux mains ↔ une main et bouclier, deux armes ↔ bouclier…) : la macro voit quel jeu est en main grâce au type d'arme propre à l'un des deux ; si les deux jeux ont les mêmes types, appui = jeu 1, Maj = jeu 2 | au choix |
+| Tank/DPS | guerrier : posture défensive et jeu avec bouclier, ou posture berserker (de combat avant le niveau 30) et l'autre jeu, d'un seul appui | au choix |
+| Poison MD · Poison MG | voleur : le meilleur poison des sacs sur la main droite ou gauche : instantané · Maj : mortel · Ctrl : affaiblissant · Alt : distraction mentale (douloureux à défaut) ; le jeu demande de confirmer s'il remplace un poison déjà posé | au choix |
+| Repas | la meilleure nourriture des sacs, l'invoquée d'abord · Maj : la meilleure boisson | au choix |
+| Mana | classes à mana : la meilleure potion de mana · Maj : la pierre de mana du mage (les huiles d'arme sont écartées) | au choix |
+| Pêche | premier appui : équipe votre canne ; appui suivant : pêche · Maj : remet votre jeu d'armes 1 | au choix |
+| Monture | monte ou descend : la monture choisie par `/tm monture`, sinon la première monture des sacs | au choix |
+| Bijoux | utilise le bijou du haut · Maj : celui du bas | au choix |
+
+Bon à savoir : changer d'arme déclenche le temps de recharge global, et un sort lancé juste avant ne bloque pas le
+changement (c'est pour ça que « Tank/DPS » change de posture d'abord). On change d'armes en combat, jamais d'armure.
 
 ## Guerrier (9 de base, 18 au choix)
 
