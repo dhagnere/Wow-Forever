@@ -142,6 +142,23 @@ function A.Base(PK, appris)
     return base
 end
 
+--- Première carte de la route
+local function PremiereCarte(g)
+    for _, st in ipairs(g.steps or {}) do if st.map then return st.map end end
+end
+
+--- La route commence-t-elle dans une zone de départ, à un niveau de départ ?
+function A.EstDepart(g)
+    return A.ZONES_DEPART[PremiereCarte(g) or 0] ~= nil and (g.minLevel or 1) <= A.NIVEAU_DEPART
+end
+
+-- Cartes « de chez soi » d'une race : zone de départ et capitale. Une quête de classe en plusieurs versions (une par
+-- capitale) garde, hors du chemin, celle de la race jouée.
+A.CHEZ_SOI = {
+    Human = { 1429, 1453 }, Dwarf = { 1426, 1455 }, Gnome = { 1426, 1455 }, NightElf = { 1438, 1457 },
+    Orc = { 1411, 1454 }, Troll = { 1411, 1454 }, Tauren = { 1412, 1456 }, Scourge = { 1420, 1458 },
+}
+
 --- Copie de la route pour `classe` (jeton anglais du jeu : PALADIN…) et `race` (jeton du jeu : Gnome…, la race
 --- enregistrée par défaut), d'après les données de TaverneRoutes. Rend la copie et le bilan { retirees, ajoutees, maitres }.
 function A.Adapter(g, classe, PK, appris, race)
@@ -204,13 +221,56 @@ function A.Adapter(g, classe, PK, appris, race)
     for _, r in pairs(reperes) do if r.carte then cartes[r.carte] = true end end
     local maxL = g.maxLevel or niveau
     local candidates = {}
+    -- en zone de départ, les quêtes de classe se donnent sur place : pas de détour (celles des autres zones de départ
+    -- resteraient sinon proposées)
+    local detours = not A.EstDepart(g)
     for q, e in pairs(W) do
         local requis = e[2] or e[1] or 1
+        -- une quête de classe se donne souvent hors du chemin (capitale, maître de classe) : elle entre quand même, en
+        -- détour, au premier endroit où son niveau est atteint ; une quête de race seule reste liée aux cartes de la route
+        local classeSeule = (e[4] or 0) ~= 0
         if Jouable(e, bitClasse, bitRace) and not Jouable(e, bitClasseOrigine, bitRaceOrigine)
-            and requis >= (g.minLevel or 1) and requis <= maxL and cartes[e[7]] and not dansRoute[q] then
+            and requis >= (g.minLevel or 1) and requis <= maxL and (cartes[e[7]] or (classeSeule and detours)) and not dansRoute[q] then
             candidates[q] = e
         end
     end
+    -- une même quête de classe en plusieurs versions (un message « va voir ton maître » par capitale) : une quête isolée
+    -- dont le titre revient ailleurs n'est gardée que sur le chemin, sinon chez soi (zone de départ ou capitale de la race
+    -- jouée) ; les chaînes de plusieurs quêtes restent entières, même réparties entre plusieurs cartes
+    local chez = {}
+    for _, m in ipairs(A.CHEZ_SOI[race or ""] or {}) do chez[m] = true end
+    local lien = {}
+    local function pere(q) while lien[q] and lien[q] ~= q do q = lien[q] end return q end
+    for q in pairs(candidates) do lien[q] = lien[q] or q end
+    for q, e in pairs(candidates) do
+        for _, liste in ipairs({ e[5] or {}, e[6] or {} }) do
+            for _, p in ipairs(liste) do if candidates[p] then lien[pere(p)] = pere(q) end end
+        end
+    end
+    local taille, parTitre = {}, {}
+    for q in pairs(candidates) do local r = pere(q); taille[r] = (taille[r] or 0) + 1 end
+    for q, e in pairs(candidates) do
+        if e[15] then parTitre[e[15]] = parTitre[e[15]] or {}; table.insert(parTitre[e[15]], q) end
+    end
+    local function note(q)
+        local m = candidates[q][7]
+        return cartes[m] and 0 or chez[m] and 1 or 2
+    end
+    for _, liste in pairs(parTitre) do
+        if #liste > 1 then
+            local isolees, meilleure = {}, 3
+            for _, q in ipairs(liste) do
+                if taille[pere(q)] == 1 then
+                    isolees[#isolees + 1] = q
+                    if note(q) < meilleure then meilleure = note(q) end
+                end
+            end
+            for _, q in ipairs(isolees) do
+                if note(q) > meilleure or (note(q) == 2 and #isolees < #liste) then candidates[q] = nil end
+            end
+        end
+    end
+
     -- ordre : les prérequis qui sont aussi des candidates d'abord, puis le niveau requis, puis le numéro
     local places, ordre = {}, {}
     local function prerequis(e)
@@ -241,7 +301,7 @@ function A.Adapter(g, classe, PK, appris, race)
     end
 
     -- insertion : ancre = première étape où le niveau est atteint sur la carte du donneur, après la quête qui débloque
-    local ancres, finDe = {}, {}
+    local ancres, finDe, dehorsDe = {}, {}, {}
     local rendu = {} -- [quête de la route] = étape de la copie où elle est rendue
     for i, s in ipairs(copieG.steps) do for _, q in ipairs(s.turnin or {}) do rendu[q] = rendu[q] or i end end
     local function fin(p) return finDe[p] or rendu[p] end
@@ -269,7 +329,7 @@ function A.Adapter(g, classe, PK, appris, race)
             -- les quêtes hors de la route qu'elle demande : l'étape ne s'affiche que si l'une d'elles est connue
             local dehors = {}
             for _, p in ipairs(prerequis(e)) do if not candidates[p] and not dansRoute[p] then dehors[#dehors + 1] = p end end
-            e.dehors = #dehors > 0 and dehors or nil
+            dehorsDe[q] = #dehors > 0 and dehors or nil -- jamais écrit dans la base de TaverneRoutes, partagée
         end
     end
     if next(ancres) then
@@ -278,14 +338,18 @@ function A.Adapter(g, classe, PK, appris, race)
             etapes[#etapes + 1] = s
             for _, q in ipairs(ancres[i] or {}) do
                 local e = candidates[q]
-                local commun = { class = classe, needs = e.dehors }
+                local detour = not cartes[e[7]] or nil
+                local commun = { class = (e[4] or 0) ~= 0 and classe or nil, needs = dehorsDe[q], detour = detour }
                 local function etape(t) for k, v in pairs(commun) do t[k] = v end return t end
-                etapes[#etapes + 1] = etape({ accept = { q }, map = e[7], at = { e[8], e[9] }, npc = e[10], text = e[15] })
+                local texte = e[15]
+                if detour and texte then texte = "Quête de classe, hors du chemin : " .. texte end
+                etapes[#etapes + 1] = etape({ accept = { q }, map = e[7], at = { e[8], e[9] }, npc = e[10], text = texte })
                 etapes[#etapes + 1] = etape({ complete = { q }, map = e[7] })
                 etapes[#etapes + 1] = etape({ turnin = { q }, map = e[11], at = { e[12], e[13] }, npc = e[14] })
                 copieG.quests = copieG.quests or {}
                 copieG.quests[q] = copieG.quests[q] or e[15]
                 bilan.ajoutees[#bilan.ajoutees + 1] = q
+                if detour then bilan.detours = (bilan.detours or 0) + 1 end
             end
         end
         copieG.steps = etapes
@@ -294,11 +358,6 @@ function A.Adapter(g, classe, PK, appris, race)
     if race ~= g.race then copieG.adapteeRace = race end
     copieG.classeOrigine, copieG.raceOrigine = g.classe, g.race
     return copieG, bilan
-end
-
---- Première carte de la route
-local function PremiereCarte(g)
-    for _, st in ipairs(g.steps or {}) do if st.map then return st.map end end
 end
 
 --- Races acceptées par TaverneRoutes pour la route : celles de sa zone de départ si elle y commence (niveau bas), sinon
@@ -366,7 +425,8 @@ function A.Bilan(g, PK)
         if classe ~= g.classe then
             local ok, _, b = pcall(A.Adapter, g, classe, PK)
             if ok and b then
-                lignes[#lignes + 1] = { classe = classe, ajoutees = #b.ajoutees, retirees = #b.retirees, maitres = b.maitres, apart = A.A_PART[classe] }
+                lignes[#lignes + 1] = { classe = classe, ajoutees = #b.ajoutees, retirees = #b.retirees, maitres = b.maitres, apart = A.A_PART[classe],
+                    detours = b.detours or 0 }
             end
         end
     end
@@ -401,6 +461,7 @@ function TT:BilanClasses(ref, discret)
     local morceaux = {}
     for _, x in ipairs(l) do
         local t = ("%s +%d / −%d"):format(NomClasse(x.classe), x.ajoutees, x.retirees)
+        if (x.detours or 0) > 0 then t = t .. (" (dont %d hors du chemin)"):format(x.detours) end
         if x.apart then t = t .. " (à enregistrer à part : " .. x.apart .. ")" end
         morceaux[#morceaux + 1] = t
     end
@@ -415,6 +476,110 @@ function TT:BilanClasses(ref, discret)
     for _, x in ipairs(A.BilanRaces(g, PK)) do lr[#lr + 1] = ("%s +%d / −%d"):format(NOMS_RACES[x.race] or x.race, x.ajoutees, x.retirees) end
     self:Print("Races qui peuvent suivre la route : " .. table.concat(races, ", ")
         .. (#lr > 0 and (" (quêtes de race ajoutées / retirées : " .. table.concat(lr, " · ") .. ")") or ""))
+end
+
+-- ---------------------------------------------------------------------------
+-- Couverture d'une faction : quelles races et quelles classes ont une route jouée, lesquelles ne sont servies que par
+-- adaptation, et ce qui manque (zone de départ, tranche de niveaux, classe à enregistrer à part).
+-- ---------------------------------------------------------------------------
+
+A.NOMS_ZONES_DEPART = { [1429] = "Forêt d'Elwynn", [1426] = "Dun Morogh", [1438] = "Teldrassil", [1411] = "Durotar",
+    [1412] = "Mulgore", [1420] = "Clairières de Tirisfal" }
+
+local function ZoneDepartDe(race)
+    for map, races in pairs(A.ZONES_DEPART) do
+        for _, r in ipairs(races) do if r == race then return map end end
+    end
+end
+
+--- Tranches de niveaux couvertes (fusionnées) et trous jusqu'au niveau 60, à partir de `debut`
+local function Tranches(intervalles, debut)
+    table.sort(intervalles, function(a, b) return a[1] < b[1] end)
+    local faites = {}
+    for _, t in ipairs(intervalles) do
+        local d = faites[#faites]
+        if d and t[1] <= d[2] + 1 then
+            if t[2] > d[2] then d[2] = t[2] end
+        else
+            faites[#faites + 1] = { t[1], t[2] }
+        end
+    end
+    local trous, n = {}, debut
+    for _, t in ipairs(faites) do
+        if t[1] > n then trous[#trous + 1] = { n, t[1] - 1 } end
+        if t[2] + 1 > n then n = t[2] + 1 end
+    end
+    if n <= 60 then trous[#trous + 1] = { n, 60 } end
+    return faites, trous
+end
+
+--- Couverture de `faction` (« Alliance » ou « Horde ») par les routes données.
+function A.Couverture(routes, faction)
+    local out = { faction = faction, races = {}, communes = {}, trous = {}, jouees = {}, adaptees = {}, aPart = {} }
+    local intervalles, finDepart = {}, A.NIVEAU_DEPART
+    local races = A.FACTIONS[faction] or {}
+    local depart = {}
+    for _, g in pairs(routes or {}) do
+        local f = g.faction or A.FACTION_RACE[g.race or ""]
+        if f == faction and CLASSIC_RACES[g.race or ""] then
+            if g.classe then out.jouees[g.classe] = true end
+            if A.EstDepart(g) then
+                for _, r in ipairs(A.Races(g) or {}) do
+                    depart[r] = depart[r] or {}
+                    table.insert(depart[r], g)
+                end
+            elseif g.minLevel and g.maxLevel then
+                intervalles[#intervalles + 1] = { g.minLevel, g.maxLevel }
+            end
+        end
+    end
+    for _, r in ipairs(races) do
+        local l, joue, haut = depart[r] or {}, false, 0
+        for _, g in ipairs(l) do
+            if g.race == r then joue = true end
+            if (g.maxLevel or 0) > haut then haut = g.maxLevel end
+        end
+        out.races[#out.races + 1] = { race = r, zone = A.NOMS_ZONES_DEPART[ZoneDepartDe(r) or 0],
+            etat = #l == 0 and "manque" or joue and "jouee" or "adaptee", jusqua = haut }
+    end
+    out.communes, out.trous = Tranches(intervalles, finDepart)
+    local toutes = {}
+    for _, r in ipairs(races) do for _, c in ipairs(A.CLASSES_RACE[r] or {}) do toutes[c] = true end end
+    for c in pairs(toutes) do
+        if not out.jouees[c] then
+            if A.A_PART[c] then out.aPart[#out.aPart + 1] = c else out.adaptees[#out.adaptees + 1] = c end
+        end
+    end
+    table.sort(out.adaptees); table.sort(out.aPart)
+    return out
+end
+
+--- /tt couverture [alliance|horde] : ce que les routes enregistrées couvrent, et quoi enregistrer ensuite.
+function TT:Couverture(arg)
+    local faction = (arg or ""):lower():find("^h") and "Horde" or (arg or ""):lower():find("^a") and "Alliance"
+        or (UnitFactionGroup and UnitFactionGroup("player")) or "Alliance"
+    local c = A.Couverture(self.db.routes, faction)
+    local ETATS = { jouee = "route jouée", adaptee = "servie par adaptation", manque = "à enregistrer" }
+    self:Print(("Couverture %s :"):format(faction))
+    for _, x in ipairs(c.races) do
+        local t = ETATS[x.etat]
+        if x.etat ~= "manque" and x.jusqua > 0 then t = t .. " jusqu'au niveau " .. x.jusqua end
+        self:Print(("  %s — départ (%s) : %s"):format(NOMS_RACES[x.race] or x.race, x.zone or "?", t))
+    end
+    local faites, trous = {}, {}
+    for _, t in ipairs(c.communes) do faites[#faites + 1] = t[1] .. "-" .. t[2] end
+    for _, t in ipairs(c.trous) do trous[#trous + 1] = t[1] .. "-" .. t[2] end
+    self:Print("  Routes communes (toutes les races) : " .. (#faites > 0 and table.concat(faites, ", ") or "aucune")
+        .. (#trous > 0 and (" · à enregistrer : " .. table.concat(trous, ", ")) or ""))
+    local jouees = {}
+    for cl in pairs(c.jouees) do jouees[#jouees + 1] = NomClasse(cl) end
+    table.sort(jouees)
+    local adaptees, apart = {}, {}
+    for _, cl in ipairs(c.adaptees) do adaptees[#adaptees + 1] = NomClasse(cl) end
+    for _, cl in ipairs(c.aPart) do apart[#apart + 1] = NomClasse(cl) .. " (" .. A.A_PART[cl] .. ")" end
+    self:Print("  Classes jouées : " .. (#jouees > 0 and table.concat(jouees, ", ") or "aucune")
+        .. (#adaptees > 0 and (" · par adaptation : " .. table.concat(adaptees, ", ")) or ""))
+    if #apart > 0 then self:Print("  À enregistrer à part : " .. table.concat(apart, " · ")) end
 end
 
 -- ---------------------------------------------------------------------------

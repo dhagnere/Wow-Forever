@@ -218,4 +218,63 @@ local horde = { id = "trace-durotar", race = "Troll", classe = "SHAMAN", minLeve
 return table.concat(TT.Adaptation.Races(loch), ",") .. "§" .. table.concat(TT.Adaptation.Races(tard), ",") .. "§" .. table.concat(TT.Adaptation.Races(horde), ",")`);
     expect(r.split("§")).toEqual(["Human,Dwarf,NightElf,Gnome,Skyborne", "Human,Dwarf,NightElf,Gnome,Skyborne", "Orc,Troll"]);
   });
+
+  it("sur une route commune, retire les quêtes de classe du joueur enregistré et ajoute celles de la classe jouée, en détour", () => {
+    const r = executer(JEU, ...donnees, ADAPTATION, decrire, `
+-- Loch Modan joué par un chaman nain : sa chaîne « Call of Water » (Forgefer, puis Loch Modan) et une quête commune
+local loch = { id = "trace-loch", name = "Loch Modan · 12-20", race = "Dwarf", classe = "SHAMAN", faction = "Alliance", minLevel = 12, maxLevel = 20,
+  steps = {
+    { accept = { 94494 }, map = 1455 }, { turnin = { 94494 }, accept = { 94495 }, map = 1432 },
+    { accept = { 416 }, map = 1432 }, { complete = { 416 }, map = 1432 }, { turnin = { 416 }, map = 1432 },
+    { level = 16 }, { level = 20 },
+  } }
+RACE = "Dwarf" ; JOUEUR = "PALADIN"
+function UnitRace() return RACE, RACE end
+local pal, bpal = TT.Adaptation.Adapter(loch, "PALADIN", PK, nil, "Dwarf")
+local detours = 0
+for _, st in ipairs(pal.steps) do if st.detour and st.accept then detours = detours + 1 end end
+local mage = TT.Adaptation.Adapter(loch, "MAGE", PK, nil, "Gnome")
+local textes = {}
+for _, st in ipairs(mage.steps) do if st.accept and st.text then textes[#textes + 1] = st.text end end
+local sham = TT.Adaptation.Adapter(loch, "SHAMAN", PK, nil, "Dwarf")
+return table.concat({ DECRIRE(pal), detours, DECRIRE(mage), table.concat(textes, " / "), DECRIRE(sham), bpal.detours or 0 }, "§")`);
+    const [pal, detours, mage, textes, sham, bdet] = r.split("§");
+    expect(pal).not.toMatch(/\b9449[45]\b/); // la chaîne du chaman sort
+    expect(pal).toContain("accept:416"); // la quête commune reste
+    expect(pal).toContain("accept:1655"); // quête de paladin donnée au Loch Modan : sur le chemin
+    expect(pal).toContain("accept:1645"); // « Le Tome de divinité » du nain, à Forgefer : en détour
+    expect(pal).toContain("accept:1784"); // la chaîne reste entière, même quand elle repasse par Dun Morogh
+    expect(pal).not.toMatch(/\b(1641|3000|3681)\b/); // versions de Hurlevent et versions humaines écartées
+    expect(Number(detours)).toBeGreaterThan(0);
+    expect(Number(bdet)).toBe(Number(detours));
+    expect(mage).toMatch(/accept:1920.*accept:1921.*accept:1941/); // chaîne de la robe du mage gnome, dans l'ordre
+    expect(mage).not.toMatch(/\b(1959|1960)\b/); // versions de la Horde
+    expect(textes).toContain("Quête de classe, hors du chemin : Trouver le Solitaire bleu");
+    expect(sham).toContain("accept:94494"); // le même chaman nain : rien ne change
+  });
+});
+
+describe("TaverneTrace : couverture d'une faction", () => {
+  it("dit quelles races ont leur départ, quelles tranches communes manquent et quelles classes enregistrer à part", () => {
+    const r = executer(JEU, ADAPTATION, `
+LOCALIZED_CLASS_NAMES_MALE.SHAMAN = "Chaman" ; LOCALIZED_CLASS_NAMES_MALE.HUNTER = "Chasseur" ; LOCALIZED_CLASS_NAMES_MALE.DRUID = "Druide"
+local routes = {
+  a = { race = "Dwarf", classe = "SHAMAN", faction = "Alliance", minLevel = 1, maxLevel = 11, steps = { { map = 1426 } }, prive = "rxp" },
+  b = { race = "Dwarf", classe = "SHAMAN", faction = "Alliance", minLevel = 12, maxLevel = 18, steps = { { map = 1432 } } },
+  c = { race = "Dwarf", classe = "SHAMAN", faction = "Alliance", minLevel = 18, maxLevel = 22, steps = { { map = 1437 } } },
+  h = { race = "Orc", classe = "WARRIOR", faction = "Horde", minLevel = 1, maxLevel = 10, steps = { { map = 1411 } } },
+}
+local c = TT.Adaptation.Couverture(routes, "Alliance")
+local races = {}
+for _, x in ipairs(c.races) do races[#races + 1] = x.race .. ":" .. x.etat .. ":" .. x.jusqua end
+local f = {} for _, t in ipairs(c.communes) do f[#f + 1] = t[1] .. "-" .. t[2] end
+local t = {} for _, x in ipairs(c.trous) do t[#t + 1] = x[1] .. "-" .. x[2] end
+return table.concat({ table.concat(races, ","), table.concat(f, ","), table.concat(t, ","), table.concat(c.aPart, ","), table.concat(c.adaptees, ",") }, "§")`);
+    const [races, communes, trous, apart, adaptees] = r.split("§");
+    expect(races).toBe("Human:manque:0,Dwarf:jouee:11,NightElf:manque:0,Gnome:adaptee:11");
+    expect(communes).toBe("12-22");
+    expect(trous).toBe("23-60");
+    expect(apart).toBe("HUNTER,WARLOCK");
+    expect(adaptees).toBe("DRUID,MAGE,PALADIN,PRIEST,ROGUE,WARRIOR");
+  });
 });

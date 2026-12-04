@@ -49,6 +49,16 @@ pendant l'enregistrement n'est pas rajoutée : c'est un choix de la route. Quand
 TaverneRoutes essaie d'abord celle jouée par la même race et la même classe, puis la même classe, puis la même race.
 `/tt classes` donne aussi les races qui peuvent suivre la route.
 
+**Quêtes de classe sur les routes communes et couverture (1.7.7).** Une route commune, jouée hors des zones de départ,
+contient souvent des quêtes de classe : celles du personnage enregistré sortent de la copie des autres classes, et
+celles de la classe jouée entrent, même quand leur donneur est hors du chemin (capitale, maître de classe). Elles
+s'affichent alors « Quête de classe, hors du chemin : … », au premier endroit où le niveau est atteint ; une chaîne reste
+entière, même si elle passe par plusieurs cartes, et d'une quête proposée dans chaque capitale, seule celle de ta race
+est gardée. `/tt classes` compte ces détours. Une route de zone de départ n'en a pas : ses quêtes de classe se donnent sur
+place. `/tt couverture` (ou `/tt couverture horde`) dit, pour la faction, quelles races ont leur route de départ (jouée,
+servie par adaptation ou à enregistrer), quelles tranches de niveaux communes sont faites et lesquelles manquent jusqu'au
+niveau 60, et quelles classes enregistrer à part (chasseur pour le familier, démoniste pour les démons).
+
 **Sauvegarde allégée (1.7.4).** Des guides lus dans la fenêtre du guide suivi, TaverneTrace ne garde que les guides de
 la faction du personnage (groupes marqués « (A) » ou « (H) » : montée de niveau, avec ou sans donjons, quêtes de
 donjon), et de chacun seulement ce qui en fait un guide : quêtes, objectifs, lieux, niveaux, PNJ et un texte par ligne.
