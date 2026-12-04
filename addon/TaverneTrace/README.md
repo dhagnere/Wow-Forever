@@ -91,6 +91,12 @@ texte de la fenêtre (« Rendez la quête au garde, en bas de la rampe ») ; ce 
 ajouté (« Parlez à Azar Stronghammer à l'intérieur, en haut des escaliers », maître de classe, aller à un endroit,
 vol, foyer). Les niveaux viennent toujours du jeu. `/tt rxp etapes` coupe ce mélange (seulement ce que tu fais).
 
+**Surveillance de la fenêtre d'étape (1.7.2).** Pendant un enregistrement, TaverneTrace regarde chaque seconde ce que
+la fenêtre du guide affiche comme étape en cours (le cadre « Étape n » et les étapes actives de la liste) et note
+chaque nouvelle étape dès qu'elle apparaît, avec ta position, une seule fois. Rien ne se perd quand plusieurs étapes
+sont actives en même temps ou quand la fenêtre avance sans changer d'étape « principale ». Garde la fenêtre à sa place
+(à gauche de l'écran, à mi-hauteur) : l'analyse des vidéos la lit au même endroit.
+
 Une route que tu joues en suivant la fenêtre est la tienne : les étapes ont été faites en jeu. Elle s'exporte et se
 publie comme les autres, avec les seuls textes de TaverneTrace : ceux de la fenêtre servent en jeu, sur ce PC. Les
 guides de classe reconstruits pour TaverneRoutes restent aussi sur ce PC (en mémoire, à chaque connexion).

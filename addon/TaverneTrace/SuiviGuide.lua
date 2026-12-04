@@ -195,6 +195,11 @@ local function NoterSuivi(n)
     rec.rxpSuivi = rec.rxpSuivi or {}
     local der = rec.rxpSuivi[#rec.rxpSuivi]
     if der and der.g == cle and der.n == n then return end
+    -- une étape déjà notée pendant cet enregistrement (par le crochet ou par la surveillance de la fenêtre) ne l'est pas deux fois
+    rec.rxpVus = rec.rxpVus or {}
+    local k = cle .. "#" .. tostring(n)
+    if rec.rxpVus[k] then return end
+    rec.rxpVus[k] = true
     if #rec.rxpSuivi >= 20000 then return end
     local map, x, y = TT.Position()
     local e = { t = time() - (rec.startedAt or 0), g = cle, n = tonumber(n), m = map, x = x, y = y }
@@ -211,6 +216,47 @@ local function NoterSuivi(n)
     rec.rxpSuivi[#rec.rxpSuivi + 1] = e
 end
 
+-- Surveillance de la fenêtre d'étape : chaque seconde d'enregistrement, les étapes que la fenêtre du guide affiche
+-- comme en cours (son cadre « Étape n » et les étapes actives de la liste, RXPFrame.activeSteps) sont notées dès qu'elles
+-- y apparaissent. Le crochet sur le changement d'étape ne voit pas toujours tout (étapes actives en même temps,
+-- fenêtre de nouvelle génération) : la surveillance suit la fenêtre telle qu'elle s'affiche, dans l'ordre où elle avance.
+local indexDe = setmetatable({}, { __mode = "k" }) -- [guide] = { [étape] = numéro }
+local function NumeroEtape(guide, step)
+    if type(step) ~= "table" then return nil end
+    local t = indexDe[guide]
+    if not t then
+        t = {}
+        for i, st in ipairs(type(guide.steps) == "table" and guide.steps or {}) do t[st] = i end
+        indexDe[guide] = t
+    end
+    return t[step]
+end
+
+function RXPX.EtapesAffichees()
+    local rxp, guide = RXP(), RXPX.Courant()
+    local cadre = rxp and (rxp.RXPFrame or rawget(_G, "RXPFrame"))
+    local actives = cadre and cadre.activeSteps
+    if not (guide and type(actives) == "table") then return {} end
+    local l = {}
+    for _, st in ipairs(actives) do
+        local n = NumeroEtape(guide, st)
+        if n then l[#l + 1] = n end
+    end
+    table.sort(l)
+    return l
+end
+
+local surveillance
+function RXPX.Surveiller()
+    if surveillance or not (C_Timer and C_Timer.NewTicker) then return end
+    surveillance = C_Timer.NewTicker(1, function()
+        if not (TT.recording and TT.rec) then return end
+        local ok, l = pcall(RXPX.EtapesAffichees)
+        if not ok then return end
+        for _, n in ipairs(l) do pcall(NoterSuivi, n) end
+    end)
+end
+
 local accroche = false
 function RXPX.Accrocher()
     local rxp = RXP()
@@ -225,6 +271,7 @@ function RXPX.Accrocher()
     if type(rxp.SetStep) == "function" then
         hooksecurefunc(rxp, "SetStep", function(n) pcall(NoterSuivi, n) end)
     end
+    RXPX.Surveiller()
     local base = Base()
     if base and base.auto then
         local liste = AMettreAJour(rxp, base)

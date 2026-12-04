@@ -24,6 +24,9 @@ describe("lecture du texte", () => {
     expect(nettoyerNom("i Jobwow Thesham .")).toBe("Jobwow TheSham");
     expect(nettoyerNom("Jobw0w Thesharn")).toBe("Jobwow TheSham");
     expect(nettoyerNom("@#")).toBeNull();
+    // Alliance « A… », Horde « The… » : jamais l'un ramené à l'autre
+    expect(nettoyerNom("Jobwow Asham")).toBe("Jobwow Asham");
+    expect(nettoyerNom("Jobw0w Asharn")).toBe("Jobwow Asharn");
   });
   it("tolère une lettre mal lue, pas un autre nom", () => {
     expect(semblables("Tranchecoiline", "Tranchecolline")).toBe(true);

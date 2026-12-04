@@ -62,15 +62,28 @@ export function nettoyerLieu(brut: string): string | null {
 }
 
 /** Nom du personnage lu sur son cadre, rapproché des noms connus (content/personnages.ts). */
+/** Camp d'un nom de personnage de Jobwow d'après le début de son second mot : « The… » Horde, « A… » Alliance. */
+export function campDuNom(nom: string): "horde" | "alliance" | null {
+  const second = cle(nom.trim().split(/\s+/)[1] ?? "");
+  if (second.startsWith("the")) return "horde";
+  if (second.startsWith("a")) return "alliance";
+  return null;
+}
+
 export function nettoyerNom(brut: string): string | null {
   // chiffres pris pour des lettres (« Jobw0w ») : rendus à leur lettre avant le tri
   const mots = brut.replace(/0/g, "o").replace(/1/g, "l").replace(/5/g, "s").replace(/[^A-Za-zÀ-ÿ ]/g, " ").split(/\s+/).filter((m) => m.length >= 3);
   if (!mots.length) return null;
   const lu = mots.join(" ");
   const connus = Object.values(PERSONNAGES).flatMap((p) => p.nomsEnJeu);
-  // le nom connu le plus proche (lettres seules), s'il est assez proche ; sinon le texte lu
+  // le nom connu le plus proche (lettres seules), s'il est assez proche ; sinon le texte lu. Jamais d'un camp à l'autre :
+  // les personnages de Jobwow de l'Alliance commencent par « A » (Asham, Arogue), ceux de la Horde par « The »
+  // (TheSham, Thewar) : « Jobwow Asham » n'est pas « Jobwow TheSham », même à trois lettres près.
+  const campLu = campDuNom(lu);
   let meilleur: { nom: string; d: number } | null = null;
   for (const n of connus) {
+    const campConnu = campDuNom(n);
+    if (campLu && campConnu && campLu !== campConnu) continue;
     const d = distance(cle(lu), cle(n));
     if (!meilleur || d < meilleur.d) meilleur = { nom: n, d };
   }
