@@ -316,34 +316,63 @@ end
 local routesFrame
 local LIGNE = 30
 
-StaticPopupDialogs = StaticPopupDialogs or {}
-StaticPopupDialogs["TAVERNETRACE_RENOMMER"] = {
-    text = "Nouveau nom de la route (vide : nom automatique) :",
-    button1 = ACCEPT or "Valider", button2 = CANCEL or "Annuler",
-    hasEditBox = true, editBoxWidth = 320,
-    OnShow = function(self, id)
-        local g = TT.db.routes[id]
-        local box = self.editBox or self.EditBox
-        if box and g then box:SetText(g.name or ""); box:HighlightText() end
-    end,
-    OnAccept = function(self, id)
-        local box = self.editBox or self.EditBox
-        TT:RenommerRoute(id .. " " .. ((box and box:GetText()) or ""))
-    end,
-    EditBoxOnEnterPressed = function(self)
-        local parent = self:GetParent()
-        TT:RenommerRoute(parent.data .. " " .. (self:GetText() or ""))
-        parent:Hide()
-    end,
-    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-}
-
 local function bouton(parent, texte, largeur, action)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     b:SetSize(largeur, 22)
     b:SetText(texte)
     b:SetScript("OnClick", action)
     return b
+end
+
+-- Petite fenêtre pour renommer une route. TaverneTrace n'utilise pas les fenêtres de dialogue du jeu (StaticPopup) :
+-- y écrire depuis un addon « salit » ces fenêtres, et le jeu bloque ensuite les siennes (« action réservée à
+-- l'interface Blizzard ») en accusant TaverneTrace, par exemple pour détruire un objet ou relâcher l'esprit.
+local renommerFrame
+local function OuvrirRenommer(id)
+    local g = TT.db.routes[id]
+    if not g then return end
+    if not renommerFrame then
+        local f = CreateFrame("Frame", "TaverneTraceRenommerFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+        f:SetSize(380, 116)
+        f:SetPoint("CENTER", 0, 120)
+        f:SetFrameStrata("FULLSCREEN_DIALOG")
+        f:SetClampedToScreen(true)
+        f:EnableMouse(true)
+        if f.SetBackdrop then
+            f:SetBackdrop({
+                bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+                edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+                tile = true, tileSize = 32, edgeSize = 32,
+                insets = { left = 11, right = 12, top = 12, bottom = 11 },
+            })
+        end
+        f.titre = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        f.titre:SetPoint("TOP", 0, -18)
+        f.titre:SetText("Nouveau nom de la route (vide : nom automatique)")
+        local box = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+        box:SetSize(320, 22)
+        box:SetPoint("TOP", 0, -42)
+        box:SetAutoFocus(true)
+        box:SetMaxLetters(120)
+        f.box = box
+        local function valider()
+            if f.id then TT:RenommerRoute(f.id .. " " .. (box:GetText() or "")) end
+            f:Hide()
+        end
+        box:SetScript("OnEnterPressed", valider)
+        box:SetScript("OnEscapePressed", function() f:Hide() end)
+        local ok = bouton(f, "Valider", 100, valider)
+        ok:SetPoint("BOTTOMRIGHT", f, "BOTTOM", -6, 16)
+        local annuler = bouton(f, "Annuler", 100, function() f:Hide() end)
+        annuler:SetPoint("BOTTOMLEFT", f, "BOTTOM", 6, 16)
+        f:SetScript("OnHide", function() box:ClearFocus() end)
+        renommerFrame = f
+    end
+    renommerFrame.id = id
+    renommerFrame.box:SetText(g.name or "")
+    renommerFrame:Show()
+    renommerFrame.box:SetFocus()
+    renommerFrame.box:HighlightText()
 end
 
 local function creerLigne(frame, i)
@@ -383,7 +412,7 @@ local function creerLigne(frame, i)
     end)
     row.suppr:SetPoint("RIGHT", -2, 0)
     row.renommer = bouton(row, "Renommer", 76, function()
-        if row.routeId then StaticPopup_Show("TAVERNETRACE_RENOMMER", nil, nil, row.routeId) end
+        if row.routeId then OuvrirRenommer(row.routeId) end
     end)
     row.renommer:SetPoint("RIGHT", row.suppr, "LEFT", -2, 0)
     row.charger = bouton(row, "Charger", 66, function() if row.routeId then TT:LoadRoute(row.routeId) end end)
