@@ -328,7 +328,7 @@ end
 -- y écrire depuis un addon « salit » ces fenêtres, et le jeu bloque ensuite les siennes (« action réservée à
 -- l'interface Blizzard ») en accusant TaverneTrace, par exemple pour détruire un objet ou relâcher l'esprit.
 local renommerFrame
-local function OuvrirRenommer(id)
+local function OuvrirRenommer(id, titre)
     local g = TT.db.routes[id]
     if not g then return end
     if not renommerFrame then
@@ -348,7 +348,6 @@ local function OuvrirRenommer(id)
         end
         f.titre = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         f.titre:SetPoint("TOP", 0, -18)
-        f.titre:SetText("Nouveau nom de la route (vide : nom automatique)")
         local box = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
         box:SetSize(320, 22)
         box:SetPoint("TOP", 0, -42)
@@ -369,10 +368,16 @@ local function OuvrirRenommer(id)
         renommerFrame = f
     end
     renommerFrame.id = id
+    renommerFrame.titre:SetText(titre or "Nouveau nom de la route (vide : nom automatique)")
     renommerFrame.box:SetText(g.name or "")
     renommerFrame:Show()
     renommerFrame.box:SetFocus()
     renommerFrame.box:HighlightText()
+end
+
+-- À l'arrêt d'un enregistrement : nom proposé sur le modèle « Race Classe · Zone · niveaux »
+function TT:OuvrirRenommer(id)
+    OuvrirRenommer(id, "Route enregistrée — son nom (Entrée pour garder celui-ci)")
 end
 
 local function creerLigne(frame, i)

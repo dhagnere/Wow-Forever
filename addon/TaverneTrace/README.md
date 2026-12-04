@@ -10,9 +10,11 @@ Depuis TaverneRoutes, l'onglet **Enregistrer** reprend ces routes : démarrer ou
 « Routes à valider » (`/admin/probe/`). Après vérification et publication, la route passe en tête de ses zones dans les
 pages du guide de 1 à 60.
 
-Chaque route porte un nom lisible, fait des zones traversées, des niveaux et de la classe
-(« Clairières de Tirisfal → Forêt des Pins-Argentés · niv. 5-12 · Démoniste ») ; les routes plus anciennes,
-appelées « Ma route — … », sont renommées ainsi au chargement.
+Chaque route porte un nom sur un modèle fixe, « Race Classe · Zone · niveaux » : « Nain Paladin · Dun Morogh · 1-6 »,
+« Mort-vivant Démoniste · Clairières de Tirisfal → Forêt des Pins-Argentés · 5-12 ». À l'arrêt de l'enregistrement,
+une petite fenêtre propose ce nom : Entrée le garde, ou tape le tien (`/tt nommer non` pour ne plus la voir). Une
+route au nom du modèle suit le modèle (il est refait au chargement) ; un nom tapé à la main n'est jamais changé.
+Sur le site, la source publiée reprend ce nom.
 
 - **Clic droit sur l'icône de TaverneTrace** (ou `/tt routes`) : fenêtre « Mes routes », de la plus récente à la plus
   ancienne, avec une recherche par nom ou par zone, et pour chaque route **Exporter**, **Charger**, **Renommer**,
@@ -184,6 +186,7 @@ Dans un donjon ou un raid, chaque corps fouillé (et chaque coffre de fin de ren
 | `/tt export [n°, nom, tout]` | Code Lua du guide à copier |
 | `/tt site [n°, nom]` | La route pour le site (aussi bouton « Site » de « Mes routes ») : à coller dans Routes à valider (`/admin/probe/`), elle alimente les pages du guide de 1 à 60 |
 | `/tt renommer <n°> [nom]` | Donner un nom à une route (sans nom : nom automatique) |
+| `/tt nommer oui\|non` | Proposer le nom de la route à l'arrêt de l'enregistrement |
 | `/tt supprimer <n°, nom>` | Supprimer une route |
 | `/tt statut` | État de l'enregistrement |
 | `/tt diag` | Diagnostic : événements reçus du jeu, étapes, journal, erreurs notées (aussi gardées dans la sauvegarde) |

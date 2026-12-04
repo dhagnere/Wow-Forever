@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.6.3"
+TT.version = "1.6.4"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /tt diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -361,15 +361,25 @@ local function NomClasse(g)
     return t and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[t]) or t
 end
 
--- « Clairières de Tirisfal → Forêt des Pins-Argentés · niv. 5-12 · Démoniste »
+local function NomRace(g)
+    if g.raceNom then return g.raceNom end
+    return g.race
+end
+
+-- Nom sur un modèle fixe : « Race Classe · Zone · niveaux », par exemple « Nain Paladin · Dun Morogh · 1-6 » ou
+-- « Mort-vivant Démoniste · Clairières de Tirisfal → Forêt des Pins-Argentés · 5-12 ». Le même nom sert de source
+-- sur le site (« TaverneTrace, <nom>, route n° … »).
 function TT.NomAuto(g)
     local zones = TT.ZonesRoute(g)
     local lieu = zones[1] or "Zone"
     if #zones > 1 then lieu = lieu .. " → " .. zones[#zones] end
     local a, b = g.minLevel, g.maxLevel
     local niv = (a and b and a ~= b) and (a .. "-" .. b) or tostring(a or b or "?")
-    local qui = NomClasse(g)
-    return lieu .. " · niv. " .. niv .. (qui and (" · " .. qui) or "")
+    local qui = {}
+    if NomRace(g) then qui[#qui + 1] = NomRace(g) end
+    if NomClasse(g) then qui[#qui + 1] = NomClasse(g) end
+    local tete = #qui > 0 and (table.concat(qui, " ") .. " · ") or ""
+    return tete .. lieu .. " · " .. niv
 end
 
 function TT.DateRoute(g)
@@ -415,7 +425,7 @@ end
 -- Les routes enregistrées avant la 1.6.0 s'appelaient « Ma route — Zone (a-b) » : nom refait, classe retrouvée dans leur journal
 function TT:RenommerAnciennes()
     for id, g in pairs(self.db.routes or {}) do
-        if not g.nomPerso and (g.name == nil or g.name:find("^Ma route")) then
+        if not g.nomPerso then
             local j = self.db.journaux and self.db.journaux[id]
             if j then g.classe = g.classe or j.classe; g.race = g.race or j.race; g.debut = g.debut or j.debut end
             g.name = TT.NomAuto(g)
@@ -427,13 +437,15 @@ function TT:RenommerRoute(arg)
     local ref, nom = (arg or ""):match("^%s*(%S+)%s*(.-)%s*$")
     local g = ref and self:TrouverRoute(ref)
     if not g then self:Print("Route introuvable. /tt liste pour les numéros."); return end
-    if not nom or nom == "" then
-        g.nomPerso = nil
+    local avant = g.name
+    if not nom or nom == "" or nom == TT.NomAuto(g) then
+        g.nomPerso = nil -- nom du modèle : il suivra le modèle
         g.name = TT.NomAuto(g)
     else
         g.nomPerso = true
         g.name = nom
     end
+    if g.name == avant then return end
     self:RegisterGuide(g)
     notifyRoutes()
     if self.RafraichirRoutes then self:RafraichirRoutes() end
@@ -513,6 +525,7 @@ function TT:Stop(charger)
     if self.RefreshButtons then self:RefreshButtons() end
     notifyRoutes()
     self:Print(("Route « %s » enregistrée : %d étapes."):format(guide.name, #guide.steps))
+    if self.db.nommer ~= false and self.OuvrirRenommer then self:OuvrirRenommer(guide.id) end
     if charger then
         -- /tt stop charger : la route s'ouvre aussitôt dans TaverneRoutes, à sa première étape
         self:LoadRoute(guide.id)
@@ -895,6 +908,7 @@ local function helpLines()
         "/tt export [n° ou nom | tout] — code Lua à coller dans TaverneRoutes/Guides",
         "/tt site [n° ou nom] — la route pour le site (Routes à valider, /admin/probe/), qui alimente les pages du guide",
         "/tt renommer <n°> <nom> — donner un nom à une route (sans nom : nom automatique)",
+        "/tt nommer oui|non — proposer le nom de la route à l'arrêt de l'enregistrement",
         "/tt supprimer <n° ou nom> — supprimer une route",
         "/tt vider — effacer toutes les routes et leurs journaux (puis /tt vider confirmer)",
         "/tt statut — état de l'enregistrement",
@@ -947,6 +961,12 @@ SlashCmdList.TAVERNETRACE = function(input)
         TT:Recuperer()
     elseif cmd == "site" then
         TT:ExportSite(arg)
+    elseif cmd == "nommer" then
+        if arg == "non" or arg == "off" then TT.db.nommer = false
+        elseif arg == "oui" or arg == "on" then TT.db.nommer = nil
+        else TT.db.nommer = (TT.db.nommer == false) and nil or false end
+        TT:Print(TT.db.nommer == false and "Nom proposé à l'arrêt : non (/tt nommer oui pour le rétablir)."
+            or "À l'arrêt, la route proposera son nom : Entrée pour le garder, ou tape le tien.")
     elseif cmd == "renommer" or cmd == "rename" then
         TT:RenommerRoute(arg)
     elseif cmd == "charger" or cmd == "load" then
