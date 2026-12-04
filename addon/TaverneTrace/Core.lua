@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.6.6"
+TT.version = "1.7.0"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /tt diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -504,7 +504,10 @@ end
 function TT:RegisterGuide(guide)
     local PK = _G.TaverneRoutes
     if not (PK and PK.RegisterGuide) then return false end
+    -- la route de sa race, ou sa copie adaptée à la classe du personnage connecté (Adaptation.lua)
+    if self.Adaptation then guide = self.Adaptation.PourPersonnage(guide, PK) end
     local ok, err = pcall(PK.RegisterGuide, PK, guide)
+    if ok and PK.currentGuide and PK.currentGuide.id == guide.id then PK.currentGuide = guide end
     if not ok then
         self:Print("TaverneRoutes a refusé la route : " .. tostring(err))
         return false
@@ -582,6 +585,7 @@ function TT:Stop(charger)
     notifyRoutes()
     self:Print(("Route « %s » enregistrée : %d étapes."):format(guide.name, #guide.steps))
     if self.db.nommer ~= false and self.OuvrirRenommer then self:OuvrirRenommer(guide.id) end
+    if self.BilanClasses then pcall(self.BilanClasses, self, guide.id, true) end
     if charger then
         -- /tt stop charger : la route s'ouvre aussitôt dans TaverneRoutes, à sa première étape
         self:LoadRoute(guide.id)
@@ -997,6 +1001,7 @@ local function helpLines()
         "/tt nommer oui|non — proposer le nom de la route à l'arrêt de l'enregistrement",
         "/tt supprimer <n° ou nom> — supprimer une route",
         "/tt vider — effacer toutes les routes et leurs journaux (puis /tt vider confirmer)",
+        "/tt classes [n°] — ce que la route donne aux autres classes de sa race (quêtes de classe ajoutées / retirées)",
         "/tt statut — état de l'enregistrement",
         "/tt diag — diagnostic : événements reçus, étapes, journal, erreurs notées",
         "/tt niveaux — enregistrer ou non les montées de niveau",
@@ -1059,6 +1064,8 @@ SlashCmdList.TAVERNETRACE = function(input)
         TT:LoadRoute(arg ~= "" and arg or nil)
     elseif cmd == "export" or cmd == "exporter" then
         TT:Export(arg ~= "" and arg or nil)
+    elseif cmd == "classes" then
+        TT:BilanClasses(arg ~= "" and arg or nil)
     elseif cmd == "vider" then
         TT:Vider(arg)
     elseif cmd == "supprimer" or cmd == "delete" then
@@ -1399,6 +1406,8 @@ frame:SetScript("OnEvent", TT.Protege("Core", function(self, event, arg1, arg2, 
             TT:Print(("Enregistrement en pause retrouvé (%d étapes) : /tt start pour reprendre, /tt stop pour l'enregistrer, /tt abandonner pour l'oublier."):format(#TT.rec.steps))
         end
         if TT.BuildMinimapButtons then TT:BuildMinimapButtons() end
+        -- classe et race du personnage sont sûres ici : les routes sont reproposées, adaptées à sa classe
+        for _, guide in pairs(TT.db.routes or {}) do TT:RegisterGuide(guide) end
         suivi.lieuFoyer = GetBindLocation and GetBindLocation() or nil
         journal = LireJournal()
         return

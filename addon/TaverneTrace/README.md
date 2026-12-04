@@ -29,6 +29,19 @@ sa chaîne, du départ à la dernière suite : un bloc `TTG1` par route, à coll
 Le site les assemble dans l'ordre joué et vérifie le parcours entier : une quête prise dans une route et rendue dans
 la suivante passe. `/tt site <n°> seule` : cette route seulement.
 
+**Une route par race, pour toutes ses classes (1.7.0).** Une route enregistrée par un guerrier humain sert à tous les
+humains. Pour une autre classe, TaverneRoutes en reçoit une copie adaptée, refaite à chaque connexion (la route
+enregistrée ne bouge jamais) et nommée « … · pour Paladin » :
+- les quêtes réservées à une autre classe sortent de la route ;
+- les quêtes de la classe jouée et de sa race que la base de TaverneRoutes connaît sont ajoutées (prendre, faire,
+  rendre), au premier endroit de la route où le niveau requis est atteint sur la carte du donneur, après la quête qui
+  les débloque ; une étape dont la quête préalable est hors de la route ne s'affiche que si cette quête est connue ;
+- chaque visite au maître de classe mène au maître de la classe jouée le plus proche, sur la même carte ;
+- une étape propre à la classe enregistrée (familier, grimoire…) est retirée.
+La route ne s'affiche plus que pour sa race. Une route enregistrée avec la classe elle-même reste la référence.
+À l'arrêt de l'enregistrement, et par `/tt classes [n°]`, TaverneTrace dit ce que la route donne aux autres classes de
+la race (quêtes de classe ajoutées / retirées) et signale celles qui valent une route à part (chasseur : familier).
+
 - **Clic droit sur l'icône de TaverneTrace** (ou `/tt routes`) : fenêtre « Mes routes », de la plus récente à la plus
   ancienne, avec une recherche par nom ou par zone, et pour chaque route **Exporter**, **Charger**, **Renommer**,
   **Suppr.** (deux clics) ; **Tout exporter** donne toutes les routes affichées d'un coup.
