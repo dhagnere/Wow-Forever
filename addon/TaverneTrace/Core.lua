@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.6.4"
+TT.version = "1.6.5"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /tt diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -379,7 +379,52 @@ function TT.NomAuto(g)
     if NomRace(g) then qui[#qui + 1] = NomRace(g) end
     if NomClasse(g) then qui[#qui + 1] = NomClasse(g) end
     local tete = #qui > 0 and (table.concat(qui, " ") .. " · ") or ""
-    return tete .. lieu .. " · " .. niv
+    local partie = g.partie == "depart" and " · départ" or g.partie == "suite" and " · suite" or ""
+    return tete .. lieu .. " · " .. niv .. partie
+end
+
+-- Enchaînement des routes d'un même personnage (même race, même classe), refait à chaque changement :
+-- une route commencée au niveau 1 est un « départ » ; une route qui commence au niveau où une route plus ancienne
+-- s'est arrêtée (ou un niveau plus haut) en est la « suite ». La route précédente reçoit `next` : TaverneRoutes
+-- ouvre la suite tout seul quand elle est finie. De deux suites d'une même route, la plus récente l'emporte
+-- (route rejouée). Les liens sont recalculés à chaque fois : supprimer une route ne laisse pas de lien cassé.
+function TT:Chainer()
+    local groupes = {}
+    for id, g in pairs(self.db.routes or {}) do
+        g.partie, g.suiteDe, g.next = nil, nil, nil
+        local cle = tostring(g.race or "?") .. "|" .. tostring(g.classe or "?")
+        groupes[cle] = groupes[cle] or {}
+        table.insert(groupes[cle], g)
+    end
+    for _, liste in pairs(groupes) do
+        table.sort(liste, function(a, b) return (TT.DateRoute(a) or 0) < (TT.DateRoute(b) or 0) end)
+        for i, g in ipairs(liste) do
+            local debut = tonumber(g.minLevel)
+            if debut == 1 then
+                g.partie = "depart"
+            elseif debut then
+                -- la route la plus récente, avant celle-ci, qui s'arrête au niveau de départ (ou juste en dessous) ;
+                -- à égalité de niveau, celle qui finit dans la zone où celle-ci commence
+                local avant, zoneDebut = nil, TT.ZonesRoute(g)[1]
+                for j = i - 1, 1, -1 do
+                    local p = liste[j]
+                    local fin = tonumber(p.maxLevel)
+                    if fin and fin <= debut and fin >= debut - 1 then
+                        local zp = TT.ZonesRoute(p)
+                        local memeZone = zp[#zp] == zoneDebut
+                        if not avant or (memeZone and not avant.memeZone) then
+                            avant = { g = p, memeZone = memeZone }
+                            if memeZone then break end
+                        end
+                    end
+                end
+                if avant then
+                    g.partie, g.suiteDe = "suite", avant.g.id
+                    avant.g.next = g.id
+                end
+            end
+        end
+    end
 end
 
 function TT.DateRoute(g)
@@ -390,7 +435,10 @@ end
 function TT:InfoRoute(g)
     local t = TT.DateRoute(g)
     local d = (t and date) and date("%d/%m %Hh%M", t) or "?"
-    return ("%s · %d étapes"):format(d, #(g.steps or {}))
+    local lien = ""
+    if g.suiteDe and self.db.routes[g.suiteDe] then lien = " · après « " .. (self.db.routes[g.suiteDe].name or g.suiteDe) .. " »" end
+    if g.next and self.db.routes[g.next] then lien = lien .. " · puis la suite" end
+    return ("%s · %d étapes%s"):format(d, #(g.steps or {}), lien)
 end
 
 -- Routes de la plus récente à la plus ancienne ; filtre : texte cherché dans le nom, les zones ou l'identifiant
@@ -424,6 +472,7 @@ end
 
 -- Les routes enregistrées avant la 1.6.0 s'appelaient « Ma route — Zone (a-b) » : nom refait, classe retrouvée dans leur journal
 function TT:RenommerAnciennes()
+    pcall(TT.Chainer, self)
     for id, g in pairs(self.db.routes or {}) do
         if not g.nomPerso then
             local j = self.db.journaux and self.db.journaux[id]
@@ -461,6 +510,12 @@ function TT:RegisterGuide(guide)
         return false
     end
     return true
+end
+
+-- Après un ajout ou un retrait : liens refaits, noms du modèle à jour, routes reproposées à TaverneRoutes
+function TT:RechainerEtNommer()
+    self:RenommerAnciennes()
+    for _, g in pairs(self.db.routes or {}) do self:RegisterGuide(g) end
 end
 
 function TT:UnregisterGuide(id)
@@ -517,6 +572,7 @@ function TT:Stop(charger)
     end
     local guide = self:BuildGuide(rec)
     self.db.routes[guide.id] = guide
+    self:RechainerEtNommer()
     if self.GarderJournal then self:GarderJournal(rec, guide.id) end
     self.db.lastId = guide.id
     self.db.current = nil
@@ -685,6 +741,7 @@ function TT:SourceFor(guide)
     if guide.maxLevel then out[#out + 1] = "    maxLevel = " .. num(guide.maxLevel) .. "," end
     if guide.map then out[#out + 1] = "    map = " .. num(guide.map) .. "," end
     if guide.rev then out[#out + 1] = "    rev = " .. qstr(guide.rev) .. "," end
+    if guide.next then out[#out + 1] = "    next = " .. qstr(guide.next) .. ", -- route suivante du même personnage" end
 
     local ids = {}
     for id in pairs(guide.quests or {}) do ids[#ids + 1] = id end
@@ -827,6 +884,7 @@ function TT:DeleteRoute(ref)
     self.db.routes[id] = nil
     if self.db.lastId == id then self.db.lastId = nil end
     self:UnregisterGuide(id)
+    self:RechainerEtNommer()
     notifyRoutes()
     if self.RafraichirRoutes then self:RafraichirRoutes() end
     self:Print("Route supprimée : " .. (g.name or id))

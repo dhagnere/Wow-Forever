@@ -16,6 +16,14 @@ une petite fenêtre propose ce nom : Entrée le garde, ou tape le tien (`/tt nom
 route au nom du modèle suit le modèle (il est refait au chargement) ; un nom tapé à la main n'est jamais changé.
 Sur le site, la source publiée reprend ce nom.
 
+**Routes enchaînées (1.6.5).** Pour un même personnage (même race, même classe), une route commencée au niveau 1
+est un **départ** ; une route qui commence au niveau où une route plus ancienne s'est arrêtée (ou un niveau plus
+haut) en est la **suite**, de préférence celle qui finit dans la zone où elle commence. Le nom le montre
+(« Nain Paladin · Dun Morogh · 1-6 · départ », « Nain Paladin · Dun Morogh → Loch Modan · 6-10 · suite ») et
+« Mes routes » indique « après « … » · puis la suite ». Dans TaverneRoutes, la fin d'une route ouvre la suivante
+toute seule (`next`). Une partie rejouée remplace l'ancienne dans la chaîne (la plus récente l'emporte) ; supprimer
+une route refait les liens.
+
 - **Clic droit sur l'icône de TaverneTrace** (ou `/tt routes`) : fenêtre « Mes routes », de la plus récente à la plus
   ancienne, avec une recherche par nom ou par zone, et pour chaque route **Exporter**, **Charger**, **Renommer**,
   **Suppr.** (deux clics) ; **Tout exporter** donne toutes les routes affichées d'un coup.
