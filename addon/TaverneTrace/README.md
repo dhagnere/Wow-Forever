@@ -42,6 +42,12 @@ La route ne s'affiche plus que pour sa race. Une route enregistrée avec la clas
 À l'arrêt de l'enregistrement, et par `/tt classes [n°]`, TaverneTrace dit ce que la route donne aux autres classes de
 la race (quêtes de classe ajoutées / retirées) et signale celles qui valent une route à part (chasseur : familier).
 
+**Quêtes de classe apprises en jeu (1.7.1).** Quand tu prends une quête que le journal range sous le nom de ta classe
+et que TaverneRoutes ne connaît pas (souvent une quête ajoutée par Forever), TaverneTrace la note pour tout le compte :
+titre, niveau, classe et race, donneur et receveur (là où tu leur parles), et la quête rendue au même PNJ juste avant,
+sa quête préalable probable. Elle rejoint aussitôt les routes adaptées des autres personnages de cette classe, et sort
+de celles des autres classes. Ça marche en jouant, enregistrement ou pas. `/tt quetes` les liste.
+
 - **Clic droit sur l'icône de TaverneTrace** (ou `/tt routes`) : fenêtre « Mes routes », de la plus récente à la plus
   ancienne, avec une recherche par nom ou par zone, et pour chaque route **Exporter**, **Charger**, **Renommer**,
   **Suppr.** (deux clics) ; **Tout exporter** donne toutes les routes affichées d'un coup.

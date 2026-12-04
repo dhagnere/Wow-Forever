@@ -95,4 +95,53 @@ return pal.name .. "§" .. table.concat(pal.races, ",") .. "§" .. tostring(pal.
     expect(bilan).not.toContain("WARRIOR");
     expect(bilan).toContain("PRIEST");
   });
+
+  it("apprend en jeu une quête de classe inconnue de TaverneRoutes, puis la donne aux copies de cette classe", () => {
+    const r = executer(JEU, ...donnees, `
+HANDLERS = {}
+function CreateFrame() return { RegisterEvent = function() end, SetScript = function(_, _, f) HANDLERS[#HANDLERS + 1] = f end } end
+TT.db = { routes = {} } ; TT.Print = function(_, m) DERNIER = m end ; TT.RegisterGuide = function() end
+TT.Position = function() return 1429, 50.4, 42.1 end
+TT.QuestIdFrom = function(a, b) return b end
+CIBLE = "Frère Sammuel"
+function UnitExists() return true end
+function UnitName() return CIBLE end
+function UnitLevel() return 2 end
+function UnitRace() return "Humain", "Human" end
+function GetTime() return 100 end
+function GetQuestID() return 990001 end
+LOCALIZED_CLASS_NAMES_FEMALE = {}
+JOURNAL = { { "Forêt d'Elwynn", 1, nil, true }, { "Nettoyer le camp des kobolds", 2 }, { "Paladin", 1, nil, true }, { "Le serment de Forever", 2 } }
+function GetQuestLogIndexByID(q) return q == 990001 and 4 or nil end
+function GetQuestLogTitle(i) local l = JOURNAL[i] if l then return l[1], l[2], l[3], l[4] end end
+`, ADAPTATION, ROUTE, `
+local evt = HANDLERS[#HANDLERS]
+-- le joueur rend « Nettoyer le camp des kobolds » (7) à Frère Sammuel, qui lui offre la quête de Forever
+evt(nil, "QUEST_COMPLETE") ; evt(nil, "QUEST_TURNED_IN", 7)
+evt(nil, "QUEST_DETAIL") ; evt(nil, "QUEST_ACCEPTED", 4, 990001)
+local e = TT.db.quetesClasse[990001]
+local note = DERNIER
+-- une quête rangée sous une zone n'est pas une quête de classe
+evt(nil, "QUEST_ACCEPTED", 2, 990002)
+-- quête de classe du guerrier (apprise par un guerrier) jouée dans la route : elle sort de la copie du paladin
+TT.db.quetesClasse[990003] = { titre = "Épreuve du guerrier de Forever", requis = 3, classes = { WARRIOR = true }, races = { Human = true },
+  donneur = { nom = "Llane Beshere", map = 1429, x = 50.2, y = 42.3 } }
+table.insert(ROUTE.steps, 6, { accept = { 990003 }, map = 1429 })
+local g = TT.Adaptation.Adapter(ROUTE, "PALADIN", PK)
+local l = {}
+for _, s in ipairs(g.steps) do for _, k in ipairs({ "accept", "turnin" }) do if s[k] then l[#l + 1] = k .. ":" .. table.concat(s[k], ",") end end end
+return table.concat({ e.titre, tostring(e.prealable), e.donneur.nom, tostring(e.requis), tostring(e.classes.PALADIN), tostring(TT.db.quetesClasse[990002]),
+  note, table.concat(l, " ") }, "§")`);
+    const [titre, prealable, donneur, requis, paladin, autre, note, etapes] = r.split("§");
+    expect(titre).toBe("Le serment de Forever");
+    expect(prealable).toBe("7");
+    expect(donneur).toBe("Frère Sammuel");
+    expect(requis).toBe("2");
+    expect(paladin).toBe("true");
+    expect(autre).toBe("nil");
+    expect(note).toContain("Quête de classe notée : « Le serment de Forever »");
+    const l = etapes.split(" ");
+    expect(l.indexOf("accept:990001")).toBeGreaterThan(l.findIndex((x) => x === "turnin:7"));
+    expect(etapes).not.toContain("990003");
+  });
 });

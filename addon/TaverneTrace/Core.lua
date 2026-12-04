@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.7.0"
+TT.version = "1.7.1"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /tt diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -1002,6 +1002,7 @@ local function helpLines()
         "/tt supprimer <n° ou nom> — supprimer une route",
         "/tt vider — effacer toutes les routes et leurs journaux (puis /tt vider confirmer)",
         "/tt classes [n°] — ce que la route donne aux autres classes de sa race (quêtes de classe ajoutées / retirées)",
+        "/tt quetes — quêtes de classe de Forever apprises en jeu (absentes de la base de TaverneRoutes)",
         "/tt statut — état de l'enregistrement",
         "/tt diag — diagnostic : événements reçus, étapes, journal, erreurs notées",
         "/tt niveaux — enregistrer ou non les montées de niveau",
@@ -1064,6 +1065,8 @@ SlashCmdList.TAVERNETRACE = function(input)
         TT:LoadRoute(arg ~= "" and arg or nil)
     elseif cmd == "export" or cmd == "exporter" then
         TT:Export(arg ~= "" and arg or nil)
+    elseif cmd == "quetes" or cmd == "quêtes" then
+        if TT.ListerQuetesClasse then TT:ListerQuetesClasse() end
     elseif cmd == "classes" then
         TT:BilanClasses(arg ~= "" and arg or nil)
     elseif cmd == "vider" then
@@ -1144,6 +1147,7 @@ local function QuestIdFrom(a1, a2)
         return a
     end
 end
+TT.QuestIdFrom = QuestIdFrom
 
 -- Quêtes du journal : identifiant → { complete, objectifs avancés }
 local function LireJournal()

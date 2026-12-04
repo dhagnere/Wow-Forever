@@ -78,10 +78,44 @@ function A.MaitreProche(trainers, map, x, y)
     return best
 end
 
+-- ---------------------------------------------------------------------------
+-- Base de quêtes : celle de TaverneRoutes, complétée par les quêtes de classe de Forever apprises en jeu
+-- ---------------------------------------------------------------------------
+
+local function Masque(classes)
+    local m = 0
+    for c in pairs(classes or {}) do m = m + (A.BITS_CLASSES[c] or 0) end
+    return m
+end
+
+--- Quête apprise → même forme qu'une entrée de PK.worldQuests.
+function A.Entree(e)
+    local d, r = e.donneur or {}, e.receveur or e.donneur or {}
+    return { e.niveau or e.requis or 1, e.requis or e.niveau or 1, 0, Masque(e.classes), {}, e.prealable and { e.prealable } or {},
+        d.map, d.x, d.y, d.nom, r.map or d.map, r.x or d.x, r.y or d.y, r.nom or d.nom, e.titre }
+end
+
+local cache = {}
+--- Base fusionnée, gardée tant que rien de neuf n'a été appris.
+function A.Base(PK, appris)
+    local W = PK and PK.worldQuests or {}
+    appris = appris or (TT.db and TT.db.quetesClasse) or {}
+    local n = 0
+    for _, e in pairs(appris) do n = n + 1 + (e.receveur and 1 or 0) + (e.prealable and 1 or 0) end
+    if cache.W == W and cache.appris == appris and cache.n == n then return cache.base end
+    local base = {}
+    for q, e in pairs(W) do base[q] = e end
+    for q, e in pairs(appris) do
+        if not W[q] and e.donneur and e.donneur.map then base[q] = A.Entree(e) end
+    end
+    cache.W, cache.appris, cache.n, cache.base = W, appris, n, base
+    return base
+end
+
 --- Copie de la route pour `classe` (jeton anglais du jeu : PALADIN…), d'après les données de TaverneRoutes.
 --- Rend la copie et le bilan { retirees, ajoutees, maitres }.
-function A.Adapter(g, classe, PK)
-    local W = PK and PK.worldQuests or {}
+function A.Adapter(g, classe, PK, appris)
+    local W = A.Base(PK, appris)
     local bitClasse = A.BITS_CLASSES[classe]
     local bitRace = A.BITS_RACES[g.race or ""]
     local copieG = copie(g)
@@ -282,4 +316,146 @@ function TT:BilanClasses(ref, discret)
         morceaux[#morceaux + 1] = t
     end
     self:Print("Pour les autres classes (quêtes de classe ajoutées / retirées) : " .. table.concat(morceaux, " · "))
+end
+
+-- ---------------------------------------------------------------------------
+-- Quêtes de classe apprises en jeu
+-- Une quête prise qui se range, dans le journal de quêtes, sous le nom de la classe du personnage est une quête de
+-- classe. Si TaverneRoutes ne la connaît pas (souvent une quête ajoutée par Forever), TaverneTrace la note pour tout le
+-- compte : titre, niveau, classe et race, donneur et receveur (position du joueur quand il leur parle), et la quête
+-- rendue au même PNJ juste avant (sa quête préalable probable). Les routes adaptées la proposent ensuite aux autres
+-- personnages de cette classe ; une quête de Forever d'une autre classe sort aussi de leurs copies.
+-- ---------------------------------------------------------------------------
+
+local offre, rendre, dernierRendu -- moments utiles : fenêtre de quête offerte, fenêtre de récompense, dernier rendu
+
+local function Maintenant() return (GetTime and GetTime()) or 0 end
+
+local function NomPnj()
+    for _, u in ipairs({ "questnpc", "npc", "target" }) do
+        local n = UnitExists and UnitExists(u) and UnitName(u)
+        if n then return n end
+    end
+end
+
+local function Ici()
+    if TT.Position then
+        local map, x, y = TT.Position("player")
+        if map then return map, x, y end
+    end
+end
+
+--- Nom de l'en-tête du journal sous lequel la quête est rangée (zone, ou classe pour une quête de classe).
+function A.EnTete(qid)
+    local idx = GetQuestLogIndexByID and GetQuestLogIndexByID(qid)
+    if (not idx or idx == 0) and C_QuestLog and C_QuestLog.GetLogIndexForQuestID then idx = C_QuestLog.GetLogIndexForQuestID(qid) end
+    if not idx or idx == 0 or not GetQuestLogTitle then return nil end
+    local titre, niveau = GetQuestLogTitle(idx)
+    for i = idx - 1, 1, -1 do
+        local t, _, _, enTete = GetQuestLogTitle(i)
+        if enTete then return t, titre, niveau end
+    end
+    return nil, titre, niveau
+end
+
+local function EstNomDeClasse(texte, classe)
+    if not texte then return false end
+    texte = texte:lower()
+    for _, t in ipairs({ LOCALIZED_CLASS_NAMES_MALE, LOCALIZED_CLASS_NAMES_FEMALE }) do
+        if t and t[classe] and t[classe]:lower() == texte then return true end
+    end
+    return false
+end
+
+local function Reproposer()
+    for _, g in pairs(TT.db and TT.db.routes or {}) do pcall(TT.RegisterGuide, TT, g) end
+end
+
+function A.QueteAcceptee(qid)
+    local PK = _G.TaverneRoutes
+    if not qid or (PK and PK.worldQuests and PK.worldQuests[qid]) then return end
+    local classe = UnitClass and select(2, UnitClass("player"))
+    local enTete, titre, niveau = A.EnTete(qid)
+    if not (classe and EstNomDeClasse(enTete, classe)) then return end
+    TT.db.quetesClasse = TT.db.quetesClasse or {}
+    local e = TT.db.quetesClasse[qid]
+    local neuve = not e
+    e = e or { classes = {}, races = {} }
+    e.titre = titre or e.titre or (TT.QuestName and TT.QuestName(qid))
+    e.niveau = tonumber(niveau) or e.niveau
+    local lvl = UnitLevel and UnitLevel("player")
+    if lvl and (not e.requis or lvl < e.requis) then e.requis = lvl end
+    e.classes[classe] = true
+    local race = UnitRace and select(2, UnitRace("player"))
+    if race then e.races[race] = true end
+    local t = Maintenant()
+    if not e.donneur then
+        if offre and t - offre.t < 120 and (not offre.q or offre.q == qid) then
+            e.donneur = { nom = offre.nom, map = offre.map, x = offre.x, y = offre.y }
+        else
+            local map, x, y = Ici()
+            if map then e.donneur = { nom = NomPnj(), map = map, x = x, y = y } end
+        end
+    end
+    if not e.prealable and dernierRendu and t - dernierRendu.t < 180 and e.donneur and dernierRendu.nom and dernierRendu.nom == e.donneur.nom then
+        e.prealable = dernierRendu.id
+    end
+    e.vu = time and time() or nil
+    TT.db.quetesClasse[qid] = e
+    if neuve then
+        local nom = LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[classe] or classe
+        TT:Print(("Quête de classe notée : « %s » (%s). Les routes adaptées la proposeront aux autres personnages de cette classe."):format(e.titre or qid, nom))
+        Reproposer()
+    end
+end
+
+function A.QueteRendue(qid)
+    local t = Maintenant()
+    local r = (rendre and t - rendre.t < 120 and (not rendre.q or rendre.q == qid)) and rendre or nil
+    dernierRendu = { id = qid, nom = r and r.nom or NomPnj(), t = t }
+    local e = TT.db and TT.db.quetesClasse and TT.db.quetesClasse[qid]
+    if e and not e.receveur then
+        if r then e.receveur = { nom = r.nom, map = r.map, x = r.x, y = r.y }
+        else
+            local map, x, y = Ici()
+            if map then e.receveur = { nom = NomPnj(), map = map, x = x, y = y } end
+        end
+        Reproposer()
+    end
+end
+
+local veille = CreateFrame and CreateFrame("Frame")
+if veille then
+    for _, ev in ipairs({ "QUEST_DETAIL", "QUEST_COMPLETE", "QUEST_ACCEPTED", "QUEST_TURNED_IN" }) do pcall(veille.RegisterEvent, veille, ev) end
+    veille:SetScript("OnEvent", function(_, event, a1, a2)
+        if not TT.db then return end
+        local ok, err = pcall(function()
+            if event == "QUEST_DETAIL" or event == "QUEST_COMPLETE" then
+                local map, x, y = Ici()
+                local m = { nom = NomPnj(), map = map, x = x, y = y, q = GetQuestID and GetQuestID() or nil, t = Maintenant() }
+                if event == "QUEST_DETAIL" then offre = m else rendre = m end
+            elseif event == "QUEST_ACCEPTED" then
+                A.QueteAcceptee(TT.QuestIdFrom and TT.QuestIdFrom(a1, a2) or tonumber(a2) or tonumber(a1))
+            elseif event == "QUEST_TURNED_IN" then
+                A.QueteRendue(tonumber(a1))
+            end
+        end)
+        if not ok and TT.NoterErreur then TT:NoterErreur("QuetesClasse", err) end
+    end)
+end
+
+--- /tt quetes : les quêtes de classe apprises en jeu.
+function TT:ListerQuetesClasse()
+    local l = {}
+    for q, e in pairs(self.db.quetesClasse or {}) do l[#l + 1] = { q = q, e = e } end
+    table.sort(l, function(a, b) return (a.e.requis or 0) < (b.e.requis or 0) end)
+    if #l == 0 then self:Print("Aucune quête de classe apprise pour l'instant : elles se notent seules quand tu en prends une que TaverneRoutes ne connaît pas.") return end
+    self:Print(("%d quête(s) de classe apprise(s) en jeu :"):format(#l))
+    for _, x in ipairs(l) do
+        local cl = {}
+        for c in pairs(x.e.classes or {}) do cl[#cl + 1] = NomClasse(c) end
+        local ou = x.e.donneur and x.e.donneur.nom or "?"
+        DEFAULT_CHAT_FRAME:AddMessage(("  %d · %s (niv. %s, %s) · donneur : %s%s"):format(x.q, x.e.titre or "?", tostring(x.e.requis or "?"),
+            table.concat(cl, "/"), ou, x.e.receveur and "" or " · pas encore rendue"))
+    end
 end
