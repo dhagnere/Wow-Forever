@@ -6,7 +6,12 @@
  * - lieu : le nom du lieu au-dessus de la minicarte (texte doré ; l'heure, en blanc, est écartée par la couleur) ;
  * - niveau : le chiffre du médaillon de niveau, sous le portrait du personnage ;
  * - nom : le nom du personnage, sur son cadre (« Jobwow Thesham ») ;
- * - cible : la barre de vie de la cible (verte quand une cible est prise : combat ou PNJ).
+ * - cible : la barre de vie de la cible (verte quand une cible est prise : combat ou PNJ) ;
+ * - etape : la fenêtre d'étape de TaverneRoutes, toujours à cet endroit (demandé par Jobwow le 04/12/2026, pour la
+ *   surveillance) : point d'ancrage TOP de l'écran, décalée de +464 à droite et de 45 vers le bas, 360 de large, 414 de
+ *   haut au plus (sauvegarde de TaverneRoutes : `ui.point`, `ui.width`, `ui.maxHeight`, échelle 1). Interface à un point
+ *   par pixel en 2560 × 1080 (le suivi des quêtes est placé à x = 2180, ce qui n'est possible qu'à cette échelle) ;
+ *   la fenêtre grandit vers le bas selon l'étape, d'où la hauteur maximale. Verrouillable en jeu par /tr lock.
  */
 export interface Zone { x: number; y: number; w: number; h: number }
 
@@ -18,6 +23,7 @@ export const ANALYSE_VIDEO = {
     niveau: { x: 582, y: 852, w: 36, h: 36 },
     nom: { x: 650, y: 822, w: 130, h: 20 },
     cible: { x: 1425, y: 840, w: 115, h: 14 },
+    etape: { x: 1564, y: 45, w: 360, h: 414 },
   } satisfies Record<string, Zone>,
   /**
    * Centre de l'image (sans l'interface, dont les icônes restent en couleur), réduit, pour la couleur : en esprit,
