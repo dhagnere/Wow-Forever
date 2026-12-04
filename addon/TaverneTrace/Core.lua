@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.7.7"
+TT.version = "1.7.8"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /tt diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -685,6 +685,9 @@ function TT:Stop(charger)
         return
     end
     local guide = self:BuildGuide(rec)
+    -- couverture de la faction avant la nouvelle route, pour dire ensuite ce qu'elle ajoute
+    local A = self.Adaptation
+    local avant = A and A.Couverture and select(2, pcall(A.Couverture, self.db.routes, A.FactionDe(guide)))
     self.db.routes[guide.id] = guide
     self:RechainerEtNommer()
     if self.GarderJournal then self:GarderJournal(rec, guide.id) end
@@ -697,6 +700,7 @@ function TT:Stop(charger)
     self:Print(("Route « %s » enregistrée : %d étapes."):format(guide.name, #guide.steps))
     if self.db.nommer ~= false and self.OuvrirRenommer then self:OuvrirRenommer(guide.id) end
     if self.BilanClasses then pcall(self.BilanClasses, self, guide.id, true) end
+    if type(avant) == "table" and self.AnnoncerApport then pcall(self.AnnoncerApport, self, avant, guide) end
     if charger then
         -- /tt stop charger : la route s'ouvre aussitôt dans TaverneRoutes, à sa première étape
         self:LoadRoute(guide.id)

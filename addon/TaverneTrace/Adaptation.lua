@@ -554,6 +554,61 @@ function A.Couverture(routes, faction)
     return out
 end
 
+--- Ce qu'une nouvelle route apporte à la couverture : comparaison avant / après (A.Couverture), en phrases courtes.
+function A.Apport(avant, apres)
+    local out = {}
+    local RANG = { manque = 0, adaptee = 1, jouee = 2 }
+    local idx = {}
+    for _, x in ipairs(avant.races or {}) do idx[x.race] = x end
+    for _, x in ipairs(apres.races or {}) do
+        local a = idx[x.race] or { etat = "manque", jusqua = 0 }
+        local nom = NOMS_RACES[x.race] or x.race
+        if RANG[x.etat] > RANG[a.etat] then
+            out[#out + 1] = ("%s : départ %s"):format(nom, x.etat == "jouee" and "joué" or "servi par adaptation")
+        elseif x.etat ~= "manque" and x.jusqua > a.jusqua then
+            out[#out + 1] = ("%s : départ prolongé jusqu'au niveau %d"):format(nom, x.jusqua)
+        end
+    end
+    local function niveaux(c)
+        local n = {}
+        for _, t in ipairs(c.communes or {}) do for l = t[1], t[2] do n[l] = true end end
+        return n
+    end
+    local na, nb = niveaux(avant), niveaux(apres)
+    local tranches, debut = {}, nil
+    for l = 1, 61 do
+        local neuf = nb[l] and not na[l]
+        if neuf and not debut then debut = l end
+        if not neuf and debut then
+            tranches[#tranches + 1] = debut == l - 1 and tostring(debut) or (debut .. "-" .. (l - 1))
+            debut = nil
+        end
+    end
+    if #tranches > 0 then out[#out + 1] = "routes communes : " .. table.concat(tranches, ", ") .. " en plus" end
+    local nouvelles = {}
+    for c in pairs(apres.jouees or {}) do
+        if not (avant.jouees or {})[c] then nouvelles[#nouvelles + 1] = NomClasse(c) end
+    end
+    table.sort(nouvelles)
+    if #nouvelles > 0 then out[#out + 1] = "première route jouée en " .. table.concat(nouvelles, ", ") end
+    return out
+end
+
+--- Faction d'une route (ou du personnage)
+function A.FactionDe(g)
+    return (g and (g.faction or A.FACTION_RACE[g.race or ""])) or (UnitFactionGroup and UnitFactionGroup("player")) or "Alliance"
+end
+
+--- À l'arrêt d'un enregistrement : ce que la route ajoute, dans le chat (rien si elle n'ajoute rien)
+function TT:AnnoncerApport(avant, g)
+    if not (avant and g) then return end
+    local apres = A.Couverture(self.db.routes, avant.faction)
+    local l = A.Apport(avant, apres)
+    if #l > 0 then
+        self:Print("Couverture " .. avant.faction .. " : " .. table.concat(l, " · ") .. ". /tt couverture pour le détail.")
+    end
+end
+
 --- /tt couverture [alliance|horde] : ce que les routes enregistrées couvrent, et quoi enregistrer ensuite.
 function TT:Couverture(arg)
     local faction = (arg or ""):lower():find("^h") and "Horde" or (arg or ""):lower():find("^a") and "Alliance"

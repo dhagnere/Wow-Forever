@@ -57,7 +57,9 @@ entière, même si elle passe par plusieurs cartes, et d'une quête proposée da
 est gardée. `/tt classes` compte ces détours. Une route de zone de départ n'en a pas : ses quêtes de classe se donnent sur
 place. `/tt couverture` (ou `/tt couverture horde`) dit, pour la faction, quelles races ont leur route de départ (jouée,
 servie par adaptation ou à enregistrer), quelles tranches de niveaux communes sont faites et lesquelles manquent jusqu'au
-niveau 60, et quelles classes enregistrer à part (chasseur pour le familier, démoniste pour les démons).
+niveau 60, et quelles classes enregistrer à part (chasseur pour le familier, démoniste pour les démons). Depuis la 1.7.8, le bouton « Couverture » de « Mes routes »
+fait la même chose, et à l'arrêt d'un enregistrement l'addon dit ce que la route vient d'ajouter, par exemple « Gnome :
+départ servi par adaptation · routes communes : 19-24 en plus · première route jouée en Guerrier ».
 
 **Sauvegarde allégée (1.7.4).** Des guides lus dans la fenêtre du guide suivi, TaverneTrace ne garde que les guides de
 la faction du personnage (groupes marqués « (A) » ou « (H) » : montée de niveau, avec ou sans donjons, quêtes de

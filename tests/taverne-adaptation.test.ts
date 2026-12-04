@@ -277,4 +277,19 @@ return table.concat({ table.concat(races, ","), table.concat(f, ","), table.conc
     expect(apart).toBe("HUNTER,WARLOCK");
     expect(adaptees).toBe("DRUID,MAGE,PALADIN,PRIEST,ROGUE,WARRIOR");
   });
+
+  it("dit à l'arrêt d'un enregistrement ce que la nouvelle route ajoute", () => {
+    const r = executer(JEU, ADAPTATION, `
+LOCALIZED_CLASS_NAMES_MALE.SHAMAN = "Chaman"
+local routes = { a = { race = "Dwarf", classe = "SHAMAN", faction = "Alliance", minLevel = 12, maxLevel = 18, steps = { { map = 1432 } } } }
+local avant = TT.Adaptation.Couverture(routes, "Alliance")
+routes.b = { race = "Gnome", classe = "WARRIOR", faction = "Alliance", minLevel = 1, maxLevel = 10, steps = { { map = 1426 } } }
+routes.c = { race = "Gnome", classe = "WARRIOR", faction = "Alliance", minLevel = 16, maxLevel = 24, steps = { { map = 1437 } } }
+local l1 = TT.Adaptation.Apport(avant, TT.Adaptation.Couverture(routes, "Alliance"))
+local rien = TT.Adaptation.Apport(avant, avant)
+return table.concat(l1, " | ") .. "§" .. #rien`);
+    const [l1, rien] = r.split("§");
+    expect(l1).toBe("Nain : départ servi par adaptation | Gnome : départ joué | routes communes : 19-24 en plus | première route jouée en Guerrier");
+    expect(rien).toBe("0");
+  });
 });
