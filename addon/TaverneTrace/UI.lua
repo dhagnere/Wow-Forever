@@ -464,6 +464,9 @@ local function creerFenetreRoutes()
     frame.title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     frame.title:SetPoint("TOP", 0, -16)
     frame.title:SetText("Mes routes")
+    -- feuille de route : les six parties du guide pour ce personnage (Parties.lua)
+    local feuille = bouton(frame, "Feuille de route", 130, function() TT:OuvrirFeuille() end)
+    feuille:SetPoint("TOPRIGHT", -20, -14)
 
     -- bandeau : l'enregistrement en cours n'est pas encore une route
     frame.enCours = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -609,3 +612,98 @@ function TT:OuvrirRoutes(filtre)
     routesFrame.filtre:SetText(filtre or "")
     self:RafraichirRoutes()
 end
+
+---------------------------------------------------------------------------
+-- Feuille de route : une ligne par partie du guide, la meilleure route pour ce personnage, un bouton pour la charger
+---------------------------------------------------------------------------
+
+local feuilleFrame
+
+local function creerFeuille()
+    local f = CreateFrame("Frame", "TaverneTraceFeuilleFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    f:SetSize(640, 330)
+    f:SetPoint("CENTER", 0, 40)
+    f:SetFrameStrata("DIALOG")
+    f:SetClampedToScreen(true)
+    f:EnableMouse(true)
+    f:SetMovable(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    if f.SetBackdrop then
+        f:SetBackdrop({
+            bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+            edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+            tile = true, tileSize = 32, edgeSize = 32,
+            insets = { left = 11, right = 12, top = 12, bottom = 11 },
+        })
+    end
+    f.titre = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    f.titre:SetPoint("TOP", 0, -16)
+    f.sous = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.sous:SetPoint("TOP", 0, -38)
+    f.lignes = {}
+    for k = 1, 6 do
+        local y = -58 - (k - 1) * 38
+        local l = {}
+        l.partie = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        l.partie:SetPoint("TOPLEFT", 22, y)
+        l.partie:SetWidth(170)
+        l.partie:SetJustifyH("LEFT")
+        l.route = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        l.route:SetPoint("TOPLEFT", 196, y)
+        l.route:SetWidth(330)
+        l.route:SetJustifyH("LEFT")
+        l.etat = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        l.etat:SetPoint("TOPLEFT", 196, y - 14)
+        l.etat:SetWidth(330)
+        l.etat:SetJustifyH("LEFT")
+        l.bouton = bouton(f, "Charger", 80, function() TT:ChargerPartie(k) if f.rafraichir then f.rafraichir() end end)
+        l.bouton:SetPoint("TOPRIGHT", -20, y + 2)
+        f.lignes[k] = l
+    end
+    local fermer = bouton(f, "Fermer", 90, function() f:Hide() end)
+    fermer:SetPoint("BOTTOMRIGHT", -16, 14)
+    local couverture = bouton(f, "Couverture", 100, function() TT:Couverture() end)
+    couverture:SetPoint("RIGHT", fermer, "LEFT", -6, 0)
+    f:Hide()
+    return f
+end
+
+function TT:OuvrirFeuille()
+    feuilleFrame = feuilleFrame or creerFeuille()
+    local f = feuilleFrame
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    local race = UnitRace and select(2, UnitRace("player"))
+    local classe = UnitClass and select(2, UnitClass("player"))
+    local P = self.Parties
+    if not (P and P.FeuilleDeRoute) then return end
+    local function rafraichir()
+        local lignes = P.FeuilleDeRoute(self.db.routes, faction, race, classe)
+        local faites = 0
+        for k, l in ipairs(lignes) do
+            local w = f.lignes[k]
+            if w then
+                local p = l.partie
+                w.partie:SetText(("%d. %s |cff999999%d-%d|r"):format(k, p.nom, p.min, p.max))
+                if l.route then
+                    faites = faites + 1
+                    w.route:SetText(l.route.name or l.route.id)
+                    w.etat:SetText(l.etat == "toi" and "|cff66dd66jouée par toi|r"
+                        or ("|cffe8c890jouée par " .. (self.Personnage and self.Personnage(l.route) or "un autre personnage") .. ", adaptée à ton personnage|r"))
+                    w.bouton:Enable()
+                else
+                    w.route:SetText("|cff999999—|r")
+                    w.etat:SetText("|cffff8866" .. (l.conseil or "à enregistrer") .. "|r")
+                    w.bouton:Disable()
+                end
+            end
+        end
+        f.titre:SetText("Feuille de route — " .. tostring(faction))
+        f.sous:SetText(("%d partie(s) sur 6 ont une route pour ce personnage. Charger : reprise à la bonne étape dans TaverneRoutes."):format(faites))
+    end
+    f.rafraichir = rafraichir
+    rafraichir()
+    f:Show()
+end
+

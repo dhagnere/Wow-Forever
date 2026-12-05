@@ -185,3 +185,80 @@ function P.Couverture(routes, faction)
     for k = 1, #plan do if faites[k] then n = n + 1 end end
     return { faites = faites, n = n, total = #plan }
 end
+
+---------------------------------------------------------------------------
+-- Feuille de route : une ligne par partie, avec la meilleure route enregistrée pour le personnage connecté
+---------------------------------------------------------------------------
+
+local NOMS_ZONES_DEPART_RACE = {
+    Human = "Forêt d'Elwynn", Dwarf = "Dun Morogh", Gnome = "Dun Morogh", NightElf = "Teldrassil",
+    Orc = "Durotar", Troll = "Durotar", Tauren = "Mulgore", Scourge = "Clairières de Tirisfal", Skyborne = "Île de Zéphras",
+}
+local NOMS_LIAISON = { [1436] = "Marche de l'Ouest", [1432] = "Loch Modan", [1439] = "Sombrivage", [1413] = "Les Tarides", [1421] = "Forêt des Pins argentés" }
+
+--- Conseil pour une partie sans route
+function P.Conseil(k, race)
+    if k == 1 then return "à enregistrer : départ de " .. (NOMS_ZONES_DEPART_RACE[race or ""] or "ta zone de départ") end
+    if k == 2 then
+        local l = NOMS_LIAISON[P.LIAISON[race or ""] or 0]
+        return "à enregistrer : liaison " .. (l and ("par " .. l) or "de ta race")
+    end
+    return "à enregistrer, de préférence avec un chasseur (route la plus simple à adapter)"
+end
+
+--- Lignes de la feuille de route : { rang, partie, route, etat = "toi" | "adaptee" | nil, conseil }
+function P.FeuilleDeRoute(routes, faction, race, classe)
+    local plan = P.PLAN[faction or ""]
+    if not plan then return {} end
+    local lignes = {}
+    for k, part in ipairs(plan) do
+        local meilleur, note
+        for _, g in pairs(routes or {}) do
+            local debut, fin = P.PartieDe(g)
+            if debut and Faction(g) == faction and debut <= k and k <= fin then
+                local races = RacesDe(g)
+                if not race or #races == 0 or Dans(races, race) then
+                    local premiere
+                    for _, st in ipairs(g.steps or {}) do if st.map then premiere = st.map break end end
+                    local n = (g.race == race and g.classe == classe) and 0 or (g.classe == classe) and 1 or (g.race == race) and 2 or 3
+                    if k == 2 and race and premiere ~= P.LIAISON[race] then n = n + 4 end -- la liaison de sa race d'abord
+                    local t = TT.DateRoute and TT.DateRoute(g) or 0
+                    if not meilleur or n < note or (n == note and t > (TT.DateRoute and TT.DateRoute(meilleur) or 0)) then
+                        meilleur, note = g, n
+                    end
+                end
+            end
+        end
+        lignes[#lignes + 1] = {
+            rang = k, partie = part, route = meilleur,
+            etat = meilleur and ((meilleur.race == race and meilleur.classe == classe) and "toi" or "adaptee") or nil,
+            conseil = not meilleur and P.Conseil(k, race) or nil,
+        }
+    end
+    return lignes
+end
+
+--- Charger la route d'une partie dans TaverneRoutes
+function TT:ChargerPartie(k)
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    local race = UnitRace and select(2, UnitRace("player"))
+    local classe = UnitClass and select(2, UnitClass("player"))
+    local l = P.FeuilleDeRoute(self.db.routes, faction, race, classe)[tonumber(k) or 0]
+    if not l then self:Print("Partie inconnue : de 1 à 6.") return end
+    if not l.route then self:Print(("Partie %d : %s."):format(l.rang, l.conseil)) return end
+    self:LoadRoute(l.route.id)
+end
+
+--- /trace feuille : la feuille de route dans le chat (la fenêtre s'ouvre depuis « Mes routes »)
+function TT:FeuilleDansLeChat()
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    local race = UnitRace and select(2, UnitRace("player"))
+    local classe = UnitClass and select(2, UnitClass("player"))
+    self:Print("Feuille de route " .. tostring(faction) .. " (/trace partie <n> pour charger) :")
+    for _, l in ipairs(P.FeuilleDeRoute(self.db.routes, faction, race, classe)) do
+        local p = l.partie
+        local t = l.route and ((l.route.name or l.route.id) .. (l.etat == "toi" and " — jouée par toi" or (" — jouée par " .. (TT.Personnage and TT.Personnage(l.route) or "un autre personnage"))))
+            or l.conseil
+        self:Print(("  %d. %s (%d-%d) : %s"):format(l.rang, p.nom, p.min, p.max, t))
+    end
+end

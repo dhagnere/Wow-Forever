@@ -79,7 +79,10 @@ troll et le tauren, Forêt des Pins argentés pour le mort-vivant), puis quatre 
 enregistres ; la route prend son rang dans son nom (« Partie 3 · Les Carmines → Bois de la Pénombre · 20-27 »). Dans
 TaverneRoutes, une partie mène d'elle-même à la suivante, même jouée par un autre de tes personnages : un gnome mage
 passe du départ de Dun Morogh à la liaison du Loch Modan, puis à la partie 20-30. `/trace couverture` montre les parties
-faites. Les morceaux d'une même séance de jeu enchaînés s'appellent maintenant « séances » (« · 3 séances »).
+faites. Les morceaux d'une même séance de jeu enchaînés s'appellent maintenant « séances » (« · 3 séances »). Depuis la 1.8.1, le bouton « Feuille de
+route » (en haut de « Mes routes », ou `/trace feuille`) montre les six parties pour ton personnage : la meilleure route
+enregistrée pour chacune (jouée par toi, ou par un autre personnage et adaptée), sinon ce qu'il reste à enregistrer ; le
+bouton « Charger » de chaque ligne la lance dans TaverneRoutes à la bonne étape (`/trace partie 3` fait de même).
 
 **Sauvegarde allégée (1.7.4).** Des guides lus dans la fenêtre du guide suivi, TaverneTrace ne garde que les guides de
 la faction du personnage (groupes marqués « (A) » ou « (H) » : montée de niveau, avec ou sans donjons, quêtes de

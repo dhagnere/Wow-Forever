@@ -91,4 +91,32 @@ return gnome .. "|" .. humain .. "|" .. cp.n .. "/" .. cp.total`);
     expect(humain).toBe("trace-marche");
     expect(couverture).toBe("3/6");
   });
+
+  it("donne la feuille de route du personnage : la meilleure route par partie, sinon le conseil", () => {
+    const r = executer(JEU, ADDON, `
+local routes = {
+  dun = R("trace-dun", "Dwarf", "SHAMAN", 1426, 1, 11, 10),
+  marche = R("trace-marche", "Human", "HUNTER", 1436, 11, 20, 20),
+  loch = R("trace-loch", "Dwarf", "SHAMAN", 1432, 11, 20, 30),
+  loch2 = R("trace-loch2", "Gnome", "MAGE", 1432, 12, 19, 5),
+  carm = R("trace-carm", "Human", "HUNTER", 1433, 20, 29, 40),
+}
+local function feuille(race, classe)
+  local l = {}
+  for _, x in ipairs(TT.Parties.FeuilleDeRoute(routes, "Alliance", race, classe)) do
+    l[#l + 1] = x.route and (x.route.id .. ":" .. x.etat) or ("-" .. x.conseil)
+  end
+  return table.concat(l, ";")
+end
+return feuille("Gnome", "MAGE") .. "|" .. feuille("NightElf", "DRUID")`);
+    const [gnome, elfe] = r.split("|");
+    expect(gnome.split(";")).toEqual([
+      "trace-dun:adaptee", "trace-loch2:toi", "trace-carm:adaptee",
+      "-à enregistrer, de préférence avec un chasseur (route la plus simple à adapter)",
+      "-à enregistrer, de préférence avec un chasseur (route la plus simple à adapter)",
+      "-à enregistrer, de préférence avec un chasseur (route la plus simple à adapter)",
+    ]);
+    // l'elfe n'a ni départ (Teldrassil) ni sa liaison (Sombrivage) : la liaison la plus récente lui sert en attendant
+    expect(elfe.split(";").slice(0, 3)).toEqual(["-à enregistrer : départ de Teldrassil", "trace-loch:adaptee", "trace-carm:adaptee"]);
+  });
 });

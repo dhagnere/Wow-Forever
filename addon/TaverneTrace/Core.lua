@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.8.0"
+TT.version = "1.8.1"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /trace diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -1221,6 +1221,7 @@ local function helpLines()
         "/trace vider — effacer toutes les routes et leurs journaux (puis /trace vider confirmer)",
         "/trace classes [n°] — ce que la route donne aux autres classes et aux autres races (quêtes ajoutées / retirées)",
         "/trace couverture [alliance|horde] — races, niveaux et classes couverts par tes routes, et quoi enregistrer ensuite",
+        "/trace feuille — feuille de route : les six parties du guide et la meilleure route pour ce personnage ; /trace partie <n> la charge",
         "/trace quetes — quêtes de classe de Forever apprises en jeu (absentes de la base de TaverneRoutes)",
         "/trace grouper oui|non — lire une route en plusieurs parties d'un seul tenant dans TaverneRoutes",
         "/trace rassembler 1 2 3 — rassembler plusieurs routes d'un même personnage en une seule (ou les cocher dans « Mes routes »)",
@@ -1295,6 +1296,10 @@ SlashCmdList.TAVERNETRACE = function(input)
         TT:BilanClasses(arg ~= "" and arg or nil)
     elseif cmd == "couverture" then
         TT:Couverture(arg)
+    elseif cmd == "feuille" then
+        if TT.OuvrirFeuille then TT:OuvrirFeuille() else TT:FeuilleDansLeChat() end
+    elseif cmd == "partie" then
+        TT:ChargerPartie(arg)
     elseif cmd == "grouper" then
         if arg == "non" or arg == "off" then TT.db.grouper = false else TT.db.grouper = nil end
         TT:ReproposerTout()
