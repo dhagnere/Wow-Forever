@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.7.9"
+TT.version = "1.7.10"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /trace diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -140,7 +140,15 @@ local function QuestName(id)
     end
     if GetQuestInfo then
         local ok, name = pcall(GetQuestInfo, id)
-        if ok and name then return name end
+        if ok and name and name ~= "" then return name end
+    end
+    -- quête absente du cache du jeu : la base de TaverneRoutes, puis TaverneRoutes lui-même (Questie, noms retenus)
+    local PK = rawget(_G, "TaverneRoutes")
+    local e = PK and PK.worldQuests and PK.worldQuests[id]
+    if e and type(e[15]) == "string" and e[15] ~= "" then return e[15] end
+    if PK and PK.GetQuestName then
+        local ok, name = pcall(PK.GetQuestName, PK, id)
+        if ok and type(name) == "string" and not name:find("#%d") then return name end
     end
 end
 

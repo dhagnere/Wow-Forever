@@ -64,15 +64,106 @@ function PK:IsObjectiveDone(q, rang)
     return finished and true or false
 end
 
--- Nom de quête : titre localisé du journal si possible, sinon le nom fourni par le guide
+-- Nom de quête, sans jamais afficher « Quête #61 » quand une source le connaît. Dans l'ordre :
+--   1. le journal de quêtes (titre localisé), 2. le cache du jeu (C_QuestLog), 3. le guide suivi, puis tous les guides
+--   chargés, 4. la base de TaverneRoutes (PK.worldQuests), 5. Questie (LibQuestieDB), 6. les quêtes de classe apprises
+--   par TaverneTrace, 7. les noms déjà vus, retenus pour tout le compte (TaverneRoutesDB.nomsQuetes).
+-- Un nom encore inconnu est demandé au jeu (RequestLoadQuestByID) ; la fenêtre se rafraîchit quand il arrive.
+local nomsVus = {}
+local demandes = {}
+
+local function NomValide(n)
+    return type(n) == "string" and n ~= "" and not n:find("^Quête #") and not n:find("^Quest #") and not n:find("^Misión #")
+end
+
+local function Retenir(q, n)
+    nomsVus[q] = n
+    if PK.db then
+        PK.db.nomsQuetes = PK.db.nomsQuetes or {}
+        PK.db.nomsQuetes[q] = n
+    end
+    return n
+end
+
+local function NomQuestie(q)
+    local lib = rawget(_G, "LibQuestieDB")
+    local Q = type(lib) == "table" and lib.Quest
+    if not (type(Q) == "table" and type(Q.Get) == "function") then return nil end
+    local ok, n = pcall(Q.Get, q, "name")
+    return ok and NomValide(n) and n or nil
+end
+
+local function NomDesGuides(self, q)
+    for _, g in pairs(self.guides or {}) do
+        local n = g.quests and g.quests[q]
+        if NomValide(n) then return L(n) end
+    end
+end
+
 function PK:GetQuestName(q)
-    if questLog[q] and questLog[q].title then return questLog[q].title end
-    if C_QuestLog and C_QuestLog.GetQuestInfo then
-        local ok, title = pcall(C_QuestLog.GetQuestInfo, q)
-        if ok and type(title) == "string" and title ~= "" then return title end
+    q = tonumber(q) or q
+    if questLog[q] and NomValide(questLog[q].title) then return Retenir(q, questLog[q].title) end
+    if nomsVus[q] then return nomsVus[q] end
+    if C_QuestLog then
+        for _, f in ipairs({ C_QuestLog.GetTitleForQuestID, C_QuestLog.GetQuestInfo }) do
+            if f then
+                local ok, title = pcall(f, q)
+                if ok and NomValide(title) then return Retenir(q, title) end
+            end
+        end
     end
     local g = self.currentGuide
-    return (g and g.quests and g.quests[q] and L(g.quests[q])) or LF("Quête #%d", q)
+    local n = g and g.quests and g.quests[q]
+    if NomValide(n) then return Retenir(q, L(n)) end
+    local e = self.worldQuests and self.worldQuests[q]
+    if e and NomValide(e[15]) then return Retenir(q, L(e[15])) end
+    n = NomDesGuides(self, q) or NomQuestie(q)
+    if n then return Retenir(q, n) end
+    local appris = rawget(_G, "TaverneTraceDB")
+    appris = type(appris) == "table" and appris.quetesClasse and appris.quetesClasse[q]
+    if appris and NomValide(appris.titre) then return Retenir(q, appris.titre) end
+    if self.db and self.db.nomsQuetes and NomValide(self.db.nomsQuetes[q]) then
+        nomsVus[q] = self.db.nomsQuetes[q]
+        return nomsVus[q]
+    end
+    if type(q) == "number" and not demandes[q] and C_QuestLog and C_QuestLog.RequestLoadQuestByID then
+        demandes[q] = true
+        pcall(C_QuestLog.RequestLoadQuestByID, q)
+    end
+    return LF("Quête #%d", tonumber(q) or 0)
+end
+
+-- Nom demandé au jeu arrivé : on l'affiche
+-- (cadre à part : sur un client qui ne connaît pas l'événement, l'inscription échoue sans rien casser)
+if CreateFrame and C_QuestLog and C_QuestLog.RequestLoadQuestByID then
+    local f = CreateFrame("Frame")
+    if pcall(f.RegisterEvent, f, "QUEST_DATA_LOAD_RESULT") then
+        f:SetScript("OnEvent", function(_, _, q, ok)
+            if ok and demandes[q] then
+                demandes[q] = nil
+                if PK.ScheduleRefresh then PK.ScheduleRefresh() end
+            end
+        end)
+    end
+end
+
+--- Quêtes des guides chargés dont aucune source ne connaît le nom (/tr quetes)
+function PK:QuetesSansNom()
+    local manque, vu = {}, {}
+    for _, g in pairs(self.guides or {}) do
+        for _, st in ipairs(g.steps or {}) do
+            for _, k in ipairs({ "accept", "complete", "turnin" }) do
+                for _, q in ipairs(st[k] or {}) do
+                    if not vu[q] then
+                        vu[q] = true
+                        if not NomValide(self:GetQuestName(q)) then manque[#manque + 1] = q end
+                    end
+                end
+            end
+        end
+    end
+    table.sort(manque, function(a, b) return (tonumber(a) or 0) < (tonumber(b) or 0) end)
+    return manque
 end
 
 -- Objectifs d'une quête du journal : liste de { text, done }

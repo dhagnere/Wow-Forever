@@ -523,3 +523,11 @@ que les alertes arrivent avant le contact.
 
 - Sens de rotation de la flèche.
 - Auto-accept sur les PNJ à plusieurs quêtes.
+
+## Noms des quêtes (1.5.3)
+
+Une étape affiche toujours le nom de la quête quand une source le connaît : journal de quêtes, cache du jeu, guide suivi
+et autres guides chargés, base de TaverneRoutes, Questie, quêtes de classe apprises par TaverneTrace. Chaque nom trouvé
+est retenu pour le compte. Un nom encore inconnu (« Quête #1234 ») est demandé au jeu et remplacé dès qu'il arrive.
+`/tr quetes` liste les quêtes des guides chargés qui n'ont toujours pas de nom.
+
