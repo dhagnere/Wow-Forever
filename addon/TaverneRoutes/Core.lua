@@ -2,7 +2,7 @@
 local ADDON, PK = ...
 TaverneRoutes = PK -- global, pour le debug (/dump TaverneRoutes) et les packs de guides externes
 
-PK.version = "1.5.3"
+PK.version = "1.5.4"
 PK.guides = {}
 PK.guideOrder = {}
 
@@ -444,6 +444,15 @@ SlashCmdList.TAVERNEROUTES = function(input)
     elseif cmd == "detect" or cmd == "detecter" or cmd == "détecter" then
         PK:Safe("detect", PK.ScanQuestLog, PK)
         PK:Safe("detect", PK.AutoSelectGuide, PK)
+    elseif cmd == "notes" then
+        -- conseils écrits en jeu par celui qui a joué la route : affichés sous l'étape, ou masqués
+        local a = (arg or ""):lower()
+        if a == "non" or a == "off" then PK.db.notesRoute = false
+        elseif a == "oui" or a == "on" then PK.db.notesRoute = nil
+        else PK.db.notesRoute = PK.db.notesRoute == false and nil or false end
+        PK:Print(PK.db.notesRoute == false and L("Conseils des routes masqués (/tr notes oui pour les revoir).")
+            or L("Conseils des routes affichés sous l'étape (/tr notes non pour les masquer)."))
+        if PK.Refresh then PK:Refresh() end
     elseif cmd == "quetes" or cmd == "quêtes" then
         -- quêtes des guides chargés dont aucune source ne donne le nom
         local manque = PK.QuetesSansNom and PK:QuetesSansNom() or {}

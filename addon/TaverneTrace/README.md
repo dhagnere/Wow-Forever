@@ -68,7 +68,8 @@ Raccourcis > TaverneTrace). Entrée enregistre, Maj+Entrée passe à la ligne, �
 directement. Chaque note garde la date, la position, la zone, le niveau et le personnage ; pendant un enregistrement, elle
 suit la route (étape en cours). Toutes vont aussi dans le carnet du compte : `/trace notes` les affiche, prêtes à copier,
 `/trace notes loup` filtre, `/trace notes effacer` vide le carnet. Les notes restent chez toi : elles ne partent pas sur le
-site.
+site. Écrite pendant un enregistrement, une note s'affiche aussi dans TaverneRoutes sous l'étape
+où tu l'as écrite (« Conseil de la route : … », `/tr notes non` pour les masquer).
 
 **Sauvegarde allégée (1.7.4).** Des guides lus dans la fenêtre du guide suivi, TaverneTrace ne garde que les guides de
 la faction du personnage (groupes marqués « (A) » ou « (H) » : montée de niveau, avec ou sans donjons, quêtes de

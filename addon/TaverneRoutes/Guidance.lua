@@ -131,6 +131,7 @@ local ICON = {
     ok = "Interface\\RaidFrame\\ReadyCheck-Ready",
     todo = "Interface\\RaidFrame\\ReadyCheck-Waiting",
     group = "Interface\\GroupFrame\\UI-Group-LeaderIcon",
+    note = "Interface\\Icons\\INV_Misc_Note_01",
 }
 local function icon(name, size) return "|T" .. ICON[name] .. ":" .. (size or 14) .. "|t" end
 PK.Icon = icon
@@ -228,6 +229,11 @@ function PK:BuildStepView(step, index)
     if step.danger then
         local danger = L(step.danger)
         alert(icon("skull", 14) .. " |cffff4040" .. danger .. "|r", "danger", danger)
+    end
+    -- remarque écrite en jeu à cette étape par celui qui a joué la route (/trace note de TaverneTrace)
+    if type(step.note) == "string" and step.note ~= "" and not (self.db and self.db.notesRoute == false) then
+        local t = LF("Conseil de la route : %s", step.note)
+        alert(icon("note", 14) .. " |cffe8c890" .. t .. "|r", "note", t)
     end
     local pq, parea
     if self.PendingObjective then pq, parea = self:PendingObjective(step) end

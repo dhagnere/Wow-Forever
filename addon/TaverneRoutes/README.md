@@ -531,3 +531,9 @@ et autres guides chargés, base de TaverneRoutes, Questie, quêtes de classe app
 est retenu pour le compte. Un nom encore inconnu (« Quête #1234 ») est demandé au jeu et remplacé dès qu'il arrive.
 `/tr quetes` liste les quêtes des guides chargés qui n'ont toujours pas de nom.
 
+## Conseils des routes (1.5.4)
+
+Une remarque écrite en jeu pendant l'enregistrement d'une route (`/trace note` de TaverneTrace) s'affiche sous l'étape où
+elle a été écrite : « Conseil de la route : le loup élite patrouille au nord ». Elle suit la route dans ses copies pour
+les autres classes et races. `/tr notes non` masque ces conseils, `/tr notes oui` les rend.
+

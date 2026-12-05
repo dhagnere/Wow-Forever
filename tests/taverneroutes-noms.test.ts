@@ -47,4 +47,26 @@ return table.concat({ PK:GetQuestName(61), PK:GetQuestName(96391), PK:GetQuestNa
       "777",
     ]);
   });
+
+  it("affiche sous l'étape la remarque écrite en jeu par celui qui a joué la route, sauf si on la masque", () => {
+    const r = executer(`
+C_Timer = { After = function() end }
+CreateFrame = function() return { RegisterEvent = function() end, SetScript = function() end } end
+local vide = function() return nil end
+PK = setmetatable({ L = function(s) return s end, LF = function(f, ...) return string.format(f, ...) end, On = function() end, db = {} },
+  { __index = function(t, k) if type(k) == "string" and k:match("^[A-Z]") then return vide end end })
+UnitLevel = function() return 5 end
+GetItemCooldown = function() return 0, 0 end
+`, `assert(load(${JSON.stringify(lire("Guidance.lua"))}, "Guidance.lua", "t", _ENV))("TaverneRoutes", PK)`, `
+local etape = { text = "Aller au lac", at = { 30, 40 }, map = 1426, note = "Le loup élite patrouille au nord" }
+local v = PK:BuildStepView(etape, 1)
+local avec = {}
+for _, a in ipairs(v.alertItems) do avec[#avec + 1] = a.kind .. "=" .. a.text end
+PK.db.notesRoute = false
+local sans = #PK:BuildStepView(etape, 1).alertItems
+return table.concat(avec, ";") .. "|" .. sans`);
+    const [avec, sans] = r.split("|");
+    expect(avec).toContain("note=Conseil de la route : Le loup élite patrouille au nord");
+    expect(Number(sans)).toBe(avec.split(";").length - 1);
+  });
 });

@@ -11,8 +11,8 @@ local MAX_UPCOMING = 3
 local frame
 
 local KIND_COLOR = { deathskip = C.danger, accept = C.gold, turnin = C.gold, fight = C.warn, hearth = C.accent, go = C.accent, level = C.info }
-local ALERT_COLOR = { danger = C.danger, warn = C.warn, info = C.info, group = C.group, ok = C.success, talent = C.accent }
-local ALERT_ICON = { danger = "skull", warn = "warn", info = "group", group = "group", ok = "ok", talent = "level" }
+local ALERT_COLOR = { danger = C.danger, warn = C.warn, info = C.info, group = C.group, ok = C.success, talent = C.accent, note = C.accent }
+local ALERT_ICON = { danger = "skull", warn = "warn", info = "group", group = "group", ok = "ok", talent = "level", note = "note" }
 
 -- compat : anciennes fonctions de police
 function PK:ApplyFonts()
