@@ -17,7 +17,7 @@
 -- Pas de journal de combat : sur WoW Forever, s'y inscrire bloque l'addon (réservé à l'interface de Blizzard).
 -- Les victoires se lisent sur la cible morte et dans les gains d'expérience.
 --
--- /tt journal : texte du journal (format TTJ1) à copier pour le site ; /tt journal off | on.
+-- /trace journal : texte du journal (format TTJ1) à copier pour le site ; /trace journal off | on.
 
 local ADDON, TT = ...
 
@@ -776,7 +776,7 @@ function TT:Journal(arg)
     end
     local texte, n = self:TexteJournal(rec)
     if not texte then
-        self:Print("Journal vide : démarre un enregistrement (/tt start) et joue.")
+        self:Print("Journal vide : démarre un enregistrement (/trace start) et joue.")
         return
     end
     self:ShowTextWindow(("Journal — %d entrées"):format(n), texte,

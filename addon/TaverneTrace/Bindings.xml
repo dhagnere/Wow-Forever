@@ -1,0 +1,5 @@
+<Bindings>
+	<Binding name="TAVERNETRACE_NOTE" header="TAVERNETRACE" category="ADDONS">
+		TaverneTrace_Note()
+	</Binding>
+</Bindings>

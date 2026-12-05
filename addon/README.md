@@ -6,7 +6,7 @@
 | `EternalProbe/` | Sonde de deuxième génération, remplace RouteProbe (`/ep`) | 0.10.1 : captures de la 0.8, trajets (`/ep trajet`), code à coller sur le site (`/ep export`, `/ep export depart` (zone de départ seule ; depuis la 0.11.1, `/ep export` donne la zone de départ gardée et la suite réunies, `/ep export commune` la suite seule)), titre des entraîneurs, grimoires achetés, nouveau niveau noté à la montée (`level|5|nouveau`) |
 | `RouteProbe/` | Ancienne sonde d'enregistrement, gardée pour référence | 0.6.0, version jouée au 13/11 |
 | `TaverneRoutes/` | Guide de leveling pas à pas (fenêtre, flèche, Shortest Path Forever, métiers, talents, équipement), addon de travail depuis le 26/11 (`/tr`) | 1.5.2 : secteurs de chaque objectif (Questie en jeu, puis `SecteursData_Forever.lua`), étapes d'un seul objectif (`obj`) et endroits relevés (`spots`) des routes TaverneTrace |
-| `TaverneTrace/` | Enregistreur de routes pour TaverneRoutes (`/tt`) | 1.5.0 : journal complet (`/tt journal`, format TTJ1, collé dans `/admin/journal/`), étapes tuer / ramasser / cliquer / parler, position des PNJ et des objets de quête |
+| `TaverneTrace/` | Enregistreur de routes pour TaverneRoutes (`/trace`) | 1.5.0 : journal complet (`/trace journal`, format TTJ1, collé dans `/admin/journal/`), étapes tuer / ramasser / cliquer / parler, position des PNJ et des objets de quête |
 
 Branche de travail : `dev-addon`. Chaque changement est relu puis fusionné dans `dev`.
 

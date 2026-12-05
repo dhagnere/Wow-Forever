@@ -7,7 +7,7 @@ import { nomLieu } from "./quetes";
 
 /**
  * Routes à valider (/admin/probe) : le texte que donne TaverneTrace (bouton « Site » de la fenêtre « Mes routes », ou
- * /tt site en jeu, format TTG1), lu, converti en parcours relevés (même format que content/parcours-releves.ts) et
+ * /trace site en jeu, format TTG1), lu, converti en parcours relevés (même format que content/parcours-releves.ts) et
  * vérifié avant publication. Ce sont ces routes qui alimentent les pages du guide de 1 à 60 ; l'ancien code d'EternalProbe
  * (« EP1: ») n'est plus importé depuis le 04/12/2026. Fonctions pures : la base est dans modules/veille/probe.
  */
@@ -34,12 +34,12 @@ export const TAILLE_MAX_ROUTE = 2_000_000;
 const nombre = (s: string | undefined) => (s !== undefined && s !== "nil" && s !== "" && Number.isFinite(Number(s)) ? Number(s) : null);
 const ACTIONS = new Set(["prendre", "faire", "rendre", "niveau"]);
 
-/** Lit le texte de /tt site. Lève une erreur au message lisible (texte coupé, autre texte collé…). */
+/** Lit le texte de /trace site. Lève une erreur au message lisible (texte coupé, autre texte collé…). */
 export function lireRouteTrace(texte: string): RouteTrace {
   const lignes = texte.replace(/\r/g, "").split("\n").map((l) => l.trim()).filter(Boolean);
   if (!lignes.length) throw new Error("Aucune route collée.");
   if (texte.length > TAILLE_MAX_ROUTE) throw new Error("Route trop longue : exportez-la en plusieurs morceaux.");
-  if (lignes[0] !== "TTG1") throw new Error("Ce n'est pas une route de TaverneTrace : le texte doit commencer par « TTG1 » (bouton « Site » de la fenêtre « Mes routes », ou /tt site en jeu).");
+  if (lignes[0] !== "TTG1") throw new Error("Ce n'est pas une route de TaverneTrace : le texte doit commencer par « TTG1 » (bouton « Site » de la fenêtre « Mes routes », ou /trace site en jeu).");
   const fin = lignes[lignes.length - 1].match(/^fin\|(\d+)$/);
   if (!fin || Number(fin[1]) !== lignes.length) throw new Error("Route incomplète : elle a été coupée au collage. Recopiez-la en entier (Ctrl+A puis Ctrl+C dans la fenêtre du jeu).");
   const r: RouteTrace = { route: "", raceFichier: "", classeFichier: "", faction: "", niveaux: null, debut: null, nom: "", quetes: new Map(), etapes: [] };

@@ -8,7 +8,7 @@
 --    classe : chaque guide est gardé pour le couple race-classe qui l'a lu.
 -- 2. Guide de classe pour TaverneRoutes : à chaque connexion, les guides lus par la classe du personnage sont
 --    mis au format de TaverneRoutes (prendre, faire, rendre, objectif seul, endroits, niveau, foyer, PNJ…),
---    enchaînés comme dans RXPGuides (champ « next ») et suivis comme route du personnage (/tt rxp suivre).
+--    enchaînés comme dans RXPGuides (champ « next ») et suivis comme route du personnage (/trace rxp suivre).
 -- 3. Suivi : pendant un enregistrement, chaque étape affichée par RXPGuides est notée avec l'heure et la position.
 --
 -- Les routes que tu enregistres sont les tiennes : ce sont les étapes faites en jeu. Ce qui en sort (export pour
@@ -730,7 +730,7 @@ local function Trouver(base, arg)
     return trouve
 end
 
-local AIDE = "/tt rxp lire | tout | liste | export [nom] | suivi | suivre | etapes | auto | oublier"
+local AIDE = "/trace rxp lire | tout | liste | export [nom] | suivi | suivre | etapes | auto | oublier"
 
 function TT:RestedXP(arg)
     local base = Base()
@@ -758,7 +758,7 @@ function TT:RestedXP(arg)
         local l = {}
         for k, f in pairs(base.guides) do l[#l + 1] = { k, f } end
         table.sort(l, function(a, b) return a[1] < b[1] end)
-        if #l == 0 then self:Print("Aucun guide lu : /tt rxp tout."); return end
+        if #l == 0 then self:Print("Aucun guide lu : /trace rxp tout."); return end
         for _, p in ipairs(l) do
             local f = p[2]
             self:Print(("%s — %d étapes (%s %s)"):format(NomGuide(f), #(f.etapes or {}), f.race or "", f.classe or ""))
@@ -769,7 +769,7 @@ function TT:RestedXP(arg)
             local g = RXPX.Courant()
             if g then f = RXPX.Lire(g) end
         end
-        if not f then self:Print("Guide introuvable : /tt rxp liste."); return end
+        if not f then self:Print("Guide introuvable : /trace rxp liste."); return end
         local texte, n = RXPX.Texte(f)
         self:ShowTextWindow(("%s — %d étapes"):format(NomGuide(f), n), texte,
             "Usage en jeu. Lignes : g| guide, e| étape, l| ligne d'étape, champs tels que lus.")

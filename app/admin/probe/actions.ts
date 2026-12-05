@@ -11,7 +11,7 @@ const PAGE = "/admin/probe/";
 const PORTEES: PorteeProbe[] = ["classe", "race", "faction"];
 const portee = (v: FormDataEntryValue | null): PorteeProbe | null => (PORTEES.includes(String(v) as PorteeProbe) ? (String(v) as PorteeProbe) : null);
 
-/** Route collée depuis TaverneTrace (/tt site, format TTG1) : lue, analysée, vérifiée, rangée « à valider ». Rien n'est publié à ce stade. */
+/** Route collée depuis TaverneTrace (/trace site, format TTG1) : lue, analysée, vérifiée, rangée « à valider ». Rien n'est publié à ce stade. */
 export async function importerRoute(f: FormData): Promise<void> {
   await exigerAdmin();
   let id: number;

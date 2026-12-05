@@ -208,7 +208,7 @@ function Fiche({ l, publies = [] }: { l: LigneProbe; publies?: ReleveProbe[] }) 
 }
 
 /**
- * Routes à valider : coller la route de TaverneTrace (/tt site, bouton « Site » de « Mes routes »), relire ce qui a été
+ * Routes à valider : coller la route de TaverneTrace (/trace site, bouton « Site » de « Mes routes »), relire ce qui a été
  * joué, publier. Une route publiée passe en tête de ses zones dans les pages du guide de 1 à 60, sans déploiement ;
  * « Retirer » rend l'ordre d'avant. Les guides déjà reçus d'EternalProbe restent listés (publiés ou non).
  */
@@ -221,7 +221,7 @@ export default async function AdminProbe({ searchParams }: Props) {
       <h1 style={{ marginTop: 0 }}>Routes à valider</h1>
       <p className="doux" style={{ maxWidth: 860 }}>
         Les routes enregistrées en jeu avec TaverneTrace alimentent les pages du guide de 1 à 60. En jeu : clic droit sur l&apos;icône de
-        TaverneTrace, puis bouton <strong>Site</strong> de la route (ou <code>/tt site 1</code>) ; Ctrl+A, Ctrl+C, collez ci-dessous, relisez et publiez.
+        TaverneTrace, puis bouton <strong>Site</strong> de la route (ou <code>/trace site 1</code>) ; Ctrl+A, Ctrl+C, collez ci-dessous, relisez et publiez.
         Avant chaque publication, le site vérifie que l&apos;ordre reste jouable (prendre, faire, rendre, quête préalable d&apos;abord) dans chaque guide concerné.
         Sous chaque route, « Ce que la route change dans le guide » montre, zone par zone, l&apos;ordre publié et l&apos;ordre avec cette route.
       </p>
@@ -232,7 +232,7 @@ export default async function AdminProbe({ searchParams }: Props) {
 
       <form action={importerRoute} className="formulaire" style={{ maxWidth: 820, marginBottom: 32 }}>
         <div className="champ">
-          <label htmlFor="route">Route ou chaîne de routes de TaverneTrace (bouton « Site » ou /tt site : départ et suites partent ensemble)</label>
+          <label htmlFor="route">Route ou chaîne de routes de TaverneTrace (bouton « Site » ou /trace site : départ et suites partent ensemble)</label>
           <textarea id="route" name="route" required rows={6} placeholder={"TTG1\nv|1.6.0\nr|trace-…"} style={{ fontFamily: "monospace", fontSize: 12 }} />
         </div>
         <button type="submit" className="btn btn-or">Importer la route</button>

@@ -79,6 +79,7 @@ local function createMinimapButton(key, defaultAngle, onClick, onRightClick)
             elseif TT.db.lastId then
                 GameTooltip:AddLine("Maj + clic : ouvrir la dernière route dans TaverneRoutes", 0.4, 1, 0.4)
             end
+            GameTooltip:AddLine("Ctrl + clic : écrire une note", 0.6, 0.85, 1)
             GameTooltip:AddLine("Clic droit : mes routes (exporter, charger, renommer)", 0.75, 0.75, 0.75)
         end
         GameTooltip:AddLine("Glisser : déplacer autour de la minicarte", 0.6, 0.6, 0.6)
@@ -125,7 +126,8 @@ function TT:BuildMinimapButtons()
 
     self.buttons.trace = createMinimapButton("trace", DEFAULT_ANGLES.trace,
         function()
-            if IsShiftKeyDown and IsShiftKeyDown() then self:StopEtCharger() else self:Toggle() end
+            if IsControlKeyDown and IsControlKeyDown() then self:OuvrirNote()
+            elseif IsShiftKeyDown and IsShiftKeyDown() then self:StopEtCharger() else self:Toggle() end
         end,
         function() self:OuvrirRoutes() end)
 
@@ -530,7 +532,7 @@ local function creerFenetreRoutes()
     frame.rassembler:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Rassembler les routes cochées", 1, 1, 1)
-        GameTooltip:AddLine("Une seule route, étapes dans l'ordre joué, niveaux de la plus basse à la plus haute, nommée par sa zone et ses niveaux (Dun Morogh · 1-11) : TaverneRoutes y ajoute la classe du personnage connecté. Même race et même classe. /tt separer la défait.", 0.8, 0.8, 0.8, true)
+        GameTooltip:AddLine("Une seule route, étapes dans l'ordre joué, niveaux de la plus basse à la plus haute, nommée par sa zone et ses niveaux (Dun Morogh · 1-11) : TaverneRoutes y ajoute la classe du personnage connecté. Même race et même classe. /trace separer la défait.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
     end)
     frame.rassembler:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -540,15 +542,17 @@ local function creerFenetreRoutes()
     couverture:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Couverture de ta faction", 1, 1, 1)
-        GameTooltip:AddLine("Dans le chat : le départ de chaque race (joué, servi par adaptation ou à enregistrer), les niveaux des routes communes faits et à faire, les classes à enregistrer à part. /tt couverture horde pour l'autre camp.", 0.8, 0.8, 0.8, true)
+        GameTooltip:AddLine("Dans le chat : le départ de chaque race (joué, servi par adaptation ou à enregistrer), les niveaux des routes communes faits et à faire, les classes à enregistrer à part. /trace couverture horde pour l'autre camp.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
     end)
     couverture:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    local note = bouton(frame, "Note", 70, function() TT:OuvrirNote() end)
+    note:SetPoint("RIGHT", couverture, "LEFT", -6, 0)
     local aide = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     aide:SetPoint("BOTTOMLEFT", 22, 20)
-    aide:SetPoint("RIGHT", couverture, "LEFT", -10, 0)
+    aide:SetPoint("RIGHT", note, "LEFT", -10, 0)
     aide:SetJustifyH("LEFT")
-    aide:SetText("Coche pour rassembler. Dans le chat : /tt charger 2.")
+    aide:SetText("Coche pour rassembler · /trace charger 2")
     return frame
 end
 

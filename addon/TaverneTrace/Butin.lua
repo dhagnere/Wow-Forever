@@ -1,6 +1,6 @@
 -- TaverneTrace - relevé du butin des donjons et des raids
 -- À chaque corps (ou coffre) fouillé dans une instance, note la créature, les objets verts et mieux
--- (et les objets de quête) qu'elle donnait, et le nombre de victoires. Rien n'est envoyé : « /tt butin »
+-- (et les objets de quête) qu'elle donnait, et le nombre de victoires. Rien n'est envoyé : « /trace butin »
 -- affiche un texte à copier dans la page /admin/butin du site, qui calcule les chances relevées.
 
 local ADDON, TT = ...

@@ -40,7 +40,7 @@ A.ZONES_DEPART = {
 }
 A.NIVEAU_DEPART = 12 -- au-delà, une route qui commence dans une zone de départ est une route de faction
 
--- Classes de chaque race (Azeroth d'origine), pour le bilan de /tt classes ; une race propre à Forever n'y figure
+-- Classes de chaque race (Azeroth d'origine), pour le bilan de /trace classes ; une race propre à Forever n'y figure
 -- pas : ses classes ne sont pas devinées. L'adaptation, elle, marche pour toute classe.
 A.CLASSES_RACE = {
     Human = { "WARRIOR", "PALADIN", "ROGUE", "PRIEST", "MAGE", "WARLOCK" },
@@ -451,10 +451,10 @@ A.NOMS_RACES = NOMS_RACES
 
 local NomClasse = NomClasseJeu
 
---- /tt classes [n°] : ce que la route donnerait aux autres classes de sa race, et les races qui peuvent la suivre.
+--- /trace classes [n°] : ce que la route donnerait aux autres classes de sa race, et les races qui peuvent la suivre.
 function TT:BilanClasses(ref, discret)
     local g = self:TrouverRoute(ref)
-    if not g then if not discret then self:Print("Route introuvable. /tt liste pour les numéros.") end return end
+    if not g then if not discret then self:Print("Route introuvable. /trace liste pour les numéros.") end return end
     local PK = _G.TaverneRoutes
     if not (PK and PK.worldQuests) then if not discret then self:Print("TaverneRoutes n'est pas chargé : bilan impossible.") end return end
     local l = A.Bilan(g, PK)
@@ -605,11 +605,11 @@ function TT:AnnoncerApport(avant, g)
     local apres = A.Couverture(self.db.routes, avant.faction)
     local l = A.Apport(avant, apres)
     if #l > 0 then
-        self:Print("Couverture " .. avant.faction .. " : " .. table.concat(l, " · ") .. ". /tt couverture pour le détail.")
+        self:Print("Couverture " .. avant.faction .. " : " .. table.concat(l, " · ") .. ". /trace couverture pour le détail.")
     end
 end
 
---- /tt couverture [alliance|horde] : ce que les routes enregistrées couvrent, et quoi enregistrer ensuite.
+--- /trace couverture [alliance|horde] : ce que les routes enregistrées couvrent, et quoi enregistrer ensuite.
 function TT:Couverture(arg)
     local faction = (arg or ""):lower():find("^h") and "Horde" or (arg or ""):lower():find("^a") and "Alliance"
         or (UnitFactionGroup and UnitFactionGroup("player")) or "Alliance"
@@ -764,7 +764,7 @@ if veille then
     end)
 end
 
---- /tt quetes : les quêtes de classe apprises en jeu.
+--- /trace quetes : les quêtes de classe apprises en jeu.
 function TT:ListerQuetesClasse()
     local l = {}
     for q, e in pairs(self.db.quetesClasse or {}) do l[#l + 1] = { q = q, e = e } end

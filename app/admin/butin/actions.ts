@@ -6,7 +6,7 @@ import { exigerAdmin } from "@/lib/admin";
 
 const PAGE = "/admin/butin/";
 
-/** Texte collé depuis /tt butin : lu, vérifié, puis enregistré (une même série remplace ses chiffres). */
+/** Texte collé depuis /trace butin : lu, vérifié, puis enregistré (une même série remplace ses chiffres). */
 export async function importer(f: FormData): Promise<void> {
   await exigerAdmin();
   let message: string;

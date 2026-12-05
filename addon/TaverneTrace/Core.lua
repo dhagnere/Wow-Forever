@@ -5,9 +5,9 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.7.8"
+TT.version = "1.7.9"
 
--- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /tt diag) et en
+-- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /trace diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
 function TT:NoterErreur(ou, err)
     local db = self.db
@@ -22,11 +22,11 @@ function TT:NoterErreur(ou, err)
         while #db.erreurs > 20 do table.remove(db.erreurs) end
     end
     if DEFAULT_CHAT_FRAME then
-        DEFAULT_CHAT_FRAME:AddMessage("|cffff5555TaverneTrace - erreur|r (" .. tostring(ou) .. ") : " .. msg .. "  — /tt diag")
+        DEFAULT_CHAT_FRAME:AddMessage("|cffff5555TaverneTrace - erreur|r (" .. tostring(ou) .. ") : " .. msg .. "  — /trace diag")
     end
 end
 
-TT.vus = {}   -- événements reçus depuis la connexion, par module (/tt diag)
+TT.vus = {}   -- événements reçus depuis la connexion, par module (/trace diag)
 local unpack = unpack or table.unpack
 function TT.Protege(ou, fn)
     return function(...)
@@ -46,7 +46,7 @@ local DEFAULTS = {
     routes = {},
     buttons = {},
     levels = true,
-    messages = true,   -- une ligne dans la discussion à chaque étape (/tt messages pour couper, utile en vidéo)
+    messages = true,   -- une ligne dans la discussion à chaque étape (/trace messages pour couper, utile en vidéo)
     voyages = true,    -- vols, bateaux, zeppelins, pierre de foyer
     maitres = true,    -- visites au maître de classe
     journal = true,    -- journal complet de la partie pendant l'enregistrement (Journal.lua)
@@ -281,7 +281,7 @@ end
 
 function TT:Start()
     if self.recording then
-        self:Print("L'enregistrement est déjà en cours. /tt stop pour le terminer.")
+        self:Print("L'enregistrement est déjà en cours. /trace stop pour le terminer.")
         return
     end
     if not (self.rec and #self.rec.steps > 0) then
@@ -294,7 +294,7 @@ function TT:Start()
     if self.RefreshButtons then self:RefreshButtons() end
     notifyRoutes()
     self:Print("Enregistrement démarré. Les quêtes prises, faites et rendues sont notées automatiquement.")
-    self:Print("Icônes : clic sur la note pour arrêter. Commandes : /tt etape <texte>, /tt note <texte>, /tt stop.")
+    self:Print("Icônes : clic sur la note pour arrêter. Commandes : /trace etape <texte>, /trace note (fenêtre), /trace stop.")
 end
 
 function TT:BuildGuide(rec)
@@ -319,6 +319,7 @@ function TT:BuildGuide(rec)
         rev = "tt-" .. tostring(rec.startedAt or time()),
         quests = rec.quests or {},
         steps = rec.steps,
+        notes = rec.notes, -- remarques écrites pendant l'enregistrement (Notes.lua)
     }
     -- étapes de la fenêtre du guide suivi (RXPGuides), mêlées dans l'ordre où elles ont été faites
     if TT.LecteurRXP and TT.LecteurRXP.Fusionner then
@@ -370,7 +371,7 @@ end
 -- Pins-Argentés · 5-12 », avec « · départ » ou « · suite » pour les morceaux d'une chaîne. Ni race ni classe : la route sert
 -- toutes les classes de sa race (et les races de sa zone de départ, voir Adaptation.lua), et TaverneRoutes y ajoute la
 -- classe du personnage connecté (« Dun Morogh · 1-11 · Chaman »). Le personnage enregistré reste affiché à part
--- (« Mes routes », /tt liste) et part avec la route sur le site (TT.NomComplet).
+-- (« Mes routes », /trace liste) et part avec la route sur le site (TT.NomComplet).
 function TT.NomAuto(g)
     local zones = TT.ZonesRoute(g)
     local lieu = zones[1] or "Zone"
@@ -476,7 +477,7 @@ function TT:RoutesTriees(filtre)
     return l
 end
 
--- Une route d'après ce qui est tapé : rien (la dernière), son numéro dans /tt liste, son identifiant ou un bout de son nom
+-- Une route d'après ce qui est tapé : rien (la dernière), son numéro dans /trace liste, son identifiant ou un bout de son nom
 function TT:TrouverRoute(arg)
     if not arg or arg == "" then return self.db.lastId and self.db.routes[self.db.lastId] or nil end
     if self.db.routes[arg] then return self.db.routes[arg] end
@@ -503,7 +504,7 @@ end
 function TT:RenommerRoute(arg)
     local ref, nom = (arg or ""):match("^%s*(%S+)%s*(.-)%s*$")
     local g = ref and self:TrouverRoute(ref)
-    if not g then self:Print("Route introuvable. /tt liste pour les numéros."); return end
+    if not g then self:Print("Route introuvable. /trace liste pour les numéros."); return end
     local avant = g.name
     local qui = TT.Personnage(g)
     if not nom or nom == "" or nom == TT.NomAuto(g) or (qui and nom == qui .. " · " .. TT.NomAuto(g)) then
@@ -647,7 +648,7 @@ function TT:UnregisterGuide(id)
     end
 end
 
--- Filet : l'enregistrement abandonné ou arrêté sans étape reste récupérable par /tt recuperer
+-- Filet : l'enregistrement abandonné ou arrêté sans étape reste récupérable par /trace recuperer
 function TT:GarderDernier(rec, raison)
     if not rec then return end
     rec.retireLe, rec.raison = time(), raison
@@ -658,14 +659,14 @@ function TT:Recuperer()
     local d = self.db.dernier
     if not d then self:Print("Rien à récupérer."); return end
     if self.rec and (#(self.rec.steps or {}) > 0) then
-        self:Print("Un enregistrement est déjà en cours : arrête-le d'abord (/tt stop).")
+        self:Print("Un enregistrement est déjà en cours : arrête-le d'abord (/trace stop).")
         return
     end
     self.db.dernier = nil
     d.retireLe, d.raison = nil, nil
     self.rec, self.db.current, self.recording = d, d, false
     if self.RefreshButtons then self:RefreshButtons() end
-    self:Print(("Enregistrement récupéré (%d étapes), en pause : /tt start pour reprendre, /tt stop charger pour en faire une route."):format(#(d.steps or {})))
+    self:Print(("Enregistrement récupéré (%d étapes), en pause : /trace start pour reprendre, /trace stop charger pour en faire une route."):format(#(d.steps or {})))
 end
 
 function TT:Stop(charger)
@@ -681,7 +682,7 @@ function TT:Stop(charger)
         self.db.current = nil
         self.rec = nil
         if self.RefreshButtons then self:RefreshButtons() end
-        self:Print("Enregistrement vide (aucune quête prise, faite ou rendue) : pas de route. /tt recuperer pour le reprendre.")
+        self:Print("Enregistrement vide (aucune quête prise, faite ou rendue) : pas de route. /trace recuperer pour le reprendre.")
         return
     end
     local guide = self:BuildGuide(rec)
@@ -702,16 +703,16 @@ function TT:Stop(charger)
     if self.BilanClasses then pcall(self.BilanClasses, self, guide.id, true) end
     if type(avant) == "table" and self.AnnoncerApport then pcall(self.AnnoncerApport, self, avant, guide) end
     if charger then
-        -- /tt stop charger : la route s'ouvre aussitôt dans TaverneRoutes, à sa première étape
+        -- /trace stop charger : la route s'ouvre aussitôt dans TaverneRoutes, à sa première étape
         self:LoadRoute(guide.id)
     elseif _G.TaverneRoutes and _G.TaverneRoutes.LoadGuide then
-        self:Print("Pour la suivre : /tt charger (ou /tt stop charger la prochaine fois)  ·  Export : /tt export")
+        self:Print("Pour la suivre : /trace charger (ou /trace stop charger la prochaine fois)  ·  Export : /trace export")
     else
         self:Print("TaverneRoutes n'est pas chargé : la route sera ajoutée à son prochain chargement.")
     end
 end
 
--- Maj + clic sur l'icône de la minicarte : comme /tt stop charger ; une route en pause est reprise puis
+-- Maj + clic sur l'icône de la minicarte : comme /trace stop charger ; une route en pause est reprise puis
 -- enregistrée ; sans enregistrement, la dernière route s'ouvre dans TaverneRoutes.
 function TT:StopEtCharger()
     if self.recording then return self:Stop(true) end
@@ -729,7 +730,7 @@ end
 
 function TT:ManualStep(text)
     if not self.recording then
-        self:Print("Démarre d'abord l'enregistrement : /tt start")
+        self:Print("Démarre d'abord l'enregistrement : /trace start")
         return
     end
     local map, x, y = Position("player")
@@ -740,20 +741,7 @@ function TT:ManualStep(text)
     addStep(step)
 end
 
-function TT:Note(text)
-    if not self.recording then
-        self:Print("Aucun enregistrement en cours.")
-        return
-    end
-    local step = lastStep()
-    if not step then
-        self:Print("Aucune étape à annoter.")
-        return
-    end
-    step.text = (text ~= "" and text) or nil
-    self.db.current = self.rec
-    self:Print("Note ajoutée à l'étape " .. #self.rec.steps .. ".")
-end
+-- TT:Note, la fenêtre de note et le carnet : Notes.lua
 
 function TT:CancelLast()
     if not (self.rec and #self.rec.steps > 0) then
@@ -773,7 +761,7 @@ function TT:Discard()
     self.rec = nil
     self.db.current = nil
     if self.RefreshButtons then self:RefreshButtons() end
-    self:Print("Enregistrement abandonné. /tt recuperer pour revenir en arrière.")
+    self:Print("Enregistrement abandonné. /trace recuperer pour revenir en arrière.")
 end
 
 ---------------------------------------------------------------------------
@@ -884,12 +872,12 @@ function TT:Export(id)
     if id == "tout" or id == "toutes" or id == "all" then return self:ExportTout() end
     local guide = self:TrouverRoute(id)
     if not guide and id and id ~= "" then
-        self:Print("Route introuvable : " .. tostring(id) .. ". /tt liste pour les numéros.")
+        self:Print("Route introuvable : " .. tostring(id) .. ". /trace liste pour les numéros.")
         return
     end
     if not guide and self.rec and #self.rec.steps > 0 then guide = self:BuildGuide(self.rec) end
     if not guide then
-        self:Print("Aucune route à exporter. Enregistre une route ou tape /tt liste.")
+        self:Print("Aucune route à exporter. Enregistre une route ou tape /trace liste.")
         return
     end
     if self.ShowExportWindow then
@@ -957,8 +945,8 @@ function TT:ChaineDe(g)
     return liste
 end
 
--- /tt site <n°> : toute la chaîne de la route (départ et suites), un bloc TTG1 par route, collés en une fois ;
--- le site les assemble et vérifie le parcours entier. /tt site <n°> seule : cette route seulement.
+-- /trace site <n°> : toute la chaîne de la route (départ et suites), un bloc TTG1 par route, collés en une fois ;
+-- le site les assemble et vérifie le parcours entier. /trace site <n°> seule : cette route seulement.
 function TT:ExportSite(ref)
     local seule = false
     if ref then
@@ -966,7 +954,7 @@ function TT:ExportSite(ref)
         if r2 then ref, seule = r2, true end
     end
     local g = self:TrouverRoute(ref)
-    if not g then self:Print("Route introuvable. /tt liste pour les numéros."); return end
+    if not g then self:Print("Route introuvable. /trace liste pour les numéros."); return end
     local liste = seule and { g } or self:ChaineDe(g)
     local blocs = {}
     for _, x in ipairs(liste) do blocs[#blocs + 1] = self:TexteSite(x) end
@@ -974,7 +962,7 @@ function TT:ExportSite(ref)
         or ("Pour le site — " .. (g.name or g.id))
     self:ShowTextWindow(titre, table.concat(blocs, "\n"),
         "Ctrl+A puis Ctrl+C, puis collez dans l'administration du site : Routes à valider (/admin/probe/)."
-        .. (#liste > 1 and " Toute la chaîne part d'un coup (/tt site <n°> seule : cette route seulement)." or ""))
+        .. (#liste > 1 and " Toute la chaîne part d'un coup (/trace site <n°> seule : cette route seulement)." or ""))
 end
 
 function TT:ExportTout(filtre)
@@ -989,7 +977,7 @@ end
 function TT:LoadRoute(id)
     local guide = self:TrouverRoute(id)
     if not guide then
-        self:Print("Route inconnue : " .. tostring(id) .. ". /tt liste pour les numéros.")
+        self:Print("Route inconnue : " .. tostring(id) .. ". /trace liste pour les numéros.")
         return
     end
     id = guide.id
@@ -1024,10 +1012,10 @@ end
 
 function TT:ListRoutes(filtre)
     local enCours = self:EnCours()
-    if enCours then self:Print(enCours .. " : /tt stop charger pour en faire une route.") end
+    if enCours then self:Print(enCours .. " : /trace stop charger pour en faire une route.") end
     local l = self:RoutesTriees(filtre)
     if #l == 0 then
-        self:Print(filtre and filtre ~= "" and ("Aucune route ne contient « " .. filtre .. " ».") or "Aucune route enregistrée. /tt start pour enregistrer.")
+        self:Print(filtre and filtre ~= "" and ("Aucune route ne contient « " .. filtre .. " ».") or "Aucune route enregistrée. /trace start pour enregistrer.")
         return
     end
     self:Print("Routes enregistrées, de la plus récente à la plus ancienne (" .. #l .. ") :")
@@ -1036,13 +1024,13 @@ function TT:ListRoutes(filtre)
     for _, g in ipairs(l) do
         self:Print(("  %d. %s — %s"):format(numeros[g.id], g.name or g.id, self:InfoRoute(g)))
     end
-    self:Print("Avec le numéro : /tt export 2 · /tt charger 2 · /tt renommer 2 <nom> · /tt supprimer 2 · fenêtre : /tt routes")
+    self:Print("Avec le numéro : /trace export 2 · /trace charger 2 · /trace renommer 2 <nom> · /trace supprimer 2 · fenêtre : /trace routes")
 end
 
 function TT:DeleteRoute(ref)
     local g = ref and ref ~= "" and self:TrouverRoute(ref)
     if not g then
-        self:Print("Route inconnue : " .. tostring(ref) .. ". /tt liste pour les numéros.")
+        self:Print("Route inconnue : " .. tostring(ref) .. ". /trace liste pour les numéros.")
         return
     end
     local id = g.id
@@ -1058,7 +1046,7 @@ end
 -- Rassembler plusieurs routes d'un même personnage (même race, même classe) en une seule, par exemple toutes les
 -- séances de Dun Morogh d'un chaman nain en « Dun Morogh · 1-11 » : étapes mises bout à bout dans l'ordre joué, quêtes et
 -- journaux réunis, niveaux de la plus basse à la plus haute. Les routes d'origine sont mises de côté (db.archives) et
--- reviennent par /tt separer <n°> ; la route rassemblée est une route comme les autres (export, site, chaîne).
+-- reviennent par /trace separer <n°> ; la route rassemblée est une route comme les autres (export, site, chaîne).
 function TT:Rassembler(refs)
     local routes, vus = {}, {}
     for _, ref in ipairs(refs or {}) do
@@ -1088,6 +1076,7 @@ function TT:Rassembler(refs)
         if (r0.maxLevel or 0) > (g.maxLevel or 0) then g.maxLevel = r0.maxLevel end
         if r0.prive then g.prive = r0.prive end
         for q, t in pairs(r0.quests or {}) do if g.quests[q] == nil then g.quests[q] = t end end
+        for _, n in ipairs(r0.notes or {}) do g.notes = g.notes or {}; table.insert(g.notes, n) end
         for _, st in ipairs(r0.steps or {}) do
             local c = {}
             for cle, v in pairs(st) do c[cle] = v end
@@ -1115,7 +1104,7 @@ function TT:Rassembler(refs)
     self:RechainerEtNommer() -- nom du modèle (« Dun Morogh · 1-11 »), chaîne refaite
     notifyRoutes()
     if self.RafraichirRoutes then self:RafraichirRoutes() end
-    self:Print(("%d routes rassemblées en « %s » (%d étapes). /tt separer pour revenir aux routes d'origine."):format(#routes, g.name or id, #g.steps))
+    self:Print(("%d routes rassemblées en « %s » (%d étapes). /trace separer pour revenir aux routes d'origine."):format(#routes, g.name or id, #g.steps))
     if self.OuvrirRenommer then self:OuvrirRenommer(id, "Route rassemblée — zone et niveaux (la classe s'ajoute à la connexion)") end
     return g
 end
@@ -1138,12 +1127,12 @@ function TT:Separer(ref)
 end
 
 -- Tout effacer : routes, journaux de ces routes et enregistrement mis de côté. Les positions des PNJ (lieux), le
--- butin et les guides lus restent. Deux temps : /tt vider, puis /tt vider confirmer.
+-- butin et les guides lus restent. Deux temps : /trace vider, puis /trace vider confirmer.
 function TT:Vider(arg)
     local n = 0
     for _ in pairs(self.db.routes or {}) do n = n + 1 end
     if arg ~= "confirmer" then
-        self:Print(("%d route(s) et leurs journaux seront effacés (positions des PNJ, butin et guides gardés). Tape /tt vider confirmer."):format(n))
+        self:Print(("%d route(s) et leurs journaux seront effacés (positions des PNJ, butin et guides gardés). Tape /trace vider confirmer."):format(n))
         return
     end
     for id in pairs(self.db.routes or {}) do self:UnregisterGuide(id) end
@@ -1191,8 +1180,8 @@ function TT:Status()
     for _ in pairs(self.db.routes) do n = n + 1 end
     self:Print(texte and (texte .. ".") or "Aucun enregistrement en cours.")
     self:Print(("%d route(s) enregistrée(s). %s"):format(n, texte
-        and "Pour en faire une route : /tt stop charger (ou Maj + clic sur l'icône), puis /reload pour l'écrire sur le disque."
-        or "Clic sur l'icône (ou /tt start) pour enregistrer."))
+        and "Pour en faire une route : /trace stop charger (ou Maj + clic sur l'icône), puis /reload pour l'écrire sur le disque."
+        or "Clic sur l'icône (ou /trace start) pour enregistrer."))
 end
 
 ---------------------------------------------------------------------------
@@ -1201,43 +1190,44 @@ end
 
 local function helpLines()
     return {
-        "/tt start | stop | toggle — démarrer, arrêter ou basculer l'enregistrement",
-        "/tt stop charger — arrêter, sauvegarder et ouvrir aussitôt la route dans TaverneRoutes",
-        "/tt etape <texte> — ajouter une étape à ta position",
-        "/tt note <texte> — ajouter une note à la dernière étape",
-        "/tt annuler — retirer la dernière étape",
-        "/tt abandonner — abandonner l'enregistrement en cours (/tt recuperer pour revenir en arrière)",
-        "/tt routes — fenêtre « Mes routes » : chercher, exporter, charger, renommer, supprimer (aussi clic droit sur l'icône)",
-        "/tt liste [mot] — routes numérotées, de la plus récente à la plus ancienne (mot : filtre sur le nom ou la zone)",
-        "/tt charger [n° ou nom] — charger une route dans TaverneRoutes (sans rien : la dernière)",
-        "/tt export [n° ou nom | tout] — code Lua à coller dans TaverneRoutes/Guides",
-        "/tt site [n° ou nom] — la route et toute sa chaîne (départ, suites) pour le site (Routes à valider, /admin/probe/) ; « seule » à la fin : cette route seulement",
-        "/tt renommer <n°> <nom> — donner un nom à une route (sans nom : nom automatique)",
-        "/tt nommer oui|non — proposer le nom de la route à l'arrêt de l'enregistrement",
-        "/tt supprimer <n° ou nom> — supprimer une route",
-        "/tt vider — effacer toutes les routes et leurs journaux (puis /tt vider confirmer)",
-        "/tt classes [n°] — ce que la route donne aux autres classes et aux autres races (quêtes ajoutées / retirées)",
-        "/tt couverture [alliance|horde] — races, niveaux et classes couverts par tes routes, et quoi enregistrer ensuite",
-        "/tt quetes — quêtes de classe de Forever apprises en jeu (absentes de la base de TaverneRoutes)",
-        "/tt grouper oui|non — lire une route en plusieurs parties d'un seul tenant dans TaverneRoutes",
-        "/tt rassembler 1 2 3 — rassembler plusieurs routes d'un même personnage en une seule (ou les cocher dans « Mes routes »)",
-        "/tt separer <n°> — défaire un rassemblement : les routes d'origine reviennent",
-        "/tt statut — état de l'enregistrement",
-        "/tt diag — diagnostic : événements reçus, étapes, journal, erreurs notées",
-        "/tt niveaux — enregistrer ou non les montées de niveau",
-        "/tt messages — une ligne dans la discussion à chaque étape, ou rien (pour filmer)",
-        "/tt voyages — noter ou non vols, bateaux, zeppelins et pierre de foyer",
-        "/tt maitres — noter ou non les visites au maître de classe",
-        "/tt journal [id] — journal complet (butin, PNJ, cibles, vols…) à copier pour le site ; off | on",
-        "/tt butin — butin relevé dans les donjons et raids, à copier pour le site",
-        "/tt rxp — guides de RXPGuides lus tels quels, suivis par classe dans TaverneRoutes : lire | tout | liste | export | suivi | suivre | auto | oublier",
-        "/tt butin off | on | oublier — arrêter, reprendre ou vider le relevé du butin",
-        "/tt boutons — afficher / masquer les icônes de la minicarte",
-        "/tt reset — replacer les icônes autour de la minicarte",
+        "/trace start | stop | toggle — démarrer, arrêter ou basculer l'enregistrement",
+        "/trace stop charger — arrêter, sauvegarder et ouvrir aussitôt la route dans TaverneRoutes",
+        "/trace etape <texte> — ajouter une étape à ta position",
+        "/trace note — fenêtre pour écrire une remarque (ou /trace note <texte> ; raccourci clavier possible : Options > Raccourcis > TaverneTrace)",
+        "/trace notes [mot] — relire et copier toutes les notes ; /trace notes effacer pour vider le carnet",
+        "/trace annuler — retirer la dernière étape",
+        "/trace abandonner — abandonner l'enregistrement en cours (/trace recuperer pour revenir en arrière)",
+        "/trace routes — fenêtre « Mes routes » : chercher, exporter, charger, renommer, supprimer (aussi clic droit sur l'icône)",
+        "/trace liste [mot] — routes numérotées, de la plus récente à la plus ancienne (mot : filtre sur le nom ou la zone)",
+        "/trace charger [n° ou nom] — charger une route dans TaverneRoutes (sans rien : la dernière)",
+        "/trace export [n° ou nom | tout] — code Lua à coller dans TaverneRoutes/Guides",
+        "/trace site [n° ou nom] — la route et toute sa chaîne (départ, suites) pour le site (Routes à valider, /admin/probe/) ; « seule » à la fin : cette route seulement",
+        "/trace renommer <n°> <nom> — donner un nom à une route (sans nom : nom automatique)",
+        "/trace nommer oui|non — proposer le nom de la route à l'arrêt de l'enregistrement",
+        "/trace supprimer <n° ou nom> — supprimer une route",
+        "/trace vider — effacer toutes les routes et leurs journaux (puis /trace vider confirmer)",
+        "/trace classes [n°] — ce que la route donne aux autres classes et aux autres races (quêtes ajoutées / retirées)",
+        "/trace couverture [alliance|horde] — races, niveaux et classes couverts par tes routes, et quoi enregistrer ensuite",
+        "/trace quetes — quêtes de classe de Forever apprises en jeu (absentes de la base de TaverneRoutes)",
+        "/trace grouper oui|non — lire une route en plusieurs parties d'un seul tenant dans TaverneRoutes",
+        "/trace rassembler 1 2 3 — rassembler plusieurs routes d'un même personnage en une seule (ou les cocher dans « Mes routes »)",
+        "/trace separer <n°> — défaire un rassemblement : les routes d'origine reviennent",
+        "/trace statut — état de l'enregistrement",
+        "/trace diag — diagnostic : événements reçus, étapes, journal, erreurs notées",
+        "/trace niveaux — enregistrer ou non les montées de niveau",
+        "/trace messages — une ligne dans la discussion à chaque étape, ou rien (pour filmer)",
+        "/trace voyages — noter ou non vols, bateaux, zeppelins et pierre de foyer",
+        "/trace maitres — noter ou non les visites au maître de classe",
+        "/trace journal [id] — journal complet (butin, PNJ, cibles, vols…) à copier pour le site ; off | on",
+        "/trace butin — butin relevé dans les donjons et raids, à copier pour le site",
+        "/trace rxp — guides de RXPGuides lus tels quels, suivis par classe dans TaverneRoutes : lire | tout | liste | export | suivi | suivre | auto | oublier",
+        "/trace butin off | on | oublier — arrêter, reprendre ou vider le relevé du butin",
+        "/trace boutons — afficher / masquer les icônes de la minicarte",
+        "/trace reset — replacer les icônes autour de la minicarte",
     }
 end
 
-SLASH_TAVERNETRACE1 = "/tt"
+SLASH_TAVERNETRACE1 = "/trace"
 SLASH_TAVERNETRACE2 = "/tavernetrace"
 
 SlashCmdList.TAVERNETRACE = function(input)
@@ -1258,6 +1248,8 @@ SlashCmdList.TAVERNETRACE = function(input)
         TT:ManualStep(arg)
     elseif cmd == "note" then
         TT:Note(arg)
+    elseif cmd == "notes" then
+        TT:ListeNotes(arg)
     elseif cmd == "annuler" or cmd == "undo" then
         TT:CancelLast()
     elseif cmd == "abandonner" or cmd == "discard" then
@@ -1276,7 +1268,7 @@ SlashCmdList.TAVERNETRACE = function(input)
         if arg == "non" or arg == "off" then TT.db.nommer = false
         elseif arg == "oui" or arg == "on" then TT.db.nommer = nil
         else TT.db.nommer = (TT.db.nommer == false) and nil or false end
-        TT:Print(TT.db.nommer == false and "Nom proposé à l'arrêt : non (/tt nommer oui pour le rétablir)."
+        TT:Print(TT.db.nommer == false and "Nom proposé à l'arrêt : non (/trace nommer oui pour le rétablir)."
             or "À l'arrêt, la route proposera son nom : Entrée pour le garder, ou tape le tien.")
     elseif cmd == "renommer" or cmd == "rename" then
         TT:RenommerRoute(arg)
@@ -1293,8 +1285,8 @@ SlashCmdList.TAVERNETRACE = function(input)
     elseif cmd == "grouper" then
         if arg == "non" or arg == "off" then TT.db.grouper = false else TT.db.grouper = nil end
         TT:ReproposerTout()
-        TT:Print(TT.db.grouper == false and "Routes lues partie par partie dans TaverneRoutes (/tt grouper oui pour les regrouper)."
-            or "Chaque route en plusieurs parties est lue d'un seul tenant dans TaverneRoutes (/tt grouper non pour revenir aux parties).")
+        TT:Print(TT.db.grouper == false and "Routes lues partie par partie dans TaverneRoutes (/trace grouper oui pour les regrouper)."
+            or "Chaque route en plusieurs parties est lue d'un seul tenant dans TaverneRoutes (/trace grouper non pour revenir aux parties).")
     elseif cmd == "rassembler" then
         local refs = {}
         for x in (arg or ""):gmatch("%S+") do refs[#refs + 1] = x end
@@ -1330,7 +1322,7 @@ SlashCmdList.TAVERNETRACE = function(input)
     elseif cmd == "reset" then
         TT:ResetButtons()
     else
-        TT:Print("Commande inconnue. /tt aide")
+        TT:Print("Commande inconnue. /trace aide")
     end
 end
 
@@ -1639,7 +1631,7 @@ frame:SetScript("OnEvent", TT.Protege("Core", function(self, event, arg1, arg2, 
 
     if event == "PLAYER_LOGIN" then
         if TT.rec and #(TT.rec.steps or {}) > 0 then
-            TT:Print(("Enregistrement en pause retrouvé (%d étapes) : /tt start pour reprendre, /tt stop pour l'enregistrer, /tt abandonner pour l'oublier."):format(#TT.rec.steps))
+            TT:Print(("Enregistrement en pause retrouvé (%d étapes) : /trace start pour reprendre, /trace stop pour l'enregistrer, /trace abandonner pour l'oublier."):format(#TT.rec.steps))
         end
         if TT.BuildMinimapButtons then TT:BuildMinimapButtons() end
         -- classe et race du personnage sont sûres ici : les routes sont reproposées, adaptées à sa classe

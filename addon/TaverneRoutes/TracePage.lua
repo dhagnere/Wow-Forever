@@ -109,7 +109,7 @@ function PK:BuildTracePage(p, w)
                 self.stateText:SetText(LF("TaverneTrace enregistre (%d étapes). Clique sur Arrêter pour créer la route.", #(tt.rec.steps or {})))
                 self.toggle:SetLabel(L("Arrêter"))
             elseif st == "paused" then
-                self.stateText:SetText(LF("Enregistrement en pause (%d étapes). Démarrer pour reprendre, /tt stop pour enregistrer.", #(tt.rec.steps or {})))
+                self.stateText:SetText(LF("Enregistrement en pause (%d étapes). Démarrer pour reprendre, /trace stop pour enregistrer.", #(tt.rec.steps or {})))
                 self.toggle:SetLabel(L("Reprendre"))
             else
                 self.stateText:SetText(L("TaverneTrace est prêt. Démarrer note les quêtes, les PNJ et les positions pendant que tu joues."))

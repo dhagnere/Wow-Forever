@@ -17,7 +17,7 @@ export default async function AdminButin({ searchParams }: Props) {
     <div>
       <h1 style={{ marginTop: 0 }}>Butin relevé en jeu</h1>
       <p className="doux" style={{ maxWidth: 820 }}>
-        En jeu, l&apos;addon TaverneTrace note ce que donne chaque corps fouillé dans un donjon ou un raid. Tapez <code>/tt butin</code>, copiez le texte
+        En jeu, l&apos;addon TaverneTrace note ce que donne chaque corps fouillé dans un donjon ou un raid. Tapez <code>/trace butin</code>, copiez le texte
         de la fenêtre (Ctrl+A, Ctrl+C) et collez-le ci-dessous. Sur la fiche du donjon, le butin relevé remplace le butin de l&apos;Azeroth d&apos;origine,
         boss par boss, avec la chance observée (fois vu / victoires). Recoller la même série remplace ses chiffres : rien n&apos;est compté deux fois.
       </p>
@@ -35,7 +35,7 @@ export default async function AdminButin({ searchParams }: Props) {
 
       <form action={importer} className="formulaire" style={{ maxWidth: 820, marginBottom: 32 }}>
         <div className="champ">
-          <label htmlFor="texte">Texte de /tt butin</label>
+          <label htmlFor="texte">Texte de /trace butin</label>
           <textarea id="texte" name="texte" required rows={8} placeholder={"TTB1\nv|1.2.0\ns|…"} style={{ fontFamily: "monospace", fontSize: 12 }} />
         </div>
         <button type="submit" className="btn btn-or">Importer le relevé</button>

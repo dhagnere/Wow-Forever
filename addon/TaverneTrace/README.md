@@ -6,13 +6,13 @@ Depuis TaverneRoutes, l'onglet **Enregistrer** reprend ces routes : démarrer ou
 
 ## Mes routes : retrouver, renommer et exporter
 
-**Pour le site** : bouton **Site** de chaque route (ou `/tt site 2`) → texte TTG1 à coller dans l'administration du site,
+**Pour le site** : bouton **Site** de chaque route (ou `/trace site 2`) → texte TTG1 à coller dans l'administration du site,
 « Routes à valider » (`/admin/probe/`). Après vérification et publication, la route passe en tête de ses zones dans les
 pages du guide de 1 à 60.
 
 Chaque route porte un nom sur un modèle fixe, « Race Classe · Zone · niveaux » : « Nain Paladin · Dun Morogh · 1-6 »,
 « Mort-vivant Démoniste · Clairières de Tirisfal → Forêt des Pins-Argentés · 5-12 ». À l'arrêt de l'enregistrement,
-une petite fenêtre propose ce nom : Entrée le garde, ou tape le tien (`/tt nommer non` pour ne plus la voir). Une
+une petite fenêtre propose ce nom : Entrée le garde, ou tape le tien (`/trace nommer non` pour ne plus la voir). Une
 route au nom du modèle suit le modèle (il est refait au chargement) ; un nom tapé à la main n'est jamais changé.
 Sur le site, la source publiée reprend ce nom.
 
@@ -28,18 +28,18 @@ une route refait les liens.
 TaverneRoutes comme une seule route, « Dun Morogh · 1-7 · Chaman · 3 parties », étapes mises bout à bout dans
 l'ordre joué ; c'est elle que TaverneRoutes choisit seul, et sa reprise place le joueur où il en est. Les parties
 restent telles quelles (export, site) ; « Charger » sur une partie charge la route groupée au début de cette partie.
-`/tt grouper non` revient à la lecture partie par partie, `/tt grouper oui` regroupe. Dans la fenêtre de TaverneRoutes, le compteur
+`/trace grouper non` revient à la lecture partie par partie, `/trace grouper oui` regroupe. Dans la fenêtre de TaverneRoutes, le compteur
 indique la partie de l'étape en cours : « Étape 30 / 101 · partie 2/3 ».
 
 **Rassembler des routes (1.7.5).** Dans « Mes routes », coche plusieurs routes d'un même personnage (même race, même
 classe) puis « Rassembler les N routes » : elles deviennent une seule route, étapes dans l'ordre joué, niveaux de la plus
 basse à la plus haute, nommée sur le modèle (« Dun Morogh · 1-11 », la fenêtre « Renommer » s'ouvre pour
 la retoucher). C'est cette route, plus lisible, que l'on choisit ensuite dans TaverneRoutes. Les routes d'origine et
-leurs journaux sont mis de côté : `/tt separer <n°>` défait le rassemblement. En commande : `/tt rassembler 1 2 3`.
+leurs journaux sont mis de côté : `/trace separer <n°>` défait le rassemblement. En commande : `/trace rassembler 1 2 3`.
 
 **Noms et races servies (1.7.6).** Une route s'appelle par sa zone et ses niveaux, sans race ni classe : « Dun Morogh ·
 1-11 ». À la connexion, TaverneRoutes y ajoute la classe du personnage : un chaman voit « Dun Morogh · 1-11 · Chaman », un
-mage gnome « Dun Morogh · 1-11 · Mage ». Le personnage qui a joué la route reste écrit dans « Mes routes » et `/tt liste`,
+mage gnome « Dun Morogh · 1-11 · Mage ». Le personnage qui a joué la route reste écrit dans « Mes routes » et `/trace liste`,
 et part sur le site avec la route. Les races servies dépendent de l'endroit où la route commence : dans une zone de
 départ (niveau 12 au plus), toutes les races qui y démarrent (nain et gnome à Dun Morogh, orc et troll à Durotar,
 humain à Elwynn, elfe de la nuit à Teldrassil, tauren à Mulgore, mort-vivant à Tirisfal) ; ailleurs, toute la faction,
@@ -47,19 +47,28 @@ Skyborne compris. Chacune reçoit sa copie, comme pour les classes : les quêtes
 siennes entrent au bon endroit (la note de service du gnome à la place de la rune du nain). Une quête laissée de côté
 pendant l'enregistrement n'est pas rajoutée : c'est un choix de la route. Quand plusieurs routes conviennent,
 TaverneRoutes essaie d'abord celle jouée par la même race et la même classe, puis la même classe, puis la même race.
-`/tt classes` donne aussi les races qui peuvent suivre la route.
+`/trace classes` donne aussi les races qui peuvent suivre la route.
 
 **Quêtes de classe sur les routes communes et couverture (1.7.7).** Une route commune, jouée hors des zones de départ,
 contient souvent des quêtes de classe : celles du personnage enregistré sortent de la copie des autres classes, et
 celles de la classe jouée entrent, même quand leur donneur est hors du chemin (capitale, maître de classe). Elles
 s'affichent alors « Quête de classe, hors du chemin : … », au premier endroit où le niveau est atteint ; une chaîne reste
 entière, même si elle passe par plusieurs cartes, et d'une quête proposée dans chaque capitale, seule celle de ta race
-est gardée. `/tt classes` compte ces détours. Une route de zone de départ n'en a pas : ses quêtes de classe se donnent sur
-place. `/tt couverture` (ou `/tt couverture horde`) dit, pour la faction, quelles races ont leur route de départ (jouée,
+est gardée. `/trace classes` compte ces détours. Une route de zone de départ n'en a pas : ses quêtes de classe se donnent sur
+place. `/trace couverture` (ou `/trace couverture horde`) dit, pour la faction, quelles races ont leur route de départ (jouée,
 servie par adaptation ou à enregistrer), quelles tranches de niveaux communes sont faites et lesquelles manquent jusqu'au
 niveau 60, et quelles classes enregistrer à part (chasseur pour le familier, démoniste pour les démons). Depuis la 1.7.8, le bouton « Couverture » de « Mes routes »
 fait la même chose, et à l'arrêt d'un enregistrement l'addon dit ce que la route vient d'ajouter, par exemple « Gnome :
 départ servi par adaptation · routes communes : 19-24 en plus · première route jouée en Guerrier ».
+
+**Commande `/trace` et notes (1.7.9).** La commande devient `/trace` (`/tavernetrace` marche aussi) : `/tt` est laissé à
+l'addon de totems qui l'utilisait déjà. Pour noter une remarque en jouant, `/trace note` ouvre une petite fenêtre (aussi le
+bouton « Note » de « Mes routes », Ctrl + clic sur l'icône d'enregistrement, ou un raccourci à régler dans Options >
+Raccourcis > TaverneTrace). Entrée enregistre, Maj+Entrée passe à la ligne, Échap ferme. `/trace note <texte>` enregistre
+directement. Chaque note garde la date, la position, la zone, le niveau et le personnage ; pendant un enregistrement, elle
+suit la route (étape en cours). Toutes vont aussi dans le carnet du compte : `/trace notes` les affiche, prêtes à copier,
+`/trace notes loup` filtre, `/trace notes effacer` vide le carnet. Les notes restent chez toi : elles ne partent pas sur le
+site.
 
 **Sauvegarde allégée (1.7.4).** Des guides lus dans la fenêtre du guide suivi, TaverneTrace ne garde que les guides de
 la faction du personnage (groupes marqués « (A) » ou « (H) » : montée de niveau, avec ou sans donjons, quêtes de
@@ -67,10 +76,10 @@ donjon), et de chacun seulement ce qui en fait un guide : quêtes, objectifs, li
 Les guides de fin de jeu, les doublons de texte et l'état interne de la fenêtre ne sont plus gardés. Une sauvegarde plus
 ancienne est allégée une fois, au premier chargement (quelques secondes), avec un message dans le chat.
 
-**Pour le site, toute la chaîne d'un coup (1.6.6).** Le bouton « Site » (ou `/tt site <n°>`) donne la route et toute
+**Pour le site, toute la chaîne d'un coup (1.6.6).** Le bouton « Site » (ou `/trace site <n°>`) donne la route et toute
 sa chaîne, du départ à la dernière suite : un bloc `TTG1` par route, à coller en une fois dans « Routes à valider ».
 Le site les assemble dans l'ordre joué et vérifie le parcours entier : une quête prise dans une route et rendue dans
-la suivante passe. `/tt site <n°> seule` : cette route seulement.
+la suivante passe. `/trace site <n°> seule` : cette route seulement.
 
 **Une route par race, pour toutes ses classes (1.7.0).** Une route enregistrée par un guerrier humain sert à tous les
 humains. Pour une autre classe, TaverneRoutes en reçoit une copie adaptée, refaite à chaque connexion (la route
@@ -82,23 +91,23 @@ enregistrée ne bouge jamais) et nommée « … · pour Paladin » :
 - chaque visite au maître de classe mène au maître de la classe jouée le plus proche, sur la même carte ;
 - une étape propre à la classe enregistrée (familier, grimoire…) est retirée.
 La route ne s'affiche plus que pour sa race. Une route enregistrée avec la classe elle-même reste la référence.
-À l'arrêt de l'enregistrement, et par `/tt classes [n°]`, TaverneTrace dit ce que la route donne aux autres classes de
+À l'arrêt de l'enregistrement, et par `/trace classes [n°]`, TaverneTrace dit ce que la route donne aux autres classes de
 la race (quêtes de classe ajoutées / retirées) et signale celles qui valent une route à part (chasseur : familier).
 
 **Quêtes de classe apprises en jeu (1.7.1).** Quand tu prends une quête que le journal range sous le nom de ta classe
 et que TaverneRoutes ne connaît pas (souvent une quête ajoutée par Forever), TaverneTrace la note pour tout le compte :
 titre, niveau, classe et race, donneur et receveur (là où tu leur parles), et la quête rendue au même PNJ juste avant,
 sa quête préalable probable. Elle rejoint aussitôt les routes adaptées des autres personnages de cette classe, et sort
-de celles des autres classes. Ça marche en jouant, enregistrement ou pas. `/tt quetes` les liste.
+de celles des autres classes. Ça marche en jouant, enregistrement ou pas. `/trace quetes` les liste.
 
-- **Clic droit sur l'icône de TaverneTrace** (ou `/tt routes`) : fenêtre « Mes routes », de la plus récente à la plus
+- **Clic droit sur l'icône de TaverneTrace** (ou `/trace routes`) : fenêtre « Mes routes », de la plus récente à la plus
   ancienne, avec une recherche par nom ou par zone, et pour chaque route **Exporter**, **Charger**, **Renommer**,
   **Suppr.** (deux clics) ; **Tout exporter** donne toutes les routes affichées d'un coup.
-- Dans le chat, le numéro suffit : `/tt liste` (ou `/tt liste pins` pour filtrer), puis `/tt export 2`,
-  `/tt charger 2`, `/tt renommer 2 Départ du démoniste`, `/tt supprimer 2`, `/tt export tout`. Un bout du nom marche
-  aussi : `/tt export pins`.
+- Dans le chat, le numéro suffit : `/trace liste` (ou `/trace liste pins` pour filtrer), puis `/trace export 2`,
+  `/trace charger 2`, `/trace renommer 2 Départ du démoniste`, `/trace supprimer 2`, `/trace export tout`. Un bout du nom marche
+  aussi : `/trace export pins`.
 - En haut de la fenêtre, l'**enregistrement en cours** (ou en pause) : il ne devient une route qu'à l'arrêt
-  (« Arrêter et charger », `/tt stop charger` ou Maj + clic sur l'icône). Pendant l'enregistrement, l'icône est
+  (« Arrêter et charger », `/trace stop charger` ou Maj + clic sur l'icône). Pendant l'enregistrement, l'icône est
   rouge et pulse ; orange, il est en pause.
 - **Sauvegarder** recharge l'interface : c'est à ce moment-là (ou à la déconnexion) que le jeu écrit les routes sur
   le disque. Un plantage ou un Alt+F4 perd tout ce qui a été fait depuis.
@@ -115,24 +124,24 @@ les renvois d'une ligne vers son étape sont laissés. RXPGuides saute les ligne
 classe : chaque guide est donc gardé pour la race et la classe qui l'ont lu.
 
 - à la connexion, les guides pas encore lus par ta race et ta classe (ou changés depuis) sont lus tout seuls, un
-  toutes les 0,1 s ; le guide affiché est relu à chaque changement (`/tt rxp auto` pour couper) ;
-- `/tt rxp tout` relit tout ; `/tt rxp liste` ; `/tt rxp export [nom]` donne tout ce qui a été lu (format `TTR1`) ;
+  toutes les 0,1 s ; le guide affiché est relu à chaque changement (`/trace rxp auto` pour couper) ;
+- `/trace rxp tout` relit tout ; `/trace rxp liste` ; `/trace rxp export [nom]` donne tout ce qui a été lu (format `TTR1`) ;
 - pendant un enregistrement, chaque étape affichée par RXPGuides est notée avec l'heure et ta position
-  (`/tt rxp suivi`).
+  (`/trace rxp suivi`).
 
 **Guide de classe dans TaverneRoutes.** À chaque connexion, les guides lus par la classe du personnage sont mis au
 format de TaverneRoutes : prendre, faire (un objectif seul suivi à part, endroits en `spots`), rendre, PNJ visé,
 niveau, foyer, pierre de foyer, point à atteindre ; les simples conseils restent de côté. Ils portent le nom du
 guide et de la classe (« 1-6 Tirisfal Glades (Démoniste) »), s'enchaînent comme dans RXPGuides et deviennent la
 route du personnage, au bon guide pour son niveau. Une route choisie à la main dans TaverneRoutes n'est jamais
-remplacée. `/tt rxp suivre` arrête ou reprend ce suivi (les guides restent dans « Choisir un guide »).
+remplacée. `/trace rxp suivre` arrête ou reprend ce suivi (les guides restent dans « Choisir un guide »).
 
 **Enregistrer en suivant la fenêtre.** Pendant un enregistrement, chaque étape affichée par la fenêtre de
 RXPGuides est notée (heure, position, contenu). À l'arrêt, elles se mêlent à tes étapes, dans l'ordre où elles ont
 été faites : une quête prise, faite ou rendue garde ce que TaverneTrace a vu (PNJ réel, endroit exact) et prend le
 texte de la fenêtre (« Rendez la quête au garde, en bas de la rampe ») ; ce que TaverneTrace ne voit pas seul est
 ajouté (« Parlez à Azar Stronghammer à l'intérieur, en haut des escaliers », maître de classe, aller à un endroit,
-vol, foyer). Les niveaux viennent toujours du jeu. `/tt rxp etapes` coupe ce mélange (seulement ce que tu fais).
+vol, foyer). Les niveaux viennent toujours du jeu. `/trace rxp etapes` coupe ce mélange (seulement ce que tu fais).
 
 **Surveillance de la fenêtre d'étape (1.7.2).** Pendant un enregistrement, TaverneTrace regarde chaque seconde ce que
 la fenêtre du guide affiche comme étape en cours (le cadre « Étape n » et les étapes actives de la liste) et note
@@ -156,7 +165,7 @@ est à portée (quelques mètres d'écart au plus) :
 
 Les étapes « prendre » et « rendre » sont placées sur le PNJ lui-même. Les étapes d'objectif portent `spots` : les
 endroits exacts (8 au plus) où l'objectif a avancé ; TaverneRoutes 1.5.2 y mène la flèche, au plus proche.
-Les lieux sont gardés d'une route à l'autre et ajoutés à l'export `/tt journal` (lignes `l|p|numéro|carte|x|y|relevés|nom`).
+Les lieux sont gardés d'une route à l'autre et ajoutés à l'export `/trace journal` (lignes `l|p|numéro|carte|x|y|relevés|nom`).
 
 ## Nouveautés 1.4.0 : ce que le joueur a fait, étape par étape
 
@@ -194,8 +203,8 @@ du secteur où il a avancé. Une quête se lit donc : prendre → tuer / récolt
 Si l'addon de guide RXPGuides est installé, il est lu en jeu (rien n'est recopié) : durée prévue des vols entre deux
 nœuds, objet à utiliser pour faire une quête (`use`).
 
-`/tt journal` affiche le journal (format `TTJ1`, une ligne par événement : `genre|secondes|carte|x|y|détails`) à copier
-pour le site. `/tt journal <id>` pour une route enregistrée, `/tt journal off` / `on` pour le couper ou le remettre.
+`/trace journal` affiche le journal (format `TTJ1`, une ligne par événement : `genre|secondes|carte|x|y|détails`) à copier
+pour le site. `/trace journal <id>` pour une route enregistrée, `/trace journal off` / `on` pour le couper ou le remettre.
 
 ## Installation
 
@@ -208,11 +217,11 @@ Deux boutons déplaçables entourent la minicarte :
 - **la carte** : affiche ou masque la fenêtre de TaverneRoutes. Clic droit : réglages de TaverneRoutes.
 - **la note** : démarre ou arrête l'enregistrement. Rouge pendant l'enregistrement, orange quand une route est en pause. Clic droit : exporte la dernière route.
 
-Glisse une icône autour de la minicarte pour la déplacer. La position est gardée. `/tt boutons` les masque ou les affiche, `/tt reset` les replace.
+Glisse une icône autour de la minicarte pour la déplacer. La position est gardée. `/trace boutons` les masque ou les affiche, `/trace reset` les replace.
 
 ## Enregistrer une route
 
-1. Clique sur la note (ou `/tt start`).
+1. Clique sur la note (ou `/trace start`).
 2. Joue normalement. TaverneTrace note seul :
    - chaque quête **prise** et **rendue**, avec le PNJ et sa position ;
    - chaque quête **faite**, placée au centre du secteur où ses objectifs ont avancé (et non chez le PNJ qui la reçoit) ;
@@ -220,22 +229,22 @@ Glisse une icône autour de la minicarte pour la déplacer. La position est gard
    - les **vols** (étape au maître de vol, avec la destination), les **bateaux et zeppelins** (étape au quai où tu as attendu, détectée au changement de continent ; ni la pierre de foyer, ni une téléportation, ni un donjon ne comptent) ;
    - la **pierre de foyer** liée chez un aubergiste et utilisée ;
    - les visites au **maître de classe**, une par niveau ;
-   - les montées de niveau (`/tt niveaux` pour couper).
-3. Pour ajouter une étape à la main à ta position : `/tt etape Ramasser les herbes près du moulin`.
-4. Pour commenter la dernière étape : `/tt note Attention, patrouille de gardes`.
-5. Clique de nouveau sur la note (ou `/tt stop`) : la route est enregistrée et proposée à TaverneRoutes. Avec `/tt stop charger`, elle
+   - les montées de niveau (`/trace niveaux` pour couper).
+3. Pour ajouter une étape à la main à ta position : `/trace etape Ramasser les herbes près du moulin`.
+4. Pour commenter la dernière étape : `/trace note Attention, patrouille de gardes`.
+5. Clique de nouveau sur la note (ou `/trace stop`) : la route est enregistrée et proposée à TaverneRoutes. Avec `/trace stop charger`, elle
    s'ouvre en plus aussitôt dans TaverneRoutes, à sa première étape. Même chose sans rien taper : **Maj + clic** sur l'icône de TaverneTrace
    près de la minicarte (sans enregistrement en cours, il ouvre la dernière route).
 
-Un `/reload` en cours de route ne perd rien : la route en pause est retrouvée à la connexion (`/tt start` pour reprendre, `/tt stop` pour l'enregistrer, `/tt abandonner` pour l'oublier).
+Un `/reload` en cours de route ne perd rien : la route en pause est retrouvée à la connexion (`/trace start` pour reprendre, `/trace stop` pour l'enregistrer, `/trace abandonner` pour l'oublier).
 
 ## Suivre la route
 
-`/tt charger` (ou `/tt charger <id>`) enregistre la route dans TaverneRoutes et la charge à la première étape. On peut aussi lancer `/tr load <id>` : la route apparaît dans `/tr guides`, avec toutes les fonctions de TaverneRoutes (flèche, suivi des quêtes, repères de carte, quêtes automatiques, étapes « aller à »).
+`/trace charger` (ou `/trace charger <id>`) enregistre la route dans TaverneRoutes et la charge à la première étape. On peut aussi lancer `/tr load <id>` : la route apparaît dans `/tr guides`, avec toutes les fonctions de TaverneRoutes (flèche, suivi des quêtes, repères de carte, quêtes automatiques, étapes « aller à »).
 
 ## Exporter en fichier
 
-`/tt export` ouvre une fenêtre avec le code Lua complet du guide :
+`/trace export` ouvre une fenêtre avec le code Lua complet du guide :
 
 1. Ctrl+A puis Ctrl+C dans la fenêtre.
 2. Colle le code dans un fichier de `TaverneRoutes/Guides/`, par exemple `ma-route.lua`.
@@ -247,42 +256,42 @@ La route devient alors un guide permanent, chargé avec l'addon.
 
 Dans un donjon ou un raid, chaque corps fouillé (et chaque coffre de fin de rencontre) est noté : la créature, sa victoire et les objets verts et mieux qu'elle donnait, objets de quête compris. Le gris, le blanc et l'argent sont laissés de côté. Un corps rouvert ne compte qu'une fois. Hors instance, rien n'est noté. Le relevé est indépendant de l'enregistrement des routes : il tourne tout seul.
 
-`/tt butin` ouvre une fenêtre avec le texte du relevé (format `TTB1`). Ctrl+A puis Ctrl+C, puis colle-le dans la page « Butin relevé » de l'administration du site (`/admin/butin/`). Le site calcule la chance de chaque objet (nombre de fois vu / nombre de victoires) et l'affiche sur la fiche du donjon à la place du butin de l'Azeroth d'origine, boss par boss. Recoller le relevé plus tard ne compte rien deux fois : chaque relevé porte un numéro de série, et le site remplace les chiffres de la même série au lieu de les additionner. Après `/tt butin oublier`, le relevé repart sous une nouvelle série, qui s'ajoute aux précédentes.
+`/trace butin` ouvre une fenêtre avec le texte du relevé (format `TTB1`). Ctrl+A puis Ctrl+C, puis colle-le dans la page « Butin relevé » de l'administration du site (`/admin/butin/`). Le site calcule la chance de chaque objet (nombre de fois vu / nombre de victoires) et l'affiche sur la fiche du donjon à la place du butin de l'Azeroth d'origine, boss par boss. Recoller le relevé plus tard ne compte rien deux fois : chaque relevé porte un numéro de série, et le site remplace les chiffres de la même série au lieu de les additionner. Après `/trace butin oublier`, le relevé repart sous une nouvelle série, qui s'ajoute aux précédentes.
 
 
 | Commande | Effet |
 |---|---|
-| `/tt start` | Démarrer (ou reprendre) l'enregistrement |
-| `/tt stop` | Arrêter et enregistrer la route |
-| `/tt stop charger` | Arrêter, enregistrer et ouvrir aussitôt la route dans TaverneRoutes |
-| `/tt toggle` | Basculer l'enregistrement |
-| `/tt etape <texte>` | Ajouter une étape à ta position |
-| `/tt note <texte>` | Commenter la dernière étape |
-| `/tt annuler` | Retirer la dernière étape |
-| `/tt abandonner` | Abandonner l'enregistrement en cours |
-| `/tt recuperer` | Reprendre le dernier enregistrement abandonné ou arrêté sans étape |
-| `/tt routes` | Fenêtre « Mes routes » (aussi clic droit sur l'icône) : chercher, exporter, charger, renommer, supprimer |
-| `/tt liste [mot]` | Routes numérotées, de la plus récente à la plus ancienne (mot : filtre) |
-| `/tt charger [n°, nom]` | Charger une route dans TaverneRoutes (sans rien : la dernière) |
-| `/tt export [n°, nom, tout]` | Code Lua du guide à copier |
-| `/tt site [n°, nom]` | La route pour le site (aussi bouton « Site » de « Mes routes ») : à coller dans Routes à valider (`/admin/probe/`), elle alimente les pages du guide de 1 à 60 |
-| `/tt renommer <n°> [nom]` | Donner un nom à une route (sans nom : nom automatique) |
-| `/tt nommer oui\|non` | Proposer le nom de la route à l'arrêt de l'enregistrement |
-| `/tt supprimer <n°, nom>` | Supprimer une route |
-| `/tt statut` | État de l'enregistrement |
-| `/tt diag` | Diagnostic : événements reçus du jeu, étapes, journal, erreurs notées (aussi gardées dans la sauvegarde) |
-| `/tt niveaux` | Enregistrer ou non les montées de niveau |
-| `/tt messages` | Une ligne dans la discussion à chaque étape, ou rien (pour filmer) |
-| `/tt voyages` | Noter ou non vols, bateaux, zeppelins et pierre de foyer |
-| `/tt maitres` | Noter ou non les visites au maître de classe |
-| `/tt journal [id]` | Journal complet à copier pour le site (off, on) |
-| `/tt rxp` | Guides de RXPGuides lus tels quels et suivis par classe : lire, tout, liste, export [nom], suivi, suivre, auto, oublier |
-| `/tt butin` | Butin relevé dans les donjons et raids, à copier pour le site |
-| `/tt butin off` / `on` | Arrêter ou reprendre le relevé du butin |
-| `/tt butin oublier` | Vider le relevé du butin (après l'avoir importé sur le site) |
-| `/tt boutons` | Afficher / masquer les icônes |
-| `/tt reset` | Replacer les icônes autour de la minicarte |
-| `/tt aide` | Aide |
+| `/trace start` | Démarrer (ou reprendre) l'enregistrement |
+| `/trace stop` | Arrêter et enregistrer la route |
+| `/trace stop charger` | Arrêter, enregistrer et ouvrir aussitôt la route dans TaverneRoutes |
+| `/trace toggle` | Basculer l'enregistrement |
+| `/trace etape <texte>` | Ajouter une étape à ta position |
+| `/trace note <texte>` | Commenter la dernière étape |
+| `/trace annuler` | Retirer la dernière étape |
+| `/trace abandonner` | Abandonner l'enregistrement en cours |
+| `/trace recuperer` | Reprendre le dernier enregistrement abandonné ou arrêté sans étape |
+| `/trace routes` | Fenêtre « Mes routes » (aussi clic droit sur l'icône) : chercher, exporter, charger, renommer, supprimer |
+| `/trace liste [mot]` | Routes numérotées, de la plus récente à la plus ancienne (mot : filtre) |
+| `/trace charger [n°, nom]` | Charger une route dans TaverneRoutes (sans rien : la dernière) |
+| `/trace export [n°, nom, tout]` | Code Lua du guide à copier |
+| `/trace site [n°, nom]` | La route pour le site (aussi bouton « Site » de « Mes routes ») : à coller dans Routes à valider (`/admin/probe/`), elle alimente les pages du guide de 1 à 60 |
+| `/trace renommer <n°> [nom]` | Donner un nom à une route (sans nom : nom automatique) |
+| `/trace nommer oui\|non` | Proposer le nom de la route à l'arrêt de l'enregistrement |
+| `/trace supprimer <n°, nom>` | Supprimer une route |
+| `/trace statut` | État de l'enregistrement |
+| `/trace diag` | Diagnostic : événements reçus du jeu, étapes, journal, erreurs notées (aussi gardées dans la sauvegarde) |
+| `/trace niveaux` | Enregistrer ou non les montées de niveau |
+| `/trace messages` | Une ligne dans la discussion à chaque étape, ou rien (pour filmer) |
+| `/trace voyages` | Noter ou non vols, bateaux, zeppelins et pierre de foyer |
+| `/trace maitres` | Noter ou non les visites au maître de classe |
+| `/trace journal [id]` | Journal complet à copier pour le site (off, on) |
+| `/trace rxp` | Guides de RXPGuides lus tels quels et suivis par classe : lire, tout, liste, export [nom], suivi, suivre, auto, oublier |
+| `/trace butin` | Butin relevé dans les donjons et raids, à copier pour le site |
+| `/trace butin off` / `on` | Arrêter ou reprendre le relevé du butin |
+| `/trace butin oublier` | Vider le relevé du butin (après l'avoir importé sur le site) |
+| `/trace boutons` | Afficher / masquer les icônes |
+| `/trace reset` | Replacer les icônes autour de la minicarte |
+| `/trace aide` | Aide |
 
 ## Ce que contient une route
 

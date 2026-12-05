@@ -24,7 +24,7 @@ export default async function AdminJournal({ searchParams }: Props) {
       <h1 style={{ marginTop: 0 }}>Journal de TaverneTrace</h1>
       <p className="doux" style={{ maxWidth: 820 }}>
         Pendant un enregistrement, TaverneTrace (1.3 et plus) note tout : quêtes prises et rendues, objectifs (tuer, ramasser, cliquer, parler),
-        butin, monstres vaincus, vols, PNJ croisés. Tapez <code>/tt journal</code>, copiez le texte de la fenêtre (Ctrl+A, Ctrl+C) et collez-le
+        butin, monstres vaincus, vols, PNJ croisés. Tapez <code>/trace journal</code>, copiez le texte de la fenêtre (Ctrl+A, Ctrl+C) et collez-le
         ci-dessous. La position des PNJ et des objets de quête (relevée là où vous étiez à portée) s&apos;ajoute aux lieux déjà connus ; réimporter
         la même route remplace son journal sans rien compter deux fois.
       </p>
@@ -34,7 +34,7 @@ export default async function AdminJournal({ searchParams }: Props) {
 
       <form action={importer} className="formulaire" style={{ maxWidth: 820, marginBottom: 32 }}>
         <div className="champ">
-          <label htmlFor="texte">Texte de /tt journal</label>
+          <label htmlFor="texte">Texte de /trace journal</label>
           <textarea id="texte" name="texte" required rows={8} placeholder={"TTJ1\nv|1.5.0\nr|trace-…"} style={{ fontFamily: "monospace", fontSize: 12 }} />
         </div>
         <button type="submit" className="btn btn-or">Importer le journal</button>

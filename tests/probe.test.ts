@@ -7,7 +7,7 @@ import { corrigerGuide, guideDepuisRoute, lireRouteTrace, porteeConseillee, sour
 
 vi.mock("server-only", () => ({}));
 
-// Route de TaverneTrace (/tt site) fabriquée à la main : un orc chasseur dans la vallée des Épreuves (Durotar, carte 1411).
+// Route de TaverneTrace (/trace site) fabriquée à la main : un orc chasseur dans la vallée des Épreuves (Durotar, carte 1411).
 function route(etapes: string[], opts: { tronquer?: boolean; entete?: string; extra?: string[] } = {}): string {
   const tout = ["TTG1", "v|1.6.0", opts.entete ?? "r|trace-durotar-1|Orc|HUNTER|Horde|1|2|1796000000|Durotar · niv. 1-2 · Chasseur",
     ...(opts.extra ?? []), "q|4641|Votre place en ce monde", ...etapes];
@@ -25,7 +25,7 @@ const SEANCE = [
   "e|6|rendre|788|1411|43.6|68.9|",
 ];
 
-describe("lecture de la route de TaverneTrace (/tt site)", () => {
+describe("lecture de la route de TaverneTrace (/trace site)", () => {
   it("lit l'en-tête, les quêtes et les étapes", () => {
     const r = lireRouteTrace(route(SEANCE));
     expect(r).toMatchObject({ route: "trace-durotar-1", raceFichier: "Orc", classeFichier: "HUNTER", faction: "Horde", niveaux: [1, 2] });

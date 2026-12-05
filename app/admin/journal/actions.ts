@@ -6,7 +6,7 @@ import { exigerAdmin } from "@/lib/admin";
 
 const PAGE = "/admin/journal/";
 
-/** Texte collé depuis /tt journal : lu, vérifié, puis enregistré (une même route remplace son journal). */
+/** Texte collé depuis /trace journal : lu, vérifié, puis enregistré (une même route remplace son journal). */
 export async function importer(f: FormData): Promise<void> {
   await exigerAdmin();
   let message: string;
