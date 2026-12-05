@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.7.10"
+TT.version = "1.8.0"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /trace diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -302,6 +302,7 @@ function TT:Start()
     if self.RefreshButtons then self:RefreshButtons() end
     notifyRoutes()
     self:Print("Enregistrement démarré. Les quêtes prises, faites et rendues sont notées automatiquement.")
+    if self.AnnoncerPartieEnCours then pcall(self.AnnoncerPartieEnCours, self) end
     self:Print("Icônes : clic sur la note pour arrêter. Commandes : /trace etape <texte>, /trace note (fenêtre), /trace stop.")
 end
 
@@ -387,7 +388,9 @@ function TT.NomAuto(g)
     local a, b = g.minLevel, g.maxLevel
     local niv = (a and b and a ~= b) and (a .. "-" .. b) or tostring(a or b or "?")
     local partie = g.partie == "depart" and " · départ" or g.partie == "suite" and " · suite" or ""
-    return lieu .. " · " .. niv .. partie
+    -- rang dans le plan du guide (Parties.lua) : « Partie 3 · Les Carmines → Bois de la Pénombre · 20-27 »
+    local prefixe = TT.Parties and TT.Parties.Prefixe and TT.Parties.Prefixe(g) or ""
+    return prefixe .. lieu .. " · " .. niv .. partie
 end
 
 --- Personnage qui a joué la route : « Nain Chaman »
@@ -560,6 +563,7 @@ function TT:ReproposerTout()
     for _, g in pairs(self.db.routes or {}) do self:RegisterGuide(g) end
     pcall(self.Grouper, self)
     pcall(self.Ordonner, self)
+    if self.Enchainer then pcall(self.Enchainer, self) end
 end
 
 -- Plusieurs routes servent maintenant le même personnage (sa race, sa zone de départ, sa faction) : TaverneRoutes
@@ -595,7 +599,7 @@ function TT:Ordonner()
 end
 
 -- Lecture d'un seul tenant : une route enregistrée en plusieurs parties (départ, puis suites, liées par Chainer) est
--- proposée à TaverneRoutes comme une seule route, « Dun Morogh · 1-7 · Chaman · 3 parties », étapes mises bout à
+-- proposée à TaverneRoutes comme une seule route, « Partie 1 · Dun Morogh · 1-7 · Chaman · 3 séances », étapes mises bout à
 -- bout dans l'ordre joué. Les parties restent enregistrées telles quelles (export, site, Charger) ; TaverneRoutes ne les
 -- choisit plus seul, et sa reprise intelligente place le joueur au bon endroit de la route groupée.
 function TT:RouteGroupee(liste)
@@ -612,12 +616,12 @@ function TT:RouteGroupee(liste)
         for _, st in ipairs(p.steps or {}) do
             local c = {}
             for cle, v in pairs(st) do c[cle] = v end
-            c.partie, c.parties = k, #liste -- affiché par TaverneRoutes : « Étape 30 / 101 · partie 2/3 »
+            c.partie, c.parties = k, #liste -- affiché par TaverneRoutes : « Étape 30 / 101 · séance 2/3 »
             g.steps[#g.steps + 1] = c
         end
         if (p.maxLevel or 0) > (g.maxLevel or 0) then g.maxLevel = p.maxLevel end
     end
-    g.nomBase, g.nomSuffixe = TT.NomAuto(g), (" · %d parties"):format(#liste)
+    g.nomBase, g.nomSuffixe = TT.NomAuto(g), (" · %d séances"):format(#liste)
     g.name = g.nomBase .. g.nomSuffixe -- la classe du personnage connecté s'insère entre les deux (Adaptation.NomPour)
     return g
 end
@@ -710,6 +714,7 @@ function TT:Stop(charger)
     if self.db.nommer ~= false and self.OuvrirRenommer then self:OuvrirRenommer(guide.id) end
     if self.BilanClasses then pcall(self.BilanClasses, self, guide.id, true) end
     if type(avant) == "table" and self.AnnoncerApport then pcall(self.AnnoncerApport, self, avant, guide) end
+    if self.AnnoncerPartie then pcall(self.AnnoncerPartie, self, guide) end
     if charger then
         -- /trace stop charger : la route s'ouvre aussitôt dans TaverneRoutes, à sa première étape
         self:LoadRoute(guide.id)

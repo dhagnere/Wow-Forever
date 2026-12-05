@@ -616,6 +616,15 @@ function TT:Couverture(arg)
     local c = A.Couverture(self.db.routes, faction)
     local ETATS = { jouee = "route jouée", adaptee = "servie par adaptation", manque = "à enregistrer" }
     self:Print(("Couverture %s :"):format(faction))
+    local P = TT.Parties
+    local cp = P and P.Couverture and P.Couverture(self.db.routes, faction)
+    if cp then
+        local l = {}
+        for k, part in ipairs(P.PLAN[faction]) do
+            l[#l + 1] = ("%s%d %s|r"):format(cp.faites[k] and "|cff66dd66" or "|cff999999", k, part.nom)
+        end
+        self:Print(("  Parties du guide : %d sur %d — %s"):format(cp.n, cp.total, table.concat(l, " · ")))
+    end
     for _, x in ipairs(c.races) do
         local t = ETATS[x.etat]
         if x.etat ~= "manque" and x.jusqua > 0 then t = t .. " jusqu'au niveau " .. x.jusqua end

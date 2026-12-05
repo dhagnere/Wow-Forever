@@ -71,6 +71,16 @@ suit la route (étape en cours). Toutes vont aussi dans le carnet du compte : `/
 site. Écrite pendant un enregistrement, une note s'affiche aussi dans TaverneRoutes sous l'étape
 où tu l'as écrite (« Conseil de la route : … », `/tr notes non` pour les masquer).
 
+**Les six parties du guide (1.8.0).** Chaque faction a un guide en six parties : 1. départ (1-12, par zone de départ :
+nain et gnome à Dun Morogh, orc et troll à Durotar, Zéphras pour les Skyborne), 2. liaison (12-22, par race : Marche de
+l'Ouest pour l'humain, Loch Modan pour le nain et le gnome, Sombrivage pour l'elfe de la nuit, les Tarides pour l'orc, le
+troll et le tauren, Forêt des Pins argentés pour le mort-vivant), puis quatre parties communes (20-30, 30-40, 40-50,
+50-60). Chacune finit dans une capitale, là où se font les quêtes de classe. Au démarrage, l'addon dit quelle partie tu
+enregistres ; la route prend son rang dans son nom (« Partie 3 · Les Carmines → Bois de la Pénombre · 20-27 »). Dans
+TaverneRoutes, une partie mène d'elle-même à la suivante, même jouée par un autre de tes personnages : un gnome mage
+passe du départ de Dun Morogh à la liaison du Loch Modan, puis à la partie 20-30. `/trace couverture` montre les parties
+faites. Les morceaux d'une même séance de jeu enchaînés s'appellent maintenant « séances » (« · 3 séances »).
+
 **Sauvegarde allégée (1.7.4).** Des guides lus dans la fenêtre du guide suivi, TaverneTrace ne garde que les guides de
 la faction du personnage (groupes marqués « (A) » ou « (H) » : montée de niveau, avec ou sans donjons, quêtes de
 donjon), et de chacun seulement ce qui en fait un guide : quêtes, objectifs, lieux, niveaux, PNJ et un texte par ligne.

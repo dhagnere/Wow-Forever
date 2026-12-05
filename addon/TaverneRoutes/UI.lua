@@ -529,7 +529,7 @@ function PK:UpdateUI()
         frac = total > 0 and (pos - 1) / total or 0
         -- route enregistrée en plusieurs séances et lue d'un seul tenant (TaverneTrace) : partie de l'étape en cours
         local partie = step and step.partie and step.parties and step.parties > 1
-            and ("  ·  " .. LF("partie %d/%d", step.partie, step.parties)) or ""
+            and ("  ·  " .. LF("séance %d/%d", step.partie, step.parties)) or ""
         frame.counter:SetText(LF("Étape %d / %d", pos, total) .. partie)
         content = fillStep(step, i, compact)
     end

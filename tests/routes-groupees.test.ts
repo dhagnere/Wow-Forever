@@ -50,7 +50,7 @@ describe("TaverneTrace : routes groupées pour TaverneRoutes", () => {
          c.steps[1].partie .. "/" .. c.steps[1].parties, c.steps[16].partie .. "/" .. c.steps[16].parties, c.steps[101].partie .. "/" .. c.steps[101].parties }, "|")`,
     );
     expect(r.split("|")).toEqual([
-      "Dun Morogh · 1-7 · Chaman · 3 parties", "101", "trace-a,trace-b,trace-c", "nil", "partie",
+      "Dun Morogh · 1-7 · Chaman · 3 séances", "101", "trace-a,trace-b,trace-c", "nil", "partie",
       "trace-chaine-trace-a", "29", "1", "nil", "1/3", "2/3", "3/3",
     ]);
   });
