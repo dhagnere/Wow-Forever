@@ -93,4 +93,49 @@ end
 return suite(1) .. "|" .. suite(3)`);
     expect(r.split("|")).toEqual(["-", "Chapitre suivant : 14-15 Marche de l'Ouest"]);
   });
+
+  it("montre l'icône de la classe jouée en tête de la fenêtre, avec un losange doré pour une route adaptée", () => {
+    const ui = lire("UI.lua");
+    const bloc = ui.slice(ui.indexOf("local function nomClasse"), ui.indexOf("function PK:UpdateUI()"));
+    const r = executer(`
+local L, LF = function(s) return s end, function(f, ...) return string.format(f, ...) end
+local function bouton()
+  local b = { vu = false }
+  function b:Show() self.vu = true end
+  function b:Hide() self.vu = false end
+  function b:IsShown() return self.vu end
+  function b:ClearAllPoints() end
+  function b:SetPoint(_, rel) self.ancre = rel end
+  b.icone = { SetTexture = function(t, x) t.tex = x end, SetTexCoord = function(t, a, b2, c, d) t.tc = { a, b2, c, d } end }
+  b.adaptee = bouton and { vu = false, Show = function(t) t.vu = true end, Hide = function(t) t.vu = false end }
+  return b
+end
+frame = { classe = bouton(), mark = bouton(), title = bouton() }
+PK = { db = { ui = {} } }
+UnitClass = function() return "Démoniste", "WARLOCK" end
+UnitRace = function() return "Humain" end
+CLASS_ICON_TCOORDS = { WARLOCK = { 0.75, 1, 0.25, 0.5 } }
+LOCALIZED_CLASS_NAMES_MALE = { HUNTER = "Chasseur" }
+lignes = {}
+GameTooltip = { SetOwner = function() end, Show = function() end, AddLine = function(_, t) lignes[#lignes + 1] = t end }
+`, `local frame, L, LF = frame, function(s) return s end, function(f, ...) return string.format(f, ...) end
+${bloc}
+local out = {}
+PK:IconeClasse({ classe = "HUNTER", race = "Human", adaptee = "WARLOCK", classeOrigine = "HUNTER", raceOrigine = "Human" })
+out[1] = tostring(frame.classe.vu) .. "," .. tostring(frame.mark.vu) .. "," .. tostring(frame.classe.adaptee.vu) .. "," .. table.concat(frame.classe.icone.tc, ";")
+PK:InfoClasse(frame.classe)
+out[2] = table.concat(lignes, "/")
+PK:IconeClasse({ classe = "WARLOCK" })
+out[3] = tostring(frame.classe.adaptee.vu)
+PK.db.ui.iconeClasse = false
+PK:IconeClasse({ classe = "WARLOCK" })
+out[4] = tostring(frame.classe.vu) .. "," .. tostring(frame.mark.vu)
+return table.concat(out, "|")`);
+    expect(r.split("|")).toEqual([
+      "true,false,true,0.75;1;0.25;0.5",
+      "Démoniste · Humain/Route adaptée à ton personnage/Enregistrée avec : Chasseur/Quêtes de classe ajoutées, quêtes réservées aux autres retirées.",
+      "false",
+      "false,true",
+    ]);
+  });
 });

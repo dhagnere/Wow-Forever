@@ -109,6 +109,17 @@ local function createFrame()
     f.title = head.title
     f.mark = S.Diamond(head, 7, C.accent)
     f.mark:SetPoint("LEFT", 4, 0)
+    -- icône de la classe jouée (1.5.6) : la route suivie est celle de cette classe, jouée ou adaptée
+    f.classe = CreateFrame("Button", nil, head)
+    f.classe:SetSize(18, 18)
+    f.classe:SetPoint("LEFT", 5, 0)
+    f.classe.icone = f.classe:CreateTexture(nil, "ARTWORK")
+    f.classe.icone:SetAllPoints()
+    f.classe.adaptee = S.Diamond(f.classe, 7, C.gold, "OVERLAY")
+    f.classe.adaptee:SetPoint("BOTTOMRIGHT", 3, -2)
+    f.classe:SetScript("OnEnter", function(self) PK:InfoClasse(self) end)
+    f.classe:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f.classe:Hide()
     f.title:ClearAllPoints()
     f.title:SetPoint("LEFT", f.mark, "RIGHT", 5, 0)
     f.range = S.Text(head, "small", C.faint)
@@ -490,6 +501,49 @@ function PK:UpdateXPText()
     frame.xpBar:SetProgress(maxLvl and 1 or (s.pct / 100), C.accent, (not maxLvl) and (s.restedPct / 100) or 0, { C.rested[1], C.rested[2], C.rested[3], 0.45 })
 end
 
+-- Icône de la classe du personnage connecté, en tête de la fenêtre. Petit losange doré : route adaptée à la classe
+-- ou à la race (enregistrée avec un autre personnage). Survol : classe, race et origine de la route.
+local function nomClasse(c) return c and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c]) or c end
+
+function PK:IconeClasse(g)
+    local b = frame and frame.classe
+    if not b then return end
+    local _, classe = UnitClass("player")
+    local tc = classe and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[classe]
+    if not tc or (self.db and self.db.ui and self.db.ui.iconeClasse == false) then
+        b:Hide(); frame.mark:Show()
+        frame.title:ClearAllPoints(); frame.title:SetPoint("LEFT", frame.mark, "RIGHT", 5, 0)
+        return
+    end
+    b.icone:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles")
+    b.icone:SetTexCoord(tc[1], tc[2], tc[3], tc[4])
+    if (g and (g.adaptee or g.adapteeRace)) then b.adaptee:Show() else b.adaptee:Hide() end
+    b.guide = g
+    b:Show(); frame.mark:Hide()
+    frame.title:ClearAllPoints(); frame.title:SetPoint("LEFT", b, "RIGHT", 6, 0)
+end
+
+function PK:InfoClasse(owner)
+    local classeNom, classe = UnitClass("player")
+    local raceNom = UnitRace("player")
+    local g = owner.guide
+    GameTooltip:SetOwner(owner, "ANCHOR_BOTTOMRIGHT")
+    local c = classe and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classe]
+    GameTooltip:AddLine((classeNom or "?") .. (raceNom and (" · " .. raceNom) or ""), c and c.r or 1, c and c.g or 0.82, c and c.b or 0)
+    if not g then
+        GameTooltip:AddLine(L("Aucun guide chargé"), 0.7, 0.7, 0.7)
+    elseif g.adaptee or g.adapteeRace then
+        GameTooltip:AddLine(L("Route adaptée à ton personnage"), 1, 0.82, 0.25)
+        local origine = nomClasse(g.classeOrigine) or ""
+        if g.raceOrigine and g.adapteeRace then origine = origine .. " · " .. tostring(g.raceNom or g.raceOrigine) end
+        if origine ~= "" then GameTooltip:AddLine(LF("Enregistrée avec : %s", origine), 0.7, 0.7, 0.7, true) end
+        GameTooltip:AddLine(L("Quêtes de classe ajoutées, quêtes réservées aux autres retirées."), 0.7, 0.7, 0.7, true)
+    else
+        GameTooltip:AddLine(L("Route jouée avec ta classe"), 0.4, 0.85, 0.4)
+    end
+    GameTooltip:Show()
+end
+
 function PK:UpdateUI()
     if not frame then return end
     if not self.db.ui.shown then
@@ -507,6 +561,7 @@ function PK:UpdateUI()
 
     local g = self.currentGuide
     local content, frac = 0, 0
+    self:IconeClasse(g)
     if not g then
         frame.title:SetText("TaverneRoutes")
         frame.range:SetText("")
@@ -541,9 +596,10 @@ function PK:UpdateUI()
         frame.counter:SetText(LF("Étape %d / %d", pos, total) .. partie)
         content = fillStep(step, i, compact)
     end
-    frame.title:SetWidth(w - 150)
+    local reste = w - (frame.classe:IsShown() and 166 or 150)
+    frame.title:SetWidth(reste)
     local tw = frame.title.GetUnboundedStringWidth and frame.title:GetUnboundedStringWidth() or frame.title:GetStringWidth()
-    frame.title:SetWidth(math.min(w - 150, tw + 2))
+    frame.title:SetWidth(math.min(reste, tw + 2))
     frame.progress:SetWidth(w - 2)
     frame.progress:SetProgress(frac)
 

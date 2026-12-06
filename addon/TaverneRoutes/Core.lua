@@ -2,7 +2,7 @@
 local ADDON, PK = ...
 TaverneRoutes = PK -- global, pour le debug (/dump TaverneRoutes) et les packs de guides externes
 
-PK.version = "1.5.5"
+PK.version = "1.5.6"
 PK.guides = {}
 PK.guideOrder = {}
 
@@ -451,6 +451,16 @@ SlashCmdList.TAVERNEROUTES = function(input)
         else PK.db.titresChapitre = PK.db.titresChapitre == false and nil or false end
         PK:Print(PK.db.titresChapitre == false and L("Titres de chapitre masqués (/tr titres oui pour les revoir).")
             or L("Titres de chapitre affichés au début de chaque chapitre."))
+    elseif cmd == "icone" or cmd == "icône" then
+        -- icône de la classe jouée en tête de la fenêtre (1.5.6)
+        local a = (arg or ""):lower()
+        PK.db.ui = PK.db.ui or {}
+        if a == "non" or a == "off" then PK.db.ui.iconeClasse = false
+        elseif a == "oui" or a == "on" then PK.db.ui.iconeClasse = nil
+        else PK.db.ui.iconeClasse = PK.db.ui.iconeClasse == false and nil or false end
+        PK:Print(PK.db.ui.iconeClasse == false and L("Icône de classe masquée (/tr icone oui pour la revoir).")
+            or L("Icône de la classe jouée affichée en tête du guide."))
+        if PK.UpdateUI then PK:UpdateUI() end
     elseif cmd == "notes" then
         -- conseils écrits en jeu par celui qui a joué la route : affichés sous l'étape, ou masqués
         local a = (arg or ""):lower()

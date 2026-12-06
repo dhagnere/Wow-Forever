@@ -538,6 +538,14 @@ elle a été écrite : « Conseil de la route : le loup élite patrouille au nor
 les autres classes et races. `/tr notes non` masque ces conseils, `/tr notes oui` les rend.
 
 
+## Icône de la classe jouée (1.5.6)
+
+TaverneRoutes reconnaît la classe et la race du personnage à la connexion, et TaverneTrace lui fournit la route
+adaptée (quêtes de classe ajoutées, quêtes réservées aux autres retirées). L'en-tête de la fenêtre montre l'icône de
+cette classe à la place du losange. Un petit losange doré sur l'icône signale une route adaptée, enregistrée avec un
+autre personnage ; le survol donne la classe, la race et le personnage d'origine de la route. `/tr icone non` la
+masque, `/tr icone oui` la rend.
+
 ## Chapitres du guide de 1 à 60 (1.5.5)
 
 Les routes enregistrées avec TaverneTrace 1.9 arrivent découpées en chapitres (« 12-14 Loch Modan (Nain/Gnome) »,
