@@ -9,9 +9,13 @@
       /tm enlever <nom>      décoche une macro
       /tm defaut             revient au choix de base
       /tm nourriture <nom>   chasseur : nourriture utilisée par la macro « Nourrir »
+      /tm armes 1 | 2        mémorise les armes portées comme jeu 1 ou 2 (macros « Armes », « Tank/DPS », « Pêche »)
+      /tm monture <lien>     monture de la macro « Monture » (Maj + clic sur l'objet ou le sort)
       /tm retirer            supprime toutes les macros créées par l'addon
 
-    Chaque classe a ses macros de base (cochées d'office) et des macros au choix (Macros.lua).
+    Chaque classe a ses macros de base (cochées d'office) et des macros au choix (Macros.lua). S'y ajoutent
+    la macro raciale du personnage (cochée d'office) et des macros communes à toutes les classes (au choix :
+    pierre de foyer, potion, bandage, cible, assistance, crâne).
     Le personnage n'a que 18 places de macros : la fenêtre compte celles qui restent.
     Les noms des sorts viennent du jeu (GetSpellInfo, d'après leur identifiant) : les macros
     marchent avec un client français comme anglais. Une macro dont le sort n'est pas encore
@@ -52,7 +56,34 @@ local function DB()
     return TaverneMacrosDB
 end
 
---- Macros de la classe du personnage, celles de l'autre faction écartées.
+local function Connu(id)
+    if not id then return false end
+    if IsPlayerSpell and IsPlayerSpell(id) then return true end
+    return IsSpellKnown and IsSpellKnown(id) or false
+end
+
+--- Vrai si le personnage connaît l'un des sorts cités par la macro (pour reconnaître sa race).
+local function SortConnu(m)
+    for cle in m.modele:gmatch("{([^}]+)}") do
+        local s = ns.SORTS[cle]
+        if s and Connu(s[1]) then return true end
+    end
+    return false
+end
+
+--- Macros raciales du personnage : d'après la race du jeu, sinon (race inconnue de la table, comme une
+--- race propre à Forever) d'après la capacité raciale que le personnage connaît.
+local function Raciales()
+    local races = ns.MACROS_RACES or {}
+    local race = UnitRace and select(2, UnitRace("player"))
+    if race and races[race] then return races[race] end
+    for _, liste in pairs(races) do
+        if liste[1] and SortConnu(liste[1]) then return liste end
+    end
+    return {}
+end
+
+--- Macros du personnage : celles de sa classe (l'autre faction écartée), sa macro raciale, puis les communes.
 local function Classe()
     local classe = select(2, UnitClass("player"))
     local toutes = ns.MACROS[classe or ""]
@@ -61,6 +92,11 @@ local function Classe()
     local out = {}
     for _, m in ipairs(toutes) do
         if not m.faction or not faction or m.faction == faction then out[#out + 1] = m end
+    end
+    for _, m in ipairs(Raciales()) do m.genre = "raciale"; out[#out + 1] = m end
+    for _, m in ipairs(ns.MACROS_COMMUNES or {}) do m.genre = "commune"; out[#out + 1] = m end
+    for _, m in ipairs(ns.MACROS_EQUIPEMENT or {}) do
+        if not m.classes or m.classes[classe or ""] then m.genre = "équipement"; out[#out + 1] = m end
     end
     return classe, out
 end
@@ -88,7 +124,14 @@ local function Trouver(macros, nom)
 end
 
 local function CorpsDe(m)
-    local corps = Corps(m.modele)
+    local corps
+    if m.construire then
+        -- macro d'équipement : écrite d'après les armes mémorisées et les sacs du personnage
+        local ok, texte = pcall(m.construire)
+        corps = (ok and type(texte) == "string") and texte or '/run print("TaverneMacros : macro à refaire, /tm installer")'
+    else
+        corps = Corps(m.modele)
+    end
     if m.nom == "Nourrir" and DB().nourriture and DB().nourriture ~= "" then
         corps = corps .. "\n/use " .. DB().nourriture
     end
@@ -102,6 +145,7 @@ local function PlacesLibres()
 end
 
 local Fenetre -- rafraîchie après une installation
+local MettreAJour -- défini plus bas
 
 local function Installer(tout)
     local classe, macros = Classe()
@@ -145,6 +189,42 @@ local function Installer(tout)
         Print("plus de place pour : " .. table.concat(refus, ", ") .. ". Décochez des macros ou libérez des places, puis relancez /tm installer.")
     end
     if Fenetre and Fenetre:IsShown() then Fenetre:Rafraichir() end
+end
+
+-- Macros d'équipement installées : réécrites quand ce qu'elles utilisent change (sacs, équipement, sorts), hors
+-- combat seulement (le jeu interdit de modifier une macro en combat : on attend la fin du combat).
+local enAttente, prevue = false, false
+MettreAJour = function(dire)
+    if InCombatLockdown and InCombatLockdown() then enAttente = true return end
+    enAttente = false
+    local _, macros = Classe()
+    local n = 0
+    for _, m in ipairs(macros or {}) do
+        if m.construire and DB().creees[m.nom] then
+            local index = GetMacroIndexByName(m.nom)
+            if index and index > 0 then
+                local corps = CorpsDe(m)
+                local actuel = GetMacroInfo and select(3, GetMacroInfo(index))
+                if corps ~= actuel then EditMacro(index, m.nom, QUESTION, corps) n = n + 1 end
+            end
+        end
+    end
+    if dire and n > 0 then Print(("%d macro(s) d'équipement mise(s) à jour."):format(n)) end
+end
+
+local veille = CreateFrame and CreateFrame("Frame")
+if veille then
+    for _, ev in ipairs({ "PLAYER_LOGIN", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "SPELLS_CHANGED", "PLAYER_REGEN_ENABLED", "GET_ITEM_INFO_RECEIVED" }) do
+        pcall(veille.RegisterEvent, veille, ev)
+    end
+    veille:SetScript("OnEvent", function(_, ev)
+        if ev == "PLAYER_REGEN_ENABLED" and not enAttente then return end
+        if prevue then return end
+        prevue = true
+        -- regroupe les changements d'une seconde (un pillage remplit les sacs en plusieurs fois)
+        local function faire() prevue = false pcall(MettreAJour) end
+        if C_Timer and C_Timer.After then C_Timer.After(1, faire) else faire() end
+    end)
 end
 
 local function Retirer()
@@ -272,7 +352,9 @@ local function CreerFenetre()
             c:SetChecked(Choisie(m))
             local index = GetMacroIndexByName(m.nom)
             local etat = (index and index > 0) and " |cff80ff80(installée)|r" or ""
-            c.libelle:SetText(m.nom .. (m.base and "" or " |cffaaaaaa· au choix|r") .. etat)
+            local genre = m.genre == "raciale" and " |cffaaaaaa· raciale|r" or m.genre == "commune" and " |cffaaaaaa· toutes classes|r"
+                or m.genre == "équipement" and " |cffaaaaaa· équipement et sacs|r" or ""
+            c.libelle:SetText(m.nom .. genre .. (m.base and "" or " |cffaaaaaa· au choix|r") .. etat)
             c.aide:SetText(m.aide)
             c:ClearAllPoints()
             c:SetPoint("TOPLEFT", 4, -y)
@@ -314,6 +396,25 @@ SlashCmdList.TAVERNEMACROS = function(msg)
     elseif cmd == "defaut" or cmd == "défaut" or cmd == "reset" then
         DB().choix = nil
         Print("retour au choix de base. /tm installer pour appliquer.")
+    elseif cmd == "armes" or cmd == "weapons" then
+        local E = ns.Equipement
+        local n = tonumber(reste)
+        if n == 1 or n == 2 then
+            local ok, jeu = E.Memoriser(n)
+            if not ok then Print(jeu .. " : équipez d'abord ce jeu d'armes.") return end
+            Print(("jeu d'armes %d : %s."):format(n, E.NomsJeu(jeu)))
+            MettreAJour(true)
+        else
+            Print("jeu 1 : " .. E.NomsJeu(E.Jeu(1)) .. " · jeu 2 : " .. E.NomsJeu(E.Jeu(2))
+                .. ". Équipez un jeu puis /tm armes 1 (ou 2) pour le mémoriser.")
+        end
+    elseif cmd == "monture" or cmd == "mount" then
+        if ns.Equipement.ChoisirMonture(reste) then
+            Print(DB().monture and "monture retenue pour la macro « Monture »." or "monture oubliée : la macro prendra celle des sacs.")
+            MettreAJour(true)
+        else
+            Print("tapez /tm monture puis Maj + clic sur la monture (dans un sac ou le grimoire) avant Entrée.")
+        end
     elseif cmd == "nourriture" or cmd == "food" then
         DB().nourriture = (reste ~= "" and reste) or nil
         Print(DB().nourriture and ("nourriture : " .. DB().nourriture .. ". Relancez /tm installer pour mettre la macro à jour.") or "nourriture retirée de la macro.")
@@ -324,4 +425,4 @@ end
 
 -- API pour les tests
 _G.TaverneMacros = { Corps = Corps, CorpsDe = CorpsDe, Installer = Installer, Retirer = Retirer, Choisie = Choisie,
-    Choisir = Choisir, Classe = Classe, ns = ns }
+    Choisir = Choisir, Classe = Classe, Raciales = Raciales, MettreAJour = function(...) return MettreAJour(...) end, ns = ns }

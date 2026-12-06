@@ -6,7 +6,7 @@
 import { CARTES_EN, DONJONS_EN } from "@/content/lieux-en";
 import { DONJONS_TEXTE_EN, ZONES_EN, ZONES_HORS_CARTE_EN } from "@/content/monde-en";
 import { lieuParNom } from "./cartes";
-import { DONJONS_ORIGINE } from "@/content/reference";
+import { FICHES_ORIGINE } from "@/content/reference";
 
 /** Menu de la version anglaise. */
 export const MENU_EN: { href: string; label: string }[] = [
@@ -84,16 +84,31 @@ export const CONTINENTS_EN: Record<string, string> = {
 /** Noms des guides qui diffèrent du nom du donjon en jeu. */
 const ALIAS_DONJONS: Record<string, string> = { prison: "prison-de-hurlevent", "pic-de-rochenoire": "pic-rochenoire", "temple-d-atal-hakkar": "temple-englouti" };
 
+/**
+ * Nouveaux donjons de Forever absents des fichiers du jeu lus par `npm run lieux:en` : noms anglais officiels de l'annonce
+ * de Blizzard (news.blizzard.com, septembre 2026), par clé du nom français.
+ */
+const DONJONS_FOREVER_EN: Record<string, string> = {
+  "cite-submergee": "The Drowned City",
+  "bastion-krol-dok": "Krol'dok Stronghold",
+  "prison-d-alcaz": "Alcaz Prison",
+  "repaire-des-noiregueules": "Blackmaw Hold",
+  "terrasse-du-faconneur": "Shaper's Terrace",
+  // Raids de Forever (annonce des raids, octobre 2026)
+  "profondeurs-des-saisons": "Barrow Deeps",
+  "sommet-d-hyjal": "Hyjal Summit",
+};
+
 /** Nom anglais d'un donjon ou d'un raid (nom français des guides), lu dans les fichiers du jeu ; null si inconnu. */
 export function nomDonjonEn(nom: string): string | null {
   const cle = nom.replace(/\(.*?\)/g, "").toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[’']/g, "-")
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").replace(/^(les?|la|l)-/, "");
-  return DONJONS_EN[ALIAS_DONJONS[cle] ?? cle] ?? null;
+  return DONJONS_EN[ALIAS_DONJONS[cle] ?? cle] ?? DONJONS_FOREVER_EN[cle] ?? null;
 }
 
 /** Donjons de l'Azeroth d'origine : slug français → slug anglais, tiré de leur nom anglais en jeu (« mortemines » → « deadmines »). */
 export const DONJONS_ORIGINE_EN: Record<string, string> = Object.fromEntries(
-  DONJONS_ORIGINE.map((d) => [d.slug, slug(nomDonjonEn(d.nom) ?? d.nom)]),
+  FICHES_ORIGINE.map((d) => [d.slug, slug(nomDonjonEn(d.nom) ?? d.nom)]),
 );
 
 /** Nom anglais d'une zone citée par son nom français dans les guides (carte du jeu, sinon table des repères). */
@@ -140,6 +155,7 @@ const GUIDES: [string, string][] = [
   ["/communaute/", "/en/community/"],
   ["/contact/", "/en/contact/"],
   ["/soutenir/", "/en/support/"],
+  ["/addon/", "/en/addon/"],
   ["/a-propos/", "/en/about/"],
   ["/plan-du-site/", "/en/sitemap/"],
   ["/recherche/", "/en/search/"],

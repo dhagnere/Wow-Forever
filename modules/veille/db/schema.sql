@@ -164,6 +164,14 @@ CREATE TABLE IF NOT EXISTS objets_icones (
   cree_le  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Icône des objets de l'Azeroth d'origine absents des fichiers de Forever (butin des donjons et raids) :
+-- identifiant de fichier lu dans la table Item des fichiers de Classic Era (wago.tools), objet par objet.
+CREATE TABLE IF NOT EXISTS objets_origine_icones (
+  id       INTEGER PRIMARY KEY,
+  icone    INTEGER NOT NULL,
+  maj_le   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Mesure d'audience sans cookie (module statistiques). Le visiteur est un code recalculé chaque jour
 -- (empreinte salée de l'adresse IP et du navigateur) : ni adresse IP ni identifiant durable ne sont conservés.
 CREATE TABLE IF NOT EXISTS stats_vues (
@@ -413,3 +421,59 @@ CREATE TABLE IF NOT EXISTS probe_guides (
   decide_le     TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS probe_guides_etat_idx ON probe_guides (etat, recu_le DESC);
+
+-- Butin relevé en jeu par l'addon TaverneTrace (/admin/butin) : texte de /tt butin collé dans l'administration.
+-- Une série par relevé de l'addon : un nouvel import de la même série remplace ses chiffres, les séries s'additionnent.
+-- creature : identifiant de la créature, ou « g<identifiant> » pour un coffre (objet du décor).
+CREATE TABLE IF NOT EXISTS butin_releve_creatures (
+  serie      TEXT NOT NULL,
+  creature   TEXT NOT NULL,
+  carte      INTEGER,
+  instance   TEXT NOT NULL DEFAULT '',
+  nom        TEXT NOT NULL DEFAULT '',
+  victoires  INTEGER NOT NULL DEFAULT 0 CHECK (victoires >= 0),
+  maj_le     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (serie, creature)
+);
+CREATE INDEX IF NOT EXISTS butin_releve_creatures_creature_idx ON butin_releve_creatures (creature);
+CREATE TABLE IF NOT EXISTS butin_releve_objets (
+  serie      TEXT NOT NULL,
+  creature   TEXT NOT NULL,
+  objet      INTEGER NOT NULL,
+  nom        TEXT NOT NULL DEFAULT '',
+  qualite    SMALLINT NOT NULL DEFAULT 0,
+  vus        INTEGER NOT NULL DEFAULT 0 CHECK (vus >= 0),
+  PRIMARY KEY (serie, creature, objet),
+  FOREIGN KEY (serie, creature) REFERENCES butin_releve_creatures (serie, creature) ON DELETE CASCADE
+);
+
+-- Journal complet de l'addon TaverneTrace (1.3 et plus, /admin/journal) : texte de /tt journal collé dans l'administration.
+-- Une ligne par route enregistrée (un nouvel import de la même route la remplace) ; genres : nombre d'événements par genre.
+CREATE TABLE IF NOT EXISTS trace_journaux (
+  route       TEXT PRIMARY KEY,
+  version     TEXT NOT NULL DEFAULT '',
+  race        TEXT NOT NULL DEFAULT '',
+  classe      TEXT NOT NULL DEFAULT '',
+  faction     TEXT NOT NULL DEFAULT '',
+  debut       TIMESTAMPTZ,
+  build       TEXT NOT NULL DEFAULT '',
+  evenements  INTEGER NOT NULL DEFAULT 0 CHECK (evenements >= 0),
+  genres      JSONB NOT NULL DEFAULT '{}'::jsonb,
+  texte       TEXT NOT NULL DEFAULT '',
+  recu_le     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- Position des PNJ (genre p) et des objets du décor (genre o) relevée en jeu là où le joueur était à portée
+-- (en leur parlant, en fouillant un corps, en ouvrant un coffre). x, y en % de la carte du jeu (UiMap).
+CREATE TABLE IF NOT EXISTS trace_lieux (
+  genre    CHAR(1) NOT NULL CHECK (genre IN ('p', 'o')),
+  ident    INTEGER NOT NULL,
+  carte    INTEGER NOT NULL,
+  x        REAL NOT NULL,
+  y        REAL NOT NULL,
+  releves  INTEGER NOT NULL DEFAULT 1 CHECK (releves >= 1),
+  nom      TEXT NOT NULL DEFAULT '',
+  route    TEXT NOT NULL DEFAULT '',
+  maj_le   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (genre, ident, carte, x, y)
+);
+CREATE INDEX IF NOT EXISTS trace_lieux_ident_idx ON trace_lieux (genre, ident);

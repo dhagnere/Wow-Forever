@@ -6,6 +6,7 @@ import { TRADUCTIONS_FOREVER_EN } from "@/content/traductions-forever-en";
 import { carte } from "./cartes";
 import { combinaisons, guidePour, nomRace, ordreDuGuide, versionGuide, type Arret, type RaceGuide, type TypeAction, type ZoneGuide } from "./guide";
 import { nomLieu, type FicheQuete } from "./quetes";
+import type { ObjectifSecteurs, Secteur } from "./secteurs";
 
 /**
  * Guides de 1 à 60 du site au format de l'addon EternalRoutes (npm run addon:guides -- <dossier de l'addon>).
@@ -214,6 +215,11 @@ export interface QueteBase {
   r?: PointBase;
   /** Centre du secteur des objectifs : carte, x, y. */
   c?: [number, number, number];
+  /**
+   * Secteurs de chaque objectif (content/objectifs-jeu.json) : genre (o objet, t créature, d décor), nom, nom anglais,
+   * puis les secteurs { carte, x, y, rayon en %, poids }, du plus fourni au moins fourni.
+   */
+  zo?: [string, string, string, Secteur[]][];
   obj?: string;
   oe?: string;
 }
@@ -285,6 +291,19 @@ export function baseQuetesAddon(): { quetes: Map<number, QueteBase>; classes: Ma
     }
   }
 
+  // Secteurs de chaque objectif (npm run base:quetes, puis --en) : facultatifs, la base reste valable sans eux.
+  type FichierObjectifs = { quetes: Record<string, ObjectifSecteurs[]> };
+  const objectifsFr = existsSync(path.join(process.cwd(), "content/objectifs-jeu.json")) ? lireJson<FichierObjectifs>("content/objectifs-jeu.json").quetes : {};
+  const objectifsEn = existsSync(path.join(process.cwd(), "content/objectifs-jeu.en.json")) ? lireJson<FichierObjectifs>("content/objectifs-jeu.en.json").quetes : {};
+  const secteursDe = (id: number): QueteBase["zo"] => {
+    const fr = objectifsFr[String(id)];
+    if (!fr?.length) return undefined;
+    const en = objectifsEn[String(id)];
+    // même quête, même ordre d'objectifs dans les deux langues : le nom anglais se reprend au même rang
+    const memeOrdre = en?.length === fr.length && en.every((o, i) => o[0] === fr[i][0]);
+    return fr.map(([k, nom, secteurs], i) => [k, nom, memeOrdre ? en[i][1] : nom, secteurs]);
+  };
+
   // Quêtes des chaînes de classe absentes du parcours, et receveurs « ailleurs » placés par leur fiche.
   for (const [cle, f] of Object.entries(fichesFr.quetes)) {
     const id = Number(cle);
@@ -300,6 +319,10 @@ export function baseQuetesAddon(): { quetes: Map<number, QueteBase>; classes: Ma
     if (!q.oe && fe?.objectifs.length) q.oe = fe.objectifs.join(" ; ");
     quetes.set(id, q);
     if (!races.has(id) && f.races?.length) races.set(id, f.races.reduce((m, n) => m | (BITS_RACES[n] ?? 0), 0));
+  }
+  for (const [id, q] of quetes) {
+    const zo = secteursDe(id);
+    if (zo) q.zo = zo;
   }
   for (const [classe, chaines] of Object.entries(fichesFr.classes)) {
     const bit = { guerrier: 1, paladin: 2, chasseur: 4, voleur: 8, pretre: 16, chaman: 64, mage: 128, demoniste: 256, druide: 1024 }[classe];
@@ -365,6 +388,8 @@ export function fichierBaseQuetes(): string {
     `-- Champs : t (titre), te (titre anglais), nv (niveau), min (niveau minimal), av (quête préalable),`,
     `--   g / r (donneur / receveur : nom, nom anglais, carte, x, y), c (secteur des objectifs : carte, x, y),`,
     `--   obj / oe (objectifs rédigés par La Taverne, en français / en anglais). Ne reprend aucun texte de quête du jeu.`,
+    `--   zo (secteurs de chaque objectif : genre o objet, t créature, d décor ; nom ; nom anglais ;`,
+    `--       secteurs { carte, x, y, rayon en % de la carte, poids }, du plus fourni au moins fourni).`,
     `ns.questDB = ns.questDB or {}`,
     `local D = ns.questDB`,
     ...ids.map((id) => `D[${id}] = ${valeurLua(quetes.get(id))}`),
@@ -407,4 +432,50 @@ export function tocAvecBase(toc: string): string {
   if (position < 0) throw new Error("QuestNames.lua ou GuideEngine.lua introuvable dans le .toc");
   lignes.splice(position, 0, "QuestDB.lua");
   return lignes.join("\n");
+}
+
+// --- Quêtes de classe de Forever pour TaverneTrace (QuetesClasse_Forever.lua) : npm run addon:classes
+
+/**
+ * Toutes les quêtes des chaînes de classe de la base du site (bases libres filtrées sur les fichiers de Forever), au
+ * format de `PK.worldQuests` de TaverneRoutes : { niveau, niveau requis, masque de races, masque de classe, {}, {quête
+ * préalable}, carte, x, y, donneur, carte, x, y, receveur, titre, objet = objet qui la commence }. TaverneTrace s'en
+ * sert pour les quêtes absentes de la base de TaverneRoutes (une quête commencée par un objet, comme Le Tome de la
+ * bravoure, n'y figure pas), sans jamais remplacer une entrée de TaverneRoutes.
+ */
+export function fichierQuetesClasseTrace(): string {
+  type FichesQuetes = { classes: Record<string, { quetes: number[] }[]>; quetes: Record<string, FicheQuete> };
+  const fiches = lireJson<FichesQuetes>("content/quetes-jeu.json");
+  const { quetes, classes, races } = baseQuetesAddon();
+  // quête préalable : celle de la base, sinon la précédente de sa chaîne de classe
+  const precedente = new Map<number, number>();
+  for (const chaines of Object.values(fiches.classes)) {
+    for (const ch of chaines) ch.quetes.forEach((id, i) => { if (i > 0 && !precedente.has(id)) precedente.set(id, ch.quetes[i - 1]); });
+  }
+  const lignes: string[] = [];
+  for (const id of [...classes.keys()].sort((a, b) => a - b)) {
+    const q = quetes.get(id);
+    if (!q) continue;
+    const f = fiches.quetes[String(id)];
+    const objet = f?.donneurs.find((d) => d.t === "objet");
+    const r = q.r;
+    const g = q.g ?? (objet && r ? ([objet.n, objet.n, r[2], r[3], r[4]] as PointBase) : undefined);
+    if (!g) continue;
+    const pre = q.av ?? precedente.get(id);
+    const champs = [
+      q.nv, q.min, races.get(id) ?? 0, classes.get(id) ?? 0, "{}", pre ? `{ ${pre} }` : "{}",
+      g[2], g[3], g[4], chaineLua(objet ? objet.n : g[0]),
+      r ? r[2] : g[2], r ? r[3] : g[3], r ? r[4] : g[4], chaineLua(r ? r[0] : g[0]), chaineLua(q.t),
+    ];
+    lignes.push(`  [${id}] = { ${champs.join(", ")}${objet ? `, objet = ${objet.id}` : ""} },`);
+  }
+  return [
+    "-- TaverneTrace : quêtes de classe de Forever, d'après la base du site (CMaNGOS classic-db GPL v3, noms français",
+    "-- AzerothCore GPL v2, filtrées sur les fichiers de Forever). Écrit par npm run addon:classes : ne pas modifier.",
+    "local _, TT = ...",
+    "TT.QUETES_CLASSE_SITE = {",
+    ...lignes,
+    "}",
+    "",
+  ].join("\n");
 }

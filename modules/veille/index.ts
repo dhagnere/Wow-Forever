@@ -53,7 +53,8 @@ export { COOKIE_SESSION, DUREE_SESSION_S, creerJeton, jetonValide, motDePasseCor
 
 // Base d'objets (wago.tools).
 export type { Objet, ObjetResume, Categorie, FiltresObjets, EtatBase, LangueObjets } from "./objets/depot";
-export { categoriesObjets, chercherObjets, lireObjet, objetsParIds, iconeObjet, etatBase, listerObjetsPourPlan, recettesObjet, OBJETS_PAR_PAGE } from "./objets/depot";
+export { categoriesObjets, chercherObjets, lireObjet, objetsParIds, iconeObjet, iconeFichier, objetsParNoms, type ObjetDOrigine, etatBase, listerObjetsPourPlan, recettesObjet, OBJETS_PAR_PAGE } from "./objets/depot";
+export { iconeObjetOrigine, iconesOrigine, majIconesOrigine, type BilanIconesOrigine } from "./objets/origine";
 export type { Recette, Composant } from "./objets/depot";
 export { NOMS_CARACTERISTIQUES, NOMS_CARACTERISTIQUES_EN, bonusPrincipal } from "./objets/caracteristiques";
 export type { Caracteristique } from "./objets/caracteristiques";
@@ -123,6 +124,12 @@ export { videosChaine, videosDepuisFlux, idChaineValide, etatFluxChaine, TAG_VID
 export { miniatureVideoYoutube, idVideoValide } from "./youtube/miniature";
 export type { EtatFlux } from "./youtube/chaine";
 
-// Guides à valider de Probe (/admin/probe) : codes de /ep export, publiés dans le guide de 1 à 60 sans déploiement.
+// Routes à valider (/admin/probe) : routes de TaverneTrace (/tt site), publiées dans le guide de 1 à 60 sans déploiement.
 export type { EtatProbe, LigneProbe, PorteeProbe, ReleveProbe } from "./probe/depot";
 export { deposerGuideProbe, guidesProbe, lireGuideProbe, majGuideProbe, publierGuideProbe, decliner as declinerGuideProbe, parcoursProbePublies } from "./probe/depot";
+
+// Butin relevé en jeu par TaverneTrace (/admin/butin) : remplace le butin de l'Azeroth d'origine sur les fiches des donjons.
+export type { CreatureReleve, ObjetReleve, ReleveButin, SerieButin } from "./butin/releve";
+export { butinReleve, butinReleveInstance, enregistrerReleveButin, lireReleveButin, seriesButin, supprimerSerieButin } from "./butin/releve";
+export type { JournalImporte, JournalTrace, LieuTrace } from "./trace/journal";
+export { comptesLieuxTrace, enregistrerJournalTrace, journauxTrace, lieuxTrace, lireJournalTrace, supprimerJournalTrace } from "./trace/journal";

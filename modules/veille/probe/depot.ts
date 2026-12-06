@@ -1,7 +1,7 @@
 import { pool } from "../db/pool";
 
 /**
- * Guides à valider de Probe (/admin/probe) : chaque code collé depuis /ep export devient une ligne de probe_guides,
+ * Routes à valider (/admin/probe) : chaque route collée depuis TaverneTrace (/tt site) devient une ligne de probe_guides,
  * avec le guide analysé (zones, étapes, quêtes inconnues, trajets), le résultat de la vérification et, une fois publié,
  * les parcours relevés qu'il apporte aux pages du guide de 1 à 60. Le module ne connaît pas le format du guide :
  * il garde ce que lui donne lib/probe.ts.

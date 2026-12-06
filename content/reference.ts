@@ -5,7 +5,7 @@
  * Les éléments propres à Forever reprennent les informations déjà publiées sur le site (bêta 1.60.1).
  */
 
-export const MISE_A_JOUR_REFERENCE = "2026-11-01";
+export const MISE_A_JOUR_REFERENCE = "2026-11-20";
 
 export type Continent = "Royaumes de l'Est" | "Kalimdor" | "Hors des continents" | "[À confirmer]";
 
@@ -27,7 +27,7 @@ export const ZONES_DEPART: ZoneDepart[] = [
   { races: "Orcs et Trolls", faction: "Horde", lieu: "Vallée des Épreuves", zone: "Durotar", capitale: "Orgrimmar", continent: "Kalimdor" },
   { races: "Taurens", faction: "Horde", lieu: "Camp Narache", zone: "Mulgore", capitale: "Les Pitons-du-Tonnerre", continent: "Kalimdor" },
   { races: "Morts-vivants", faction: "Horde", lieu: "Le Glas (Deathknell)", zone: "Clairières de Tirisfal", capitale: "Fossoyeuse", continent: "Royaumes de l'Est" },
-  { races: "Skyborne", faction: "Alliance ou Horde", lieu: "Village de Thendal", zone: "Île de Zéphras (une version par faction)", capitale: "[À confirmer]", continent: "Hors des continents", lien: "/zones/ile-de-zephras/", forever: true },
+  { races: "Skyborne", faction: "Alliance ou Horde", lieu: "Village de Thendal", zone: "Île de Zéphras (une version par faction)", capitale: "Valanaar (île de Zéphras)", continent: "Hors des continents", lien: "/zones/ile-de-zephras/", forever: true },
 ];
 
 export interface ZoneNiveau {
@@ -48,7 +48,7 @@ export const ZONES_NIVEAUX: ZoneNiveau[] = [
   { nom: "Teldrassil", min: 1, max: 10, continent: "Kalimdor" },
   { nom: "Durotar", min: 1, max: 10, continent: "Kalimdor" },
   { nom: "Mulgore", min: 1, max: 10, continent: "Kalimdor" },
-  { nom: "Île de Zéphras", min: 1, max: 10, continent: "Hors des continents", lien: "/zones/ile-de-zephras/", forever: true, incertain: true },
+  { nom: "Île de Zéphras", min: 1, max: 12, continent: "Hors des continents", lien: "/zones/ile-de-zephras/", forever: true },
   { nom: "Marche de l'Ouest", min: 10, max: 20, continent: "Royaumes de l'Est" },
   { nom: "Loch Modan", min: 10, max: 20, continent: "Royaumes de l'Est" },
   { nom: "Forêt des Pins-Argentés", min: 10, max: 20, continent: "Royaumes de l'Est" },
@@ -87,7 +87,7 @@ export const ZONES_NIVEAUX: ZoneNiveau[] = [
 ];
 
 /** Zones dont les niveaux ne sont pas encore connus. */
-export const ZONES_SANS_NIVEAU: { nom: string; lien: string }[] = [{ nom: "Shen'dralar", lien: "/zones/shendralar/" }];
+export const ZONES_SANS_NIVEAU: { nom: string; lien: string }[] = [{ nom: "Shen'dralas", lien: "/zones/shendralar/" }];
 
 export const TRANCHES: [number, number][] = [[1, 10], [10, 20], [20, 30], [30, 40], [40, 50], [50, 60]];
 
@@ -135,16 +135,35 @@ export interface RaidReference {
   zone: string;
   statut: string;
   lien?: string;
+  /** Raid de l'Azeroth d'origine qui a sa fiche (/donjons/<slug>/, RAIDS_ORIGINE). */
+  slug?: string;
 }
 
 export const RAIDS: RaidReference[] = [
-  { nom: "[Raid à 10 joueurs : Barrow Deeps en anglais, nom français à confirmer]", joueurs: "10", zone: "[À confirmer]", statut: "Annoncé dans Forever, ouverture le 9 décembre 2026" },
-  { nom: "[Raid du Mont Hyjal : Hyjal Summit en anglais, nom français à confirmer]", joueurs: "20", zone: "Mont Hyjal", statut: "Annoncé dans Forever, ouverture le 9 décembre 2026", lien: "/zones/mont-hyjal/" },
-  { nom: "Repaire d'Onyxia", joueurs: "40", zone: "Marécage d'Âprefange", statut: "Annoncé dans Forever, ouverture le 9 décembre 2026" },
-  { nom: "Cœur du Magma", joueurs: "40 dans l'Azeroth d'origine", zone: "Mont Rochenoire", statut: "Présence dans Forever non confirmée" },
-  { nom: "Repaire de l'Aile noire", joueurs: "40 dans l'Azeroth d'origine", zone: "Mont Rochenoire", statut: "Présence dans Forever non confirmée" },
-  { nom: "Zul'Gurub", joueurs: "20 dans l'Azeroth d'origine", zone: "Vallée de Strangleronce", statut: "Présence dans Forever non confirmée" },
-  { nom: "Ruines d'Ahn'Qiraj", joueurs: "20 dans l'Azeroth d'origine", zone: "Silithus", statut: "Présence dans Forever non confirmée" },
-  { nom: "Temple d'Ahn'Qiraj", joueurs: "40 dans l'Azeroth d'origine", zone: "Silithus", statut: "Présence dans Forever non confirmée" },
-  { nom: "Naxxramas", joueurs: "40 dans l'Azeroth d'origine", zone: "Maleterres de l'Est", statut: "Présence dans Forever non confirmée" },
+  { nom: "Les profondeurs des Saisons", joueurs: "10", zone: "Mont Hyjal", statut: "Annoncé dans Forever, ouverture le 9 décembre 2026", lien: "/zones/mont-hyjal/" },
+  { nom: "Sommet d'Hyjal", joueurs: "20", zone: "Mont Hyjal", statut: "Annoncé dans Forever, ouverture le 9 décembre 2026", lien: "/zones/mont-hyjal/" },
+  { slug: "repaire-d-onyxia", nom: "Repaire d'Onyxia", joueurs: "40", zone: "Marécage d'Âprefange", statut: "Annoncé dans Forever, ouverture le 9 décembre 2026" },
+  { slug: "coeur-du-magma", nom: "Cœur du Magma", joueurs: "40 dans l'Azeroth d'origine", zone: "Mont Rochenoire", statut: "Présence dans Forever non confirmée" },
+  { slug: "repaire-de-l-aile-noire", nom: "Repaire de l'Aile noire", joueurs: "40 dans l'Azeroth d'origine", zone: "Mont Rochenoire", statut: "Présence dans Forever non confirmée" },
+  { slug: "zul-gurub", nom: "Zul'Gurub", joueurs: "20 dans l'Azeroth d'origine", zone: "Vallée de Strangleronce", statut: "Présence dans Forever non confirmée" },
+  { slug: "ruines-d-ahn-qiraj", nom: "Ruines d'Ahn'Qiraj", joueurs: "20 dans l'Azeroth d'origine", zone: "Silithus", statut: "Présence dans Forever non confirmée" },
+  { slug: "temple-d-ahn-qiraj", nom: "Temple d'Ahn'Qiraj", joueurs: "40 dans l'Azeroth d'origine", zone: "Silithus", statut: "Présence dans Forever non confirmée" },
+  { slug: "naxxramas", nom: "Naxxramas", joueurs: "40 dans l'Azeroth d'origine", zone: "Maleterres de l'Est", statut: "Présence dans Forever non confirmée" },
 ];
+
+/** Raids de l'Azeroth d'origine qui ont leur fiche (boss, butin d'origine, entrée, quêtes), mêmes données que les donjons. */
+export const RAIDS_ORIGINE: (DonjonReference & { joueurs: string })[] = [
+  { slug: "zul-gurub", nom: "Zul'Gurub", min: 60, max: 60, zone: "Vallée de Strangleronce", continent: "Royaumes de l'Est", joueurs: "20" },
+  { slug: "ruines-d-ahn-qiraj", nom: "Ruines d'Ahn'Qiraj", min: 60, max: 60, zone: "Silithus", continent: "Kalimdor", joueurs: "20" },
+  { slug: "repaire-d-onyxia", nom: "Repaire d'Onyxia", min: 60, max: 60, zone: "Marécage d'Âprefange", continent: "Kalimdor", joueurs: "40" },
+  { slug: "coeur-du-magma", nom: "Cœur du Magma", min: 60, max: 60, zone: "Mont Rochenoire", continent: "Royaumes de l'Est", joueurs: "40" },
+  { slug: "repaire-de-l-aile-noire", nom: "Repaire de l'Aile noire", min: 60, max: 60, zone: "Mont Rochenoire", continent: "Royaumes de l'Est", joueurs: "40" },
+  { slug: "temple-d-ahn-qiraj", nom: "Temple d'Ahn'Qiraj", min: 60, max: 60, zone: "Silithus", continent: "Kalimdor", joueurs: "40" },
+  { slug: "naxxramas", nom: "Naxxramas", min: 60, max: 60, zone: "Maleterres de l'Est", continent: "Royaumes de l'Est", joueurs: "40" },
+];
+
+/** Toutes les fiches de l'Azeroth d'origine : donjons puis raids. */
+export const FICHES_ORIGINE: DonjonReference[] = [...DONJONS_ORIGINE, ...RAIDS_ORIGINE];
+
+/** Raid de l'Azeroth d'origine (fiche) ou undefined pour un donjon. */
+export const raidOrigine = (slug: string) => RAIDS_ORIGINE.find((r) => r.slug === slug);

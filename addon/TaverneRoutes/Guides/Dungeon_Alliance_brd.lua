@@ -1,0 +1,45 @@
+-- Profondeurs de Blackrock (52-60) : généré depuis la base de quêtes Questie (Classic Era)
+-- Ne pas modifier à la main : relancer gen_guides.py
+local _, PK = ...
+
+PK:RegisterGuide({
+    id = "donjon-brd-alliance",
+    name = "Profondeurs de Blackrock (52-60)",
+    faction = "Alliance",
+    minLevel = 52,
+    maxLevel = 60,
+    map = 1428,
+    kind = "dungeon",
+    dungeonKey = "brd",
+    rev = "f30c0dba",
+    quests = {
+        [4123] = "Le Coeur de la montagne",
+        [4126] = "Hurley Blackbreath",
+        [4128] = "Ragnar Thunderbrew",
+        [4136] = "Ribbly Screwspigot",
+        [4262] = "Grand seigneur Pyron",
+        [4263] = "Incendius !",
+        [4286] = "Du beau matériel",
+        [4324] = "Yuka Screwspigot",
+    },
+    steps = {
+        { manual = true, text = "Profondeurs de Blackrock : missions à prendre avant d'entrer (chaînes de prérequis comprises), ensuite l'accès de l'instance." },
+        { accept = { 4128 }, npc = "Enohar Thunderbrew", at = { 63.6, 20.6 }, map = 1419 },
+        { accept = { 4126 }, npc = "Ragnar Thunderbrew", at = { 46.8, 52.4 }, map = 1426 },
+        { accept = { 4324 }, npc = "Yorba Screwspigot", at = { 67.0, 24.0 }, map = 1446 },
+        { accept = { 4136 }, npc = "Yuka Screwspigot", at = { 66.1, 21.9 } },
+        { accept = { 4123 }, npc = "Maxwort Uberglint", at = { 65.2, 23.9 } },
+        { accept = { 4286 }, npc = "Oralius", at = { 84.6, 68.7 } },
+        { accept = { 4262 }, npc = "Jalinda Sprig", at = { 85.4, 70.1 } },
+        { accept = { 4263 }, turnin = { 4262 }, npc = "Jalinda Sprig", at = { 85.4, 70.1 } },
+        { complete = { 4136, 4324, 4123, 4126, 4128, 4263, 4286 }, at = { 32.8, 30.4 }, optional = true, dungeon = "brd", block = true, text = "Entre dans Profondeurs de Blackrock. Fais les missions de ton journal à l'intérieur." },
+        { turnin = { 4136 }, npc = "Yuka Screwspigot", at = { 66.1, 21.9 }, optional = true, dungeon = "brd" },
+        { turnin = { 4324 }, npc = "Yuka Screwspigot", at = { 66.1, 21.9 }, optional = true, dungeon = "brd" },
+        { turnin = { 4123 }, npc = "Maxwort Uberglint", at = { 65.2, 23.9 }, optional = true, dungeon = "brd" },
+        { turnin = { 4263 }, npc = "Jalinda Sprig", at = { 85.4, 70.1 }, optional = true, dungeon = "brd" },
+        { turnin = { 4286 }, npc = "Oralius", at = { 84.6, 68.7 }, optional = true, dungeon = "brd" },
+        { turnin = { 4126 }, npc = "Ragnar Thunderbrew", at = { 46.8, 52.4 }, map = 1426, optional = true, dungeon = "brd" },
+        { turnin = { 4128 }, npc = "Ragnar Thunderbrew", at = { 46.8, 52.4 }, map = 1426, optional = true, dungeon = "brd" },
+        { manual = true, text = "Donjon terminé : « Détecter mon guide » (onglet Guide) te rapporte sur ton itinéraire." },
+    },
+})

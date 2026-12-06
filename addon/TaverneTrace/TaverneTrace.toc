@@ -1,0 +1,21 @@
+## Interface: 16001, 11500, 11501, 11502, 11503, 11504, 11505, 11506, 11507, 11508, 11509, 11510
+## Title: |cffe0a23bTaverneTrace|r
+## Notes: Enregistreur de routes pour TaverneRoutes — La Taverne Éternelle
+## Notes-enUS: Route recorder for TaverneRoutes — La Taverne Éternelle
+## Author: La Taverne Éternelle
+## Version: 1.10.0
+## Category: Quests
+## Category-frFR: Quêtes
+## X-Website: https://www.taverne-eternelle.fr/
+## OptionalDeps: TaverneRoutes, RXPGuides
+## SavedVariables: TaverneTraceDB
+
+Core.lua
+QuetesClasse_Forever.lua
+Adaptation.lua
+Parties.lua
+Butin.lua
+Journal.lua
+Notes.lua
+SuiviGuide.lua
+UI.lua

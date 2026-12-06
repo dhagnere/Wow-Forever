@@ -69,16 +69,15 @@ export default function DonjonsEn() {
             <p className="doux" style={{ marginTop: 0 }}>{NOTE_DONJONS_EN}</p>
             <div className="tableau-boite">
               <table>
-                <thead><tr><th scope="col">Dungeon</th><th scope="col">Open from level</th><th scope="col">Page</th></tr></thead>
+                <thead><tr><th scope="col">Dungeon</th><th scope="col">Levels</th><th scope="col">Page</th></tr></thead>
                 <tbody>
                   {DONJONS.map((d) => (
                     <tr key={d.slug}>
                       <td style={{ fontWeight: 600 }}><span className="lien-icone">{ECRAN_DONJON[d.slug] ? <Vignette ecran={ECRAN_DONJON[d.slug]} /> : null}{nomDonjonEn(d.nom) ?? d.nom}</span></td>
-                      <td>{d.niveau}</td>
+                      <td>{d.niveau}–{d.max}</td>
                       <td><Link href={pageDonjonEn(d.slug)}>Read</Link></td>
                     </tr>
                   ))}
-                  <tr><td colSpan={3} className="doux">[Five other announced dungeons: names and levels to be completed at launch]</td></tr>
                 </tbody>
               </table>
             </div>
@@ -89,7 +88,7 @@ export default function DonjonsEn() {
             <h2 id="t-raids" style={{ margin: "0 0 8px", fontSize: 22 }}>Raids</h2>
             <p className="doux" style={{ margin: "0 0 12px" }}>
               Blizzard announces raids for 10 and 20 players, including a 20-player raid on <Link href={pageZoneEn("mont-hyjal")}>Mount Hyjal</Link>, opening announced for December.
-              Bosses, loot and strategies will be added here as soon as they open.
+              The raids of original Azeroth already have their page: bosses in order and original loot, to be confirmed in game.
             </p>
             <div className="tableau-boite">
               <table>
@@ -97,7 +96,7 @@ export default function DonjonsEn() {
                 <tbody>
                   {RAIDS.map((r) => (
                     <tr key={r.nom}>
-                      <td style={{ fontWeight: 600 }}><span className="lien-icone"><Vignette nom={r.nom} />{r.lien ? <Link href={lienEn(r.lien)}>{nomRaid(r.nom)}</Link> : nomRaid(r.nom)}</span></td>
+                      <td style={{ fontWeight: 600 }}><span className="lien-icone"><Vignette nom={r.nom} />{r.slug ? <Link href={pageDonjonEn(r.slug)}>{nomRaid(r.nom)}</Link> : r.lien ? <Link href={lienEn(r.lien)}>{nomRaid(r.nom)}</Link> : nomRaid(r.nom)}</span></td>
                       <td>{joueursEn(r.joueurs)}</td>
                       <td className="masque-mobile">{nomZoneEn(r.zone)}</td>
                       <td className="doux">{STATUTS_RAIDS_EN[r.statut] ?? r.statut}</td>

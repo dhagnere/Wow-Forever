@@ -3,7 +3,7 @@ import {
   evenementsDepuisAnalyse, lexiqueDepuisLectures, lexiqueDepuisNoms, nettoyerLieu, nettoyerNom, personnageDeLAnalyse, reperesDepuisAnalyse, semblables, signauxDepuisEvenements,
   VERSION_ANALYSE, type Analyse, type Echantillon,
 } from "@/lib/analyseVideo";
-import { zoneALEchelle, ANALYSE_VIDEO } from "@/config/analyse-video";
+import { zoneALEchelle, zonesPour, ANALYSE_VIDEO } from "@/config/analyse-video";
 
 const DEBUT = Date.UTC(2026, 10, 18, 21, 16, 50);
 /** Une analyse fabriquée : `n` secondes, valeurs données par seconde. */
@@ -24,6 +24,9 @@ describe("lecture du texte", () => {
     expect(nettoyerNom("i Jobwow Thesham .")).toBe("Jobwow TheSham");
     expect(nettoyerNom("Jobw0w Thesharn")).toBe("Jobwow TheSham");
     expect(nettoyerNom("@#")).toBeNull();
+    // Alliance « A… », Horde « The… » : jamais l'un ramené à l'autre
+    expect(nettoyerNom("Jobwow Asham")).toBe("Jobwow Asham");
+    expect(nettoyerNom("Jobw0w Asharn")).toBe("Jobwow Asharn");
   });
   it("tolère une lettre mal lue, pas un autre nom", () => {
     expect(semblables("Tranchecoiline", "Tranchecolline")).toBe(true);
@@ -32,7 +35,26 @@ describe("lecture du texte", () => {
   it("met les zones à l'échelle de la vidéo, en nombres pairs", () => {
     const z = zoneALEchelle(ANALYSE_VIDEO.zones.lieu, 1920, 810);
     expect(z.w % 2 + z.h % 2 + z.x % 2 + z.y % 2).toBe(0);
-    expect(z.x).toBeCloseTo(2158 * 0.75, -1);
+    expect(z.x).toBeCloseTo(2362 * 0.75, -1);
+  });
+  it("garde l'interface du 19/11 pour un enregistrement d'avant le 04/12, la nouvelle ensuite", () => {
+    const avant = zonesPour(new Date("2026-12-03T22:00:00+01:00")), apres = zonesPour(new Date("2026-12-04T11:00:00+01:00"));
+    expect(avant.interface).toBe("2026-11");
+    expect(avant.zones.lieu.x).toBe(2158);
+    expect(apres.interface).toBe("2026-12");
+    expect(apres.zones.nom).toEqual({ x: 828, y: 762, w: 130, h: 20 });
+    expect(apres.zones.etape.y).toBe(350);
+  });
+  it("lit la fenêtre du guide en bas à droite pour un enregistrement d'après le 06/12 à midi", () => {
+    const matin = zonesPour(new Date("2026-12-06T00:32:00+01:00")), apresMidi = zonesPour(new Date("2026-12-06T15:02:00+01:00"));
+    expect(matin.interface).toBe("2026-12");
+    expect(matin.zones.guide.x).toBe(0);
+    expect(apresMidi.interface).toBe("2026-12-06");
+    expect(apresMidi.zones.etape).toEqual({ x: 1998, y: 632, w: 480, h: 134 });
+    expect(apresMidi.zones.guide).toEqual({ x: 1998, y: 768, w: 480, h: 160 });
+    // lieu, niveau et nom n'ont pas bougé ; la fenêtre ne touche pas la vue du centre (passage au gris)
+    expect(apresMidi.zones.nom).toEqual(matin.zones.nom);
+    expect(apresMidi.zones.guide.x).toBeGreaterThan(ANALYSE_VIDEO.vue.x + ANALYSE_VIDEO.vue.w);
   });
 });
 

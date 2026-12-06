@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import ffmpeg from "@ffmpeg-installer/ffmpeg";
 import sharp from "sharp";
-import { ANALYSE_VIDEO, dispositions, zoneALEchelle, type NomZone, type Zone } from "@/config/analyse-video";
+import { ANALYSE_VIDEO, dispositions, zoneALEchelle, zonesPour, type NomZone, type Zone } from "@/config/analyse-video";
 import { PERSONNAGES } from "@/content/personnages";
 import { nettoyerLieu, nettoyerNom, VERSION_ANALYSE, type Analyse, type Echantillon } from "@/lib/analyseVideo";
 import { derniereVersion, tableCsv } from "@/modules/veille/objets/wago";
@@ -100,8 +100,8 @@ function lancer(args: string[]): Promise<string> {
  * Carnets). On lit le nom du personnage dans la zone « nom » de chaque disposition, sur huit images réparties dans
  * l'enregistrement, et on garde celle qui lit le plus souvent un nom connu (celle de Jobwow à égalité).
  */
-async function dispositionDe(fichier: string, o: { largeur: number; hauteur: number; duree: number }, journal: (t: string) => void): Promise<Record<NomZone, Zone>> {
-  const ds = dispositions(Object.values(PERSONNAGES).map((p) => ({ id: p.id, zones: p.interfaceJeu })));
+async function dispositionDe(fichier: string, o: { largeur: number; hauteur: number; duree: number }, journal: (t: string) => void, base: Record<NomZone, Zone>): Promise<Record<NomZone, Zone>> {
+  const ds = dispositions(Object.values(PERSONNAGES).map((p) => ({ id: p.id, zones: p.interfaceJeu })), base);
   if (ds.length < 2) return ds[0].zones;
   const { texte } = await lecteursOcr();
   const connus = new Set(Object.values(PERSONNAGES).flatMap((p) => p.nomsEnJeu));
@@ -132,18 +132,20 @@ async function dispositionDe(fichier: string, o: { largeur: number; hauteur: num
  */
 export async function analyserEnregistrement(fichier: string, cache: string, o: { largeur: number; hauteur: number; duree: number }, journal = console.log): Promise<Analyse> {
   mkdirSync(cache, { recursive: true });
-  const taille = statSync(fichier).size;
+  const etat = statSync(fichier), taille = etat.size;
+  // interface du jeu à la date de l'enregistrement : l'analyse d'une vidéo ancienne garde les zones de son époque
+  const disposition = zonesPour(etat.mtime);
   const fCache = path.join(cache, `${path.basename(fichier)}.analyse.json`);
   if (existsSync(fCache)) {
     try {
       const a = JSON.parse(readFileSync(fCache, "utf8")) as Analyse;
-      if (a.version === VERSION_ANALYSE && a.taille === taille) return a;
+      if (a.version === VERSION_ANALYSE && a.taille === taille && (a.interface ?? "2026-11") === disposition.interface) return a;
     } catch { /* refaite */ }
   }
   const t0 = Date.now();
   journal(`Analyse de l'image : ${path.basename(fichier)} (${Math.round(o.duree / 60)} min)…`);
   const zonesDe = (d: Record<NomZone, Zone>) => Object.fromEntries(Object.entries(d).map(([k, z]) => [k, zoneALEchelle(z, o.largeur, o.hauteur)])) as Record<NomZone, Zone>;
-  const Z = zonesDe(await dispositionDe(fichier, o, journal));
+  const Z = zonesDe(await dispositionDe(fichier, o, journal, disposition.zones));
   const V = ANALYSE_VIDEO.vue, VZ = zoneALEchelle(V, o.largeur, o.hauteur);
   const tmp = path.join(cache, `${path.basename(fichier)}.tmp`);
   mkdirSync(tmp, { recursive: true });
@@ -188,7 +190,7 @@ export async function analyserEnregistrement(fichier: string, cache: string, o: 
     });
   }
   rmSync(tmp, { recursive: true, force: true });
-  const a: Analyse = { version: VERSION_ANALYSE, fichier: path.basename(fichier), taille, duree: o.duree, echantillons };
+  const a: Analyse = { version: VERSION_ANALYSE, fichier: path.basename(fichier), taille, duree: o.duree, echantillons, interface: disposition.interface };
   writeFileSync(fCache, JSON.stringify(a), "utf8");
   journal(`  ${nb} images, ${lectures} lectures de texte, ${Math.round((Date.now() - t0) / 1000)} s.`);
   return a;

@@ -1,0 +1,46 @@
+-- Uldaman (38-46) : généré depuis la base de quêtes Questie (Classic Era)
+-- Ne pas modifier à la main : relancer gen_guides.py
+local _, PK = ...
+
+PK:RegisterGuide({
+    id = "donjon-uldaman-horde",
+    name = "Uldaman (38-46)",
+    faction = "Horde",
+    minLevel = 38,
+    maxLevel = 46,
+    map = 1418,
+    kind = "dungeon",
+    dungeonKey = "uldaman",
+    rev = "83c8227b",
+    quests = {
+        [709] = "La solution à la malédiction",
+        [728] = "Pour le « Sommaire de Yagyin »",
+        [736] = "L'étoile, la main et le cœur",
+        [2202] = "Rechercher les composants à Uldaman",
+        [2203] = "Les réactifs des Terres ingrates II",
+        [2258] = "Les réactifs des Terres ingrates",
+        [2283] = "Réparer le Collier",
+        [2342] = "Des Trésors à recouvrer",
+        [2418] = "Les pierres de puissance",
+    },
+    steps = {
+        { manual = true, text = "Uldaman : missions à prendre avant d'entrer (chaînes de prérequis comprises), ensuite l'accès de l'instance." },
+        { accept = { 2283 }, npc = "Dran Droffers", at = { 59.5, 36.6 }, map = 1454 },
+        { accept = { 2342 }, npc = "Patrick Garrett", at = { 62.3, 48.6 }, map = 1458 },
+        { accept = { 2418 }, npc = "Rigglefuzz", at = { 42.4, 52.9 } },
+        { accept = { 709 }, npc = "Theldurin l’Egaré", at = { 51.4, 76.9 } },
+        { accept = { 2258 }, npc = "Jarkal Mossmeld", at = { 2.4, 46.1 } },
+        { complete = { 2258 }, at = { 38.6, 61.8 } },
+        { accept = { 2202 }, turnin = { 2258 }, npc = "Jarkal Mossmeld", at = { 2.4, 46.1 } },
+        { complete = { 2418, 709, 2283, 2202, 2342 }, at = { 44.2, 12.2 }, optional = true, dungeon = "uldaman", block = true, text = "Entre dans Uldaman. Fais les missions de ton journal à l'intérieur." },
+        { turnin = { 2418 }, npc = "Rigglefuzz", at = { 42.4, 52.9 }, optional = true, dungeon = "uldaman" },
+        { accept = { 728 }, turnin = { 709 }, npc = "Theldurin l’Egaré", at = { 51.4, 76.9 }, optional = true, dungeon = "uldaman" },
+        { accept = { 736 }, turnin = { 728 }, npc = "Gardien Bel'dugur", at = { 53.7, 54.5 }, map = 1458, optional = true },
+        { manual = true, optional = true, text = "Conseil : Suite à faire plus tard (objectifs ailleurs) : L'étoile, la main et le cœur." },
+        { accept = { 2203 }, turnin = { 2202 }, npc = "Jarkal Mossmeld", at = { 2.4, 46.1 }, optional = true, dungeon = "uldaman" },
+        { manual = true, optional = true, text = "Conseil : Suite à faire plus tard (objectifs ailleurs) : Les réactifs des Terres ingrates II." },
+        { turnin = { 2283 }, npc = "Dran Droffers", at = { 59.5, 36.6 }, map = 1454, optional = true, dungeon = "uldaman" },
+        { turnin = { 2342 }, npc = "Patrick Garrett", at = { 62.3, 48.6 }, map = 1458, optional = true, dungeon = "uldaman" },
+        { manual = true, text = "Donjon terminé : « Détecter mon guide » (onglet Guide) te rapporte sur ton itinéraire." },
+    },
+})

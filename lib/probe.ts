@@ -6,59 +6,105 @@ import { combinaisons, guidePour, nomRace, ordreDuGuide, raceGuide, RACES_GUIDE,
 import { nomLieu } from "./quetes";
 
 /**
- * Guides à valider de Probe (/admin/probe) : le code que donne /ep export dans EternalProbe, lu, converti en parcours
- * relevés (même format que content/parcours-releves.ts) et vérifié avant publication. Fonctions pures : la base est
- * dans modules/veille/probe.
+ * Routes à valider (/admin/probe) : le texte que donne TaverneTrace (bouton « Site » de la fenêtre « Mes routes », ou
+ * /trace site en jeu, format TTG1), lu, converti en parcours relevés (même format que content/parcours-releves.ts) et
+ * vérifié avant publication. Ce sont ces routes qui alimentent les pages du guide de 1 à 60 ; l'ancien code d'EternalProbe
+ * (« EP1: ») n'est plus importé depuis le 04/12/2026. Fonctions pures : la base est dans modules/veille/probe.
  */
 
-// ——— Lecture du code ———
+// ——— Lecture de la route ———
 
-export interface EvenementProbe { t: number; type: string; champs: string[] }
-export interface ExportProbe {
-  personnage: string;
+export interface EtapeTrace { n: number; action: "prendre" | "faire" | "rendre" | "niveau"; id: number; carte: number | null; x: number | null; y: number | null }
+export interface RouteTrace {
+  route: string;
   raceFichier: string;
-  raceNom: string;
   classeFichier: string;
   faction: string;
-  niveau: number;
-  partie: string;
-  /** Carte où se trouvait le personnage au début de l'enregistrement (avant la première position relevée). */
-  carte: number | null;
+  niveaux: [number, number] | null;
+  debut: number | null;
+  nom: string;
   quetes: Map<number, string>;
-  evenements: EvenementProbe[];
+  etapes: EtapeTrace[];
+  /** Routes assemblées quand une chaîne a été collée d'un coup (départ, puis suites), dans l'ordre joué. */
+  morceaux?: { route: string; nom: string; niveaux: [number, number] | null }[];
 }
 
-export const TAILLE_MAX_CODE = 4_000_000;
+export const TAILLE_MAX_ROUTE = 2_000_000;
 
-/** Lit le code de /ep export. Lève une erreur au message lisible (code tronqué, autre texte collé…). */
-export function lireExport(code: string): ExportProbe {
-  const brut = code.replace(/\s+/g, "");
-  if (!brut) throw new Error("Aucun code collé.");
-  if (brut.length > TAILLE_MAX_CODE) throw new Error("Code trop long : exportez une séance plus courte.");
-  if (!brut.startsWith("EP1:")) throw new Error("Ce n'est pas un code d'EternalProbe : il doit commencer par « EP1: » (commande /ep export en jeu).");
-  const corps = brut.slice(4);
-  if (!/^[A-Za-z0-9+/]+=*$/.test(corps)) throw new Error("Le code contient des caractères inattendus : recopiez-le tel quel depuis la fenêtre du jeu.");
-  const lignes = Buffer.from(corps, "base64").toString("utf8").split("\n");
-  if (lignes[0] !== "EP|1") throw new Error("Version de code inconnue : mettez EternalProbe à jour.");
+const nombre = (s: string | undefined) => (s !== undefined && s !== "nil" && s !== "" && Number.isFinite(Number(s)) ? Number(s) : null);
+const ACTIONS = new Set(["prendre", "faire", "rendre", "niveau"]);
+
+/** Lit le texte de /trace site. Lève une erreur au message lisible (texte coupé, autre texte collé…). */
+export function lireRouteTrace(texte: string): RouteTrace {
+  const lignes = texte.replace(/\r/g, "").split("\n").map((l) => l.trim()).filter(Boolean);
+  if (!lignes.length) throw new Error("Aucune route collée.");
+  if (texte.length > TAILLE_MAX_ROUTE) throw new Error("Route trop longue : exportez-la en plusieurs morceaux.");
+  if (lignes[0] !== "TTG1") throw new Error("Ce n'est pas une route de TaverneTrace : le texte doit commencer par « TTG1 » (bouton « Site » de la fenêtre « Mes routes », ou /trace site en jeu).");
   const fin = lignes[lignes.length - 1].match(/^fin\|(\d+)$/);
-  if (!fin || Number(fin[1]) !== lignes.length) throw new Error("Code incomplet : il a été coupé au collage. Recopiez-le en entier (bouton « Tout resélectionner », puis Ctrl+C).");
-  const ctx = (lignes.find((l) => l.startsWith("ctx|")) ?? "ctx").split("|");
-  const quetes = new Map<number, string>();
-  const evenements: EvenementProbe[] = [];
+  if (!fin || Number(fin[1]) !== lignes.length) throw new Error("Route incomplète : elle a été coupée au collage. Recopiez-la en entier (Ctrl+A puis Ctrl+C dans la fenêtre du jeu).");
+  const r: RouteTrace = { route: "", raceFichier: "", classeFichier: "", faction: "", niveaux: null, debut: null, nom: "", quetes: new Map(), etapes: [] };
   for (const l of lignes.slice(1, -1)) {
     const p = l.split("|");
-    if (p[0] === "ctx") continue;
-    if (p[0] === "q") {
-      const id = Number(p[1]);
-      if (Number.isFinite(id) && p[2]) quetes.set(id, p.slice(2).join("|"));
-      continue;
+    if (p[0] === "r") {
+      r.route = p[1] ?? ""; r.raceFichier = p[2] ?? ""; r.classeFichier = p[3] ?? ""; r.faction = p[4] ?? "";
+      const a = nombre(p[5]), b = nombre(p[6]);
+      if (a !== null || b !== null) r.niveaux = [a ?? b ?? 1, b ?? a ?? 1];
+      r.debut = nombre(p[7]); r.nom = p.slice(8).join("|");
+    } else if (p[0] === "q") {
+      const id = nombre(p[1]);
+      if (id !== null && p[2]) r.quetes.set(id, p.slice(2).join("|"));
+    } else if (p[0] === "e") {
+      const n = nombre(p[1]), id = nombre(p[3]);
+      if (n === null || id === null || !ACTIONS.has(p[2])) throw new Error(`Étape illisible : « ${l.slice(0, 60)} ».`);
+      r.etapes.push({ n, action: p[2] as EtapeTrace["action"], id, carte: nombre(p[4]), x: nombre(p[5]), y: nombre(p[6]) });
     }
-    const t = Number(p[0]);
-    if (Number.isFinite(t) && p[1]) evenements.push({ t, type: p[1], champs: p.slice(2) });
   }
+  if (!r.route) throw new Error("Route sans identifiant : mettez TaverneTrace à jour (1.6.0 ou plus).");
+  return r;
+}
+
+/**
+ * Une route ou une chaîne de routes (bouton « Site » de TaverneTrace : un bloc TTG1 par route, départ puis suites).
+ * Les routes d'une chaîne sont rangées dans l'ordre joué et assemblées en une seule : la vérification porte sur le
+ * parcours entier (une quête prise dans une route et rendue dans la suivante n'est plus une erreur).
+ */
+export function lireChaineTrace(texte: string): RouteTrace {
+  if (texte.length > TAILLE_MAX_ROUTE) throw new Error("Route trop longue : exportez-la en plusieurs morceaux.");
+  const lignes = texte.replace(/\r/g, "").split("\n");
+  const blocs: string[][] = [];
+  for (const l of lignes) {
+    if (l.trim() === "TTG1") blocs.push([]);
+    if (blocs.length) blocs[blocs.length - 1].push(l);
+    else if (l.trim()) blocs.push([l]); // texte avant le premier TTG1 : lireRouteTrace dira ce qui ne va pas
+  }
+  if (blocs.length <= 1) return lireRouteTrace(texte);
+  const routes = blocs.map((b, i) => {
+    try { return lireRouteTrace(b.join("\n")); }
+    catch (e) { throw new Error(`Route ${i + 1} sur ${blocs.length} : ${e instanceof Error ? e.message : "illisible"}`); }
+  });
+  const uniques = [...new Map(routes.map((r) => [r.route, r])).values()]
+    .sort((a, b) => (a.debut ?? 0) - (b.debut ?? 0) || (a.niveaux?.[0] ?? 0) - (b.niveaux?.[0] ?? 0));
+  const [p] = uniques;
+  const autre = uniques.find((r) => r.raceFichier !== p.raceFichier || r.classeFichier !== p.classeFichier);
+  if (autre) throw new Error(`Ces routes ne sont pas du même personnage : « ${p.nom} » et « ${autre.nom} ». Collez une chaîne à la fois.`);
+  const quetes = new Map<number, string>();
+  const etapes: EtapeTrace[] = [];
+  for (const r of uniques) {
+    for (const [id, t] of r.quetes) if (!quetes.has(id)) quetes.set(id, t);
+    for (const e of r.etapes) etapes.push({ ...e, n: etapes.length + 1 });
+  }
+  const bas = Math.min(...uniques.map((r) => r.niveaux?.[0] ?? Infinity));
+  const haut = Math.max(...uniques.map((r) => r.niveaux?.[1] ?? -Infinity));
+  const niveaux: [number, number] | null = Number.isFinite(bas) && Number.isFinite(haut) ? [bas, haut] : null;
+  // « Nain Paladin · Dun Morogh · 1-6 · départ » → « Nain Paladin · chaîne de 3 routes · 1-12 »
+  const qui = p.nom.split(" · ")[0] || p.nom;
   return {
-    personnage: ctx[1] ?? "", raceFichier: ctx[2] ?? "", raceNom: ctx[3] ?? "", classeFichier: ctx[4] ?? "",
-    faction: ctx[5] ?? "", niveau: Number(ctx[6]) || 0, partie: ctx[7] ?? "", carte: Number(ctx[9]) || null, quetes, evenements,
+    route: uniques.map((r) => r.route).join("+"),
+    raceFichier: p.raceFichier, classeFichier: p.classeFichier, faction: p.faction,
+    niveaux, debut: p.debut,
+    nom: `${qui} · chaîne de ${uniques.length} routes${niveaux ? ` · ${niveaux[0]}-${niveaux[1]}` : ""}`,
+    quetes, etapes,
+    morceaux: uniques.map((r) => ({ route: r.route, nom: r.nom, niveaux: r.niveaux })),
   };
 }
 
@@ -75,6 +121,7 @@ export interface PointTrajet { zone: string; lieu: string | null; carte: number 
 export interface TrajetProbe { nom: string; depart: PointTrajet; arrivee: PointTrajet | null; duree: number | null }
 
 export interface GuideProbe {
+  /** Nom de la route (TaverneTrace) ou du personnage (anciens codes d'EternalProbe). */
   personnage: string;
   race: string | null;
   raceFichier: string;
@@ -89,6 +136,10 @@ export interface GuideProbe {
   trajets: TrajetProbe[];
   exploits: { nom: string; classement: string; lieu: string | null; x: number; y: number }[];
   evenements: number;
+  /** Route de TaverneTrace d'où vient le guide (identifiants joints par « + » pour une chaîne). */
+  route?: string;
+  /** Routes d'une chaîne collée d'un coup, dans l'ordre joué. */
+  morceaux?: { route: string; nom: string; niveaux: [number, number] | null }[];
   /** Correctifs appliqués depuis /admin/probe (« Appliquer les correctifs »), dans l'ordre. */
   correctifs?: Correctif[];
   /** Zones telles que jouées, gardées au premier correctif pour pouvoir l'annuler. */
@@ -98,37 +149,21 @@ export interface GuideProbe {
 /** Une quête retirée du parcours relevé d'une zone : le guide la replace lui-même, dans un ordre jouable. */
 export interface Correctif { lieu: string; id: number; titre: string; raisons: string[]; etapes: string[] }
 
-const nombre = (s: string | undefined) => (s !== undefined && s !== "nil" && s !== "" && Number.isFinite(Number(s)) ? Number(s) : null);
-
-/** Convertit un export en guide : étapes par zone dans l'ordre joué, quêtes inconnues, trajets, élites. */
-export function guideDepuisExport(e: ExportProbe): GuideProbe {
-  let lieu: string | null = e.carte !== null ? LIEU_PAR_CARTE.get(e.carte) ?? null : null;
-  // étapes jouées avant toute position connue : rangées dans la première zone relevée
+/** Convertit une route de TaverneTrace en guide : étapes par zone dans l'ordre joué, quêtes inconnues. */
+export function guideDepuisRoute(rt: RouteTrace): GuideProbe {
+  let lieu: string | null = null;
+  // étapes jouées avant toute carte connue (capitale, carte absente des zones) : rangées dans la première zone relevée
   const enAttente: ["prendre" | "faire" | "rendre", number][] = [];
-  let niveauMin = e.niveau || 0, niveauMax = e.niveau || 0;
+  let niveauMin = rt.niveaux?.[0] ?? 0, niveauMax = rt.niveaux?.[1] ?? 0;
   const zones: { lieu: string; etapes: string[] }[] = [];
   const parLieu = new Map<string, { lieu: string; etapes: string[] }>();
   const vues = new Set<string>();
   const inconnues = new Map<number, { id: number; titre: string; lieu: string | null }>();
-  const trajets: TrajetProbe[] = [];
-  const exploits: GuideProbe["exploits"] = [];
-  let trajet: TrajetProbe | null = null;
 
-  const changerCarte = (c: number | null) => {
-    if (c !== null) lieu = LIEU_PAR_CARTE.get(c) ?? lieu;
-    if (lieu && enAttente.length) for (const [a, id] of enAttente.splice(0)) etape(a, id);
-  };
-  const point = (champs: string[], depuis: number): PointTrajet => {
-    const c = nombre(champs[depuis + 1]);
-    return { zone: champs[depuis] ?? "", lieu: c !== null ? LIEU_PAR_CARTE.get(c) ?? null : null, carte: c, x: nombre(champs[depuis + 2]) ?? 0, y: nombre(champs[depuis + 3]) ?? 0 };
-  };
-  const idGuide = (idJeu: number, titre: string | undefined) => {
-    const forever = titre ? FOREVER_PAR_TITRE.get(titre.toLowerCase()) : undefined;
-    return forever ?? idJeu;
-  };
+  const idGuide = (idJeu: number, titre: string | undefined) => (titre ? FOREVER_PAR_TITRE.get(titre.toLowerCase()) : undefined) ?? idJeu;
   function etape(action: "prendre" | "faire" | "rendre", idJeu: number) {
     if (!lieu) { enAttente.push([action, idJeu]); return; }
-    const titre = e.quetes.get(idJeu);
+    const titre = rt.quetes.get(idJeu);
     const id = idGuide(idJeu, titre);
     const cle = `${action}:${id}`;
     if (vues.has(cle)) return;
@@ -139,44 +174,23 @@ export function guideDepuisExport(e: ExportProbe): GuideProbe {
     if (titre && !inconnues.has(id)) inconnues.set(id, { id, titre, lieu });
   }
 
-  for (const ev of e.evenements) {
-    const c = ev.champs;
-    switch (ev.type) {
-      case "pos": changerCarte(nombre(c[0])); break;
-      case "zone": changerCarte(nombre(c[1])); break;
-      case "level": {
-        // nouveau niveau (sonde 0.10.1, « level|5|nouveau ») ; avant, l'ancien était noté : un de plus
-        const brut = nombre(c[0]);
-        const n = brut === null ? null : c[1] === "nouveau" ? brut : brut + 1;
-        if (n !== null) { niveauMax = Math.max(niveauMax, n); if (!niveauMin) niveauMin = n - 1; }
-        break;
-      }
-      case "accept": { const id = nombre(c[0]); if (id !== null) etape("prendre", id); break; }
-      case "obj": { const id = nombre(c[0]); if (id !== null) etape("faire", id); break; }
-      case "turnin": { const id = nombre(c[0]); if (id !== null) etape("rendre", id); break; }
-      case "trajet":
-        if (c[0] === "debut") trajet = { nom: c[1] ?? "Trajet", depart: point(c, 2), arrivee: null, duree: null };
-        else if (c[0] === "arrivee" && trajet) {
-          trajet.arrivee = point(c, 2);
-          trajet.duree = nombre(c[6]);
-          trajets.push(trajet);
-          trajet = null;
-        } else if (c[0] === "annule") trajet = null;
-        break;
-      case "exploit": {
-        const cc = nombre(c[2]);
-        exploits.push({ nom: c[0] ?? "?", classement: c[1] ?? "", lieu: cc !== null ? LIEU_PAR_CARTE.get(cc) ?? null : null, x: nombre(c[3]) ?? 0, y: nombre(c[4]) ?? 0 });
-        break;
-      }
+  for (const e of rt.etapes) {
+    if (e.carte !== null) {
+      lieu = LIEU_PAR_CARTE.get(e.carte) ?? lieu;
+      if (lieu && enAttente.length) for (const [a, id] of enAttente.splice(0)) etape(a, id);
     }
+    if (e.action === "niveau") {
+      niveauMax = Math.max(niveauMax, e.id);
+      if (!niveauMin) niveauMin = e.id - 1;
+    } else etape(e.action, e.id);
   }
 
-  const race = RACE_PAR_FICHIER.get(e.raceFichier)
-    ?? (e.faction === "Alliance" ? "skyborne-alliance" : e.faction === "Horde" ? "skyborne-horde" : null);
-  const faction = e.faction === "Alliance" ? "alliance" : e.faction === "Horde" ? "horde" : null;
-  const classe = CLASSE_PAR_FICHIER.get(e.classeFichier) ?? null;
+  const race = RACE_PAR_FICHIER.get(rt.raceFichier)
+    ?? (rt.raceFichier && rt.faction === "Alliance" ? "skyborne-alliance" : rt.raceFichier && rt.faction === "Horde" ? "skyborne-horde" : null);
+  const faction = rt.faction === "Alliance" ? "alliance" : rt.faction === "Horde" ? "horde" : null;
+  const classe = CLASSE_PAR_FICHIER.get(rt.classeFichier) ?? null;
 
-  // les quêtes que le guide connaît, pour cette race, dans la zone où elles ont été jouées, ne sont pas « inconnues »
+  // les quêtes que le guide connaît, pour cette race, ne sont pas « inconnues »
   const r = race ? raceGuide(race) : undefined;
   if (r) {
     const connues = new Set<number>();
@@ -186,13 +200,22 @@ export function guideDepuisExport(e: ExportProbe): GuideProbe {
     for (const id of [...inconnues.keys()]) if (connues.has(id)) inconnues.delete(id);
   }
 
+  // partie : zone de départ de la race (seule, ou suivie d'autres zones), sinon partie commune de la faction
+  const partie = !r || !zones.length ? null
+    : zones[0].lieu !== r.depart ? "commune"
+    : zones.every((z) => z.lieu === r.depart) ? "depart" : "complet";
+
   return {
-    personnage: e.personnage, race, raceFichier: e.raceFichier, classe, faction,
+    personnage: rt.nom || rt.route, race, raceFichier: rt.raceFichier, classe, faction,
     niveaux: [Math.max(1, niveauMin || 1), Math.max(niveauMin || 1, niveauMax || 1)],
-    partie: e.partie === "depart" || e.partie === "commune" || e.partie === "complet" ? e.partie : null,
-    zones, inconnues: [...inconnues.values()], trajets, exploits, evenements: e.evenements.length,
+    partie, zones, inconnues: [...inconnues.values()], trajets: [], exploits: [], evenements: rt.etapes.length,
+    route: rt.route,
+    ...(rt.morceaux ? { morceaux: rt.morceaux } : {}),
   };
 }
+
+/** Source d'un parcours publié : la route jouée en jeu. */
+export const sourceRoute = (g: GuideProbe, id: number) => `TaverneTrace, ${g.personnage || "route sans nom"}, route n° ${id}`;
 
 /** Portée proposée d'office : la zone de départ (ou départ et suite réunis, « complet ») vaut pour toutes les classes de la race, la partie commune pour toute la faction. */
 export const porteeConseillee = (g: GuideProbe): Portee => (g.partie === "commune" ? "faction" : "race");
@@ -235,9 +258,9 @@ export interface Verification {
 export function verifierGuide(g: GuideProbe, portee: Portee, autres: ParcoursReleve[] = []): Verification {
   const problemes: string[] = [];
   const defauts: Defaut[] = [];
-  if (!g.race) problemes.push("Race du personnage inconnue : le code ne dit pas à quel guide il s'applique.");
+  if (!g.race) problemes.push("Race du personnage inconnue : la route ne dit pas à quel guide elle s'applique.");
   if (portee === "classe" && !g.classe) problemes.push("Classe du personnage inconnue : choisissez la portée « toute la race ».");
-  if (!g.zones.length) problemes.push("Aucune quête prise ni rendue dans ce code.");
+  if (!g.zones.length) problemes.push("Aucune quête prise ni rendue dans cette route.");
   const parcours = [...versParcoursReleves(g, portee, "vérification"), ...autres, ...PARCOURS_RELEVES];
   const races = new Set(racesConcernees(g, portee).map((r) => r.slug));
   const reprises = new Set<string>();
@@ -309,3 +332,44 @@ export function corrigerGuide(g: GuideProbe, portee: Portee, autres: ParcoursRel
 /** Phrase d'un correctif, pour la page d'administration. */
 export const texteCorrectif = (c: Correctif) =>
   `${nomLieu(c.lieu)} : « ${c.titre} » (${c.raisons.join(", ")}) retirée du parcours relevé (${c.etapes.length} étape${c.etapes.length > 1 ? "s" : ""}) ; le guide la replace lui-même dans un ordre jouable.`;
+
+// ——— Comparaison avec l'ordre publié ———
+
+export interface EtapeComparee { cle: string; action: "prendre" | "faire" | "rendre"; titre: string; avant: number | null; apres: number | null }
+export interface ComparaisonZone {
+  lieu: string;
+  /** Guide montré (le premier concerné) : la même zone peut différer d'une classe à l'autre par ses quêtes de classe. */
+  page: { race: string; classe: string; titre: string };
+  avant: EtapeComparee[];
+  apres: EtapeComparee[];
+  deplacees: number;
+  total: number;
+}
+
+/**
+ * Zone par zone, l'ordre actuellement publié dans la page du guide et l'ordre qu'elle aurait avec cette route : rang de
+ * chaque étape avant et après, et nombre d'étapes qui changent de place. Montré avant publication dans /admin/probe.
+ */
+export function comparerAvecPublie(g: GuideProbe, portee: Portee, autres: ParcoursReleve[] = []): ComparaisonZone[] {
+  const races = new Set(racesConcernees(g, portee).map((r) => r.slug));
+  const avecRoute = [...versParcoursReleves(g, portee, "comparaison"), ...autres, ...PARCOURS_RELEVES];
+  const sansRoute = [...autres, ...PARCOURS_RELEVES];
+  const res: ComparaisonZone[] = [];
+  for (const zj of g.zones) {
+    const combo = combinaisons().find(({ race, classe }) =>
+      races.has(race.slug) && (portee !== "classe" || classe.slug === g.classe) && guidePour(race, classe.slug).some((z) => z.lieu === zj.lieu));
+    if (!combo) continue;
+    const z = guidePour(combo.race, combo.classe.slug).find((x) => x.lieu === zj.lieu)!;
+    const cles = (parcours: ParcoursReleve[]) => ordreDuGuide(z, combo.race, combo.classe.slug, parcours)
+      .flatMap((ar) => ar.actions.map((x) => ({ cle: `${x.a}:${z.etapes[x.q].id}`, action: x.a as EtapeComparee["action"], titre: z.etapes[x.q].t })));
+    const a = cles(sansRoute), b = cles(avecRoute);
+    const rangA = new Map(a.map((e, i) => [e.cle, i + 1])), rangB = new Map(b.map((e, i) => [e.cle, i + 1]));
+    const avant = a.map((e) => ({ ...e, avant: rangA.get(e.cle) ?? null, apres: rangB.get(e.cle) ?? null }));
+    const apres = b.map((e) => ({ ...e, avant: rangA.get(e.cle) ?? null, apres: rangB.get(e.cle) ?? null }));
+    res.push({
+      lieu: zj.lieu, page: { race: combo.race.slug, classe: combo.classe.slug, titre: `${nomRace(combo.race)} ${combo.classe.nom.toLowerCase()}` },
+      avant, apres, deplacees: apres.filter((e) => e.avant !== e.apres).length, total: apres.length,
+    });
+  }
+  return res;
+}
