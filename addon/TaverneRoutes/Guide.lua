@@ -495,6 +495,8 @@ function PK:LoadGuide(id, stepIndex, hold)
     self.finished = false
     self:BuildGuideQuestSet()
     self:Refresh(true)
+    -- nouveau chapitre du guide de 1 à 60 : son titre à l'écran
+    if changed and g.chapitre and self.AnnoncerChapitre then pcall(self.AnnoncerChapitre, self, g) end
 end
 
 -- Ensemble des quêtes du guide (sert au filtre de l'auto-accept)

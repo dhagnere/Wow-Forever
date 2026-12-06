@@ -235,6 +235,19 @@ function PK:BuildStepView(step, index)
         local t = LF("Conseil de la route : %s", step.note)
         alert(icon("note", 14) .. " |cffe8c890" .. t .. "|r", "note", t)
     end
+    -- dernière étape d'un chapitre du guide de 1 à 60 : où mène la suite
+    local g = self.currentGuide
+    if g and g.chapitre and g.next and index and g.steps then
+        local derniere = true
+        for k = index + 1, #g.steps do
+            if self:IsStepApplicable(g.steps[k]) then derniere = false break end
+        end
+        local suite = derniere and self.guides and self.guides[g.next]
+        if suite then
+            local t = LF("Chapitre suivant : %s", L((suite.chapitre and suite.chapitre.nom) or suite.name or g.next))
+            alert(icon("ok", 14) .. " |cff66dd66" .. t .. "|r", "ok", t)
+        end
+    end
     local pq, parea
     if self.PendingObjective then pq, parea = self:PendingObjective(step) end
     if pq then

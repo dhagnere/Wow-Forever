@@ -69,4 +69,28 @@ return table.concat(avec, ";") .. "|" .. sans`);
     expect(avec).toContain("note=Conseil de la route : Le loup élite patrouille au nord");
     expect(Number(sans)).toBe(avec.split(";").length - 1);
   });
+  it("annonce le chapitre suivant sous la dernière étape d'un chapitre du guide de 1 à 60", () => {
+    const r = executer(`
+C_Timer = { After = function() end }
+CreateFrame = function() return { RegisterEvent = function() end, SetScript = function() end } end
+local vide = function() return nil end
+PK = setmetatable({ L = function(s) return s end, LF = function(f, ...) return string.format(f, ...) end, On = function() end, db = {} },
+  { __index = function(t, k) if type(k) == "string" and k:match("^[A-Z]") then return vide end end })
+UnitLevel = function() return 12 end
+GetItemCooldown = function() return 0, 0 end
+`, `assert(load(${JSON.stringify(lire("Guidance.lua"))}, "Guidance.lua", "t", _ENV))("TaverneRoutes", PK)`, `
+function PK:IsStepApplicable() return true end
+local e = function(t) return { text = t, at = { 30, 40 }, map = 1432 } end
+PK.guides = { ["trace-nain-ch4"] = { name = "14-15 Marche de l'Ouest · Chaman", chapitre = { nom = "14-15 Marche de l'Ouest", rang = 4, total = 7 } } }
+PK.currentGuide = { id = "trace-nain-ch3", next = "trace-nain-ch4", chapitre = { nom = "12-14 Loch Modan (Nain/Gnome)", rang = 3, total = 7, tranche = 1 },
+  steps = { e("a"), e("b"), e("c") } }
+local function suite(i)
+  for _, a in ipairs(PK:BuildStepView(PK.currentGuide.steps[i], i).alertItems) do
+    if a.text:find("^Chapitre suivant") then return a.text end
+  end
+  return "-"
+end
+return suite(1) .. "|" .. suite(3)`);
+    expect(r.split("|")).toEqual(["-", "Chapitre suivant : 14-15 Marche de l'Ouest"]);
+  });
 });

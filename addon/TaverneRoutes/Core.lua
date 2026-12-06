@@ -2,7 +2,7 @@
 local ADDON, PK = ...
 TaverneRoutes = PK -- global, pour le debug (/dump TaverneRoutes) et les packs de guides externes
 
-PK.version = "1.5.4"
+PK.version = "1.5.5"
 PK.guides = {}
 PK.guideOrder = {}
 
@@ -444,6 +444,13 @@ SlashCmdList.TAVERNEROUTES = function(input)
     elseif cmd == "detect" or cmd == "detecter" or cmd == "détecter" then
         PK:Safe("detect", PK.ScanQuestLog, PK)
         PK:Safe("detect", PK.AutoSelectGuide, PK)
+    elseif cmd == "titres" then
+        local a = (arg or ""):lower()
+        if a == "non" or a == "off" then PK.db.titresChapitre = false
+        elseif a == "oui" or a == "on" then PK.db.titresChapitre = nil
+        else PK.db.titresChapitre = PK.db.titresChapitre == false and nil or false end
+        PK:Print(PK.db.titresChapitre == false and L("Titres de chapitre masqués (/tr titres oui pour les revoir).")
+            or L("Titres de chapitre affichés au début de chaque chapitre."))
     elseif cmd == "notes" then
         -- conseils écrits en jeu par celui qui a joué la route : affichés sous l'étape, ou masqués
         local a = (arg or ""):lower()

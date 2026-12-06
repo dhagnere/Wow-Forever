@@ -164,8 +164,26 @@ local function buildDropdown()
         self:SetWidth(w)
         self.list:SetWidth(w - 8)
         self.rows:Reset()
-        local y, curY = 0, 0
+        local y, curY, derniere = 0, 0, nil
         for _, e in ipairs(list) do
+            -- chapitres du guide de 1 à 60 : une ligne de titre à chaque tranche
+            local k = type(e.g.chapitre) == "table" and e.g.chapitre.tranche or nil
+            if k and k ~= derniere then
+                local t = PK.TRANCHES and PK.TRANCHES[k]
+                local h = self.rows:Get()
+                h:ClearAllPoints()
+                h:SetPoint("TOPLEFT", self.list, "TOPLEFT", 0, -y)
+                h:SetWidth(w - 8)
+                h:SetHeight(DD_ROW)
+                h.dot:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1)
+                h.text:SetText(t and LF("TRANCHE %d-%d", t[1], t[2]) or L("TRANCHE"))
+                h.text:SetWidth(w - 100)
+                h.text:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+                h.right:SetText("")
+                h:SetScript("OnClick", nil)
+                y = y + DD_ROW
+            end
+            derniere = k
             local r = self.rows:Get()
             r:ClearAllPoints()
             r:SetPoint("TOPLEFT", self.list, "TOPLEFT", 0, -y)
@@ -348,28 +366,64 @@ local function buildGuide(p)
             end
         end
         self.rows:Reset()
-        local y, currentSeen = 0, false
+        -- état de chaque guide (avant tout repli : « fait » dépend de l'ordre de la route)
+        local entrees, currentSeen = {}, false
+        local parTranche, trancheEnCours = {}, PK.currentGuide and PK.currentGuide.chapitre and PK.currentGuide.chapitre.tranche
         for _, id in ipairs(ids) do
             local gg = PK.guides[id]
-            local r = self.rows:Get()
-            r:ClearAllPoints()
-            r:SetPoint("TOPLEFT", self.list, "TOPLEFT", 0, -y)
-            r:SetWidth(w)
             local cur = PK.currentGuide == gg
             if cur then currentSeen = true end
             local state, col
             if cur then state, col = L("en cours"), C.accent
             elseif seen[id] and not currentSeen then state, col = L("fait"), C.success
             else state, col = (gg.minLevel and LF("niv. %s-%s", gg.minLevel, gg.maxLevel or "?") or ""), C.faint end
-            r.dot:SetColorTexture(col[1], col[2], col[3], 1)
-            r.text:SetText(L(gg.name) or id)
-            r.text:SetWidth(w - 110)
-            local tc = cur and C.text or (seen[id] and C.text or C.muted)
-            r.text:SetTextColor(tc[1], tc[2], tc[3])
-            r.right:SetText(state)
-            r.right:SetTextColor(col[1], col[2], col[3])
-            r:SetScript("OnClick", function() run("load " .. id); self:Refresh() end)
-            y = y + 24
+            local k = type(gg.chapitre) == "table" and gg.chapitre.tranche or nil
+            if k then parTranche[k] = (parTranche[k] or 0) + 1 end
+            entrees[#entrees + 1] = { id = id, g = gg, cur = cur, state = state, col = col, tranche = k }
+        end
+        -- chapitres du guide de 1 à 60 rangés par tranche : la tranche en cours dépliée, les autres repliées (clic pour
+        -- ouvrir ou fermer)
+        self.replies = self.replies or {}
+        local function repliee(k)
+            if self.replies[k] ~= nil then return self.replies[k] end
+            return k ~= (trancheEnCours or 1)
+        end
+        local y, derniere = 0, nil
+        for _, e in ipairs(entrees) do
+            if e.tranche and e.tranche ~= derniere then
+                derniere = e.tranche
+                local k, t = e.tranche, PK.TRANCHES and PK.TRANCHES[e.tranche]
+                local h = self.rows:Get()
+                h:ClearAllPoints()
+                h:SetPoint("TOPLEFT", self.list, "TOPLEFT", 0, -y)
+                h:SetWidth(w)
+                h.dot:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1)
+                h.text:SetText(t and LF("TRANCHE %d-%d", t[1], t[2]) or L("TRANCHE"))
+                h.text:SetWidth(w - 110)
+                h.text:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+                h.right:SetText((repliee(k) and "+ " or "– ") .. LF("%d chapitres", parTranche[k] or 0))
+                h.right:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+                h:SetScript("OnClick", function() self.replies[k] = not repliee(k); self:Refresh() end)
+                y = y + 24
+            elseif not e.tranche then
+                derniere = nil
+            end
+            if not (e.tranche and repliee(e.tranche)) then
+                local r = self.rows:Get()
+                r:ClearAllPoints()
+                r:SetPoint("TOPLEFT", self.list, "TOPLEFT", 0, -y)
+                r:SetWidth(w)
+                r.dot:SetColorTexture(e.col[1], e.col[2], e.col[3], 1)
+                r.text:SetText((e.tranche and "   " or "") .. (L(e.g.name) or e.id))
+                r.text:SetWidth(w - 110)
+                local tc = e.cur and C.text or (seen[e.id] and C.text or C.muted)
+                r.text:SetTextColor(tc[1], tc[2], tc[3])
+                r.right:SetText(e.state)
+                r.right:SetTextColor(e.col[1], e.col[2], e.col[3])
+                local id = e.id
+                r:SetScript("OnClick", function() run("load " .. id); self:Refresh() end)
+                y = y + 24
+            end
         end
         self.rows:HideRest()
         self.list:SetHeight(math.max(1, y))

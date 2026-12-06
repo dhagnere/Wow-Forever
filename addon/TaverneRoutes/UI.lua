@@ -527,9 +527,17 @@ function PK:UpdateUI()
         frame.range:SetText(name:match("%((.-)%)$") or "")
         local pos, total = self:VisibleStepPos(g, i)
         frac = total > 0 and (pos - 1) / total or 0
-        -- route enregistrée en plusieurs séances et lue d'un seul tenant (TaverneTrace) : partie de l'étape en cours
-        local partie = step and step.partie and step.parties and step.parties > 1
-            and ("  ·  " .. LF("séance %d/%d", step.partie, step.parties)) or ""
+        -- chapitre du guide de 1 à 60 (TaverneTrace 1.9) : rang du chapitre et tranche ; sinon, route enregistrée en
+        -- plusieurs séances et lue d'un seul tenant : séance de l'étape en cours
+        local partie = ""
+        local ch = g.chapitre
+        if type(ch) == "table" and ch.rang and ch.total then
+            local t = PK.TRANCHES[ch.tranche or 0]
+            partie = "  ·  " .. LF("chapitre %d/%d", ch.rang, ch.total)
+                .. (t and ("  ·  " .. LF("tranche %d-%d", t[1], t[2])) or "")
+        elseif step and step.partie and step.parties and step.parties > 1 then
+            partie = "  ·  " .. LF("séance %d/%d", step.partie, step.parties)
+        end
         frame.counter:SetText(LF("Étape %d / %d", pos, total) .. partie)
         content = fillStep(step, i, compact)
     end
@@ -640,4 +648,45 @@ end
 function PK:GetDisplayedText()
     if not frame then return "" end
     return table.concat({ frame.action:GetText() or "", frame.current:GetText() or "", frame.upcoming:GetText() or "" }, "\n")
+end
+
+---------------------------------------------------------------------------
+-- Titre de chapitre : au début de chaque chapitre du guide de 1 à 60, son nom en grand au milieu de l'écran pendant
+-- deux secondes, puis fondu (/tr titres non pour le couper)
+---------------------------------------------------------------------------
+PK.TRANCHES = { { 1, 20 }, { 20, 30 }, { 30, 40 }, { 40, 50 }, { 50, 60 } }
+
+local titreChapitre
+function PK:AnnoncerChapitre(g)
+    if not (g and type(g.chapitre) == "table") or (self.db and self.db.titresChapitre == false) then return end
+    if not titreChapitre then
+        local f = CreateFrame("Frame", "TaverneRoutesTitreChapitre", UIParent)
+        f:SetSize(900, 90)
+        f:SetPoint("TOP", UIParent, "TOP", 0, -170)
+        f:SetFrameStrata("HIGH")
+        f:EnableMouse(false)
+        f.sur = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        f.sur:SetPoint("TOP", 0, 0)
+        f.sur:SetTextColor(0.91, 0.78, 0.56)
+        f.nom = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+        f.nom:SetPoint("TOP", f.sur, "BOTTOM", 0, -6)
+        f.nom:SetTextColor(1, 0.93, 0.78)
+        f.nom:SetShadowOffset(2, -2)
+        f:Hide()
+        f:SetScript("OnUpdate", function(self, dt)
+            self.t = (self.t or 0) + dt
+            if self.t < 0.4 then self:SetAlpha(self.t / 0.4)
+            elseif self.t < 2.4 then self:SetAlpha(1)
+            elseif self.t < 3.4 then self:SetAlpha(1 - (self.t - 2.4))
+            else self:Hide() end
+        end)
+        titreChapitre = f
+    end
+    local ch = g.chapitre
+    local t = self.TRANCHES[ch.tranche or 0]
+    titreChapitre.sur:SetText((t and LF("Tranche %d-%d", t[1], t[2]) .. "  ·  " or "") .. LF("Chapitre %d", ch.rang or 1))
+    titreChapitre.nom:SetText(L(ch.nom or g.name or ""))
+    titreChapitre.t = 0
+    titreChapitre:SetAlpha(0)
+    titreChapitre:Show()
 end

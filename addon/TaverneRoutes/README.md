@@ -537,3 +537,15 @@ Une remarque écrite en jeu pendant l'enregistrement d'une route (`/trace note` 
 elle a été écrite : « Conseil de la route : le loup élite patrouille au nord ». Elle suit la route dans ses copies pour
 les autres classes et races. `/tr notes non` masque ces conseils, `/tr notes oui` les rend.
 
+
+## Chapitres du guide de 1 à 60 (1.5.5)
+
+Les routes enregistrées avec TaverneTrace 1.9 arrivent découpées en chapitres (« 12-14 Loch Modan (Nain/Gnome) »,
+« 14-15 Marche de l'Ouest »), rangés en cinq tranches (1-20, 20-30, 30-40, 40-50, 50-60). La fenêtre l'affiche :
+
+- le compteur donne l'étape, le chapitre et la tranche : « Étape 4 / 9 · chapitre 3/7 · tranche 1-20 » ;
+- au début de chaque chapitre, son nom s'affiche en grand au milieu de l'écran pendant deux secondes, puis s'efface
+  (`/tr titres non` pour le couper pendant une vidéo, `/tr titres oui` pour le rendre) ;
+- sous la dernière étape d'un chapitre, une ligne dit où mène la suite : « Chapitre suivant : 14-15 Marche de l'Ouest » ;
+- dans le Hub et le menu « Choisir un guide », les chapitres sont rangés sous le titre de leur tranche ; dans le Hub,
+  la tranche en cours est dépliée et un clic sur une autre tranche l'ouvre ou la referme.
