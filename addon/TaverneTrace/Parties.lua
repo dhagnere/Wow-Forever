@@ -6,7 +6,7 @@
 -- capitale reste avec la zone qu'elle termine. Rien n'est recopié d'un autre guide : les chapitres sont ceux de la route.
 --
 -- Races servies, chapitre par chapitre : une route qui commence dans une zone de départ donne aux races qui y démarrent
--- les chapitres finis au niveau 14 au plus (« 11-12 Forêt d'Elwynn (Nain/Gnome) ») ; tous les autres servent toute la
+-- les chapitres commencés avant le niveau 14 et finis au plus au niveau 16 (« 11-12 Forêt d'Elwynn (Nain/Gnome) ») ; tous les autres servent toute la
 -- faction, Skyborne compris. Un humain fait donc ses chapitres d'Elwynn, puis rejoint la route d'un nain à « 14-15 Marche
 -- de l'Ouest ».
 --
@@ -20,10 +20,24 @@ local P = {}
 TT.Parties = P
 
 P.TRANCHES = { { 1, 20 }, { 20, 30 }, { 30, 40 }, { 40, 50 }, { 50, 60 } }
-P.FIN_RACE = 14       -- chapitres propres à la race : finis à ce niveau au plus, dans une route partie d'une zone de départ
+P.FIN_RACE = 14       -- chapitres propres à la race : commencés avant ce niveau et finis au plus deux niveaux après, dans une route partie d'une zone de départ
 P.MIN_ETAPES = 4      -- une zone traversée en moins d'étapes situées ne fait pas un chapitre
 P.CAPITALES = { [1453] = true, [1455] = true, [1457] = true, [1454] = true, [1456] = true, [1458] = true }
 local ZEPHRAS = 2521
+
+-- Vallées de départ : sur la même carte que leur zone, le jeu ne les distingue que par la sous-zone. Une route enregistrée
+-- depuis la 1.9.2 note la sous-zone de chaque étape (`sz`) ; pour les plus anciennes, la vallée se reconnaît à
+-- l'emplacement des étapes (rectangle approximatif sur la carte, en coordonnées 0-100). Le nom affiché est celui de la
+-- sous-zone relevée en jeu quand elle existe.
+P.VALLEES = {
+    [1426] = { nom = "Vallée des Frigères", x1 = 18, x2 = 35, y1 = 60, y2 = 84 },       -- Dun Morogh
+    [1429] = { nom = "Vallée de Comté-du-Nord", x1 = 40, x2 = 58, y1 = 22, y2 = 46 },   -- Forêt d'Elwynn
+    [1438] = { nom = "Sombrevallon", x1 = 50, x2 = 66, y1 = 28, y2 = 50 },              -- Teldrassil
+    [1411] = { nom = "Vallée des Épreuves", x1 = 38, x2 = 53, y1 = 58, y2 = 80 },       -- Durotar
+    [1412] = { nom = "Camp Narache", x1 = 34, x2 = 58, y1 = 70, y2 = 96 },              -- Mulgore
+    [1420] = { nom = "Le Glas", x1 = 26, x2 = 40, y1 = 56, y2 = 76 },                   -- Clairières de Tirisfal
+}
+P.ECART_VALLEE = 4    -- un chapitre de plus de 4 niveaux dans une zone de départ est coupé à la sortie de sa vallée
 
 local NOMS_RACES = A and A.NOMS_RACES or {}
 
@@ -136,7 +150,63 @@ function P.Chapitres(g)
             end
         end
     end
-    -- 3. niveaux, races, noms
+    -- 3. vallée de départ : un chapitre de plus de P.ECART_VALLEE niveaux dans une zone de départ est coupé là où l'on
+    -- quitte la vallée pour de bon (le point qui laisse le plus d'étapes dans la vallée avant et hors de la vallée après)
+    local function finNiveau(k) return (k < #suites) and niv[suites[k + 1].i] or niveauFinal end
+    local k = 1
+    while k <= #suites do
+        local c = suites[k]
+        local v = P.VALLEES[c.carte]
+        if v and finNiveau(k) - niv[c.i] > P.ECART_VALLEE then
+            local situees = {}
+            for i = c.i, c.j do
+                local st = steps[i]
+                if st.map == c.carte and (st.sz or (type(st.at) == "table" and st.at[1])) then situees[#situees + 1] = i end
+            end
+            local function dansRectangle(st)
+                local at = st.at
+                return type(at) == "table" and at[1] and at[2] and at[1] >= v.x1 and at[1] <= v.x2 and at[2] >= v.y1 and at[2] <= v.y2
+            end
+            -- sous-zone de la vallée : la plus fréquente parmi les étapes situées dans le rectangle
+            local compte = {}
+            for _, i in ipairs(situees) do
+                local st = steps[i]
+                if st.sz and dansRectangle(st) then compte[st.sz] = (compte[st.sz] or 0) + 1 end
+            end
+            local vsz, n = nil, 0
+            for nom, x in pairs(compte) do if x > n then vsz, n = nom, x end end
+            -- une étape est dans la vallée par sa sous-zone relevée, sinon par son emplacement
+            local function dedans(i)
+                local st = steps[i]
+                if st.sz and vsz then return st.sz == vsz end
+                return dansRectangle(st) and true or false
+            end
+            local avant, apres, total = {}, {}, #situees
+            local inside = 0
+            for p, i in ipairs(situees) do
+                if dedans(i) then inside = inside + 1 end
+                avant[p] = inside
+            end
+            local coupe, score = nil, -1
+            for p = P.MIN_ETAPES, total - P.MIN_ETAPES do
+                local hors = (total - p) - (inside - avant[p])
+                local sc = avant[p] + hors
+                if avant[p] >= P.MIN_ETAPES and sc > score then coupe, score = p, sc end
+            end
+            if coupe and score >= total * 0.8 then
+                local iCoupe = situees[coupe + 1]
+                local a = { carte = c.carte, i = c.i, j = iCoupe - 1, cartes = { [c.carte] = coupe }, vallee = vsz or v.nom }
+                local b = { carte = c.carte, i = iCoupe, j = c.j, cartes = {} }
+                for m, x in pairs(c.cartes) do b.cartes[m] = x end
+                b.cartes[c.carte] = math.max(1, (b.cartes[c.carte] or 0) - coupe)
+                suites[k] = a
+                table.insert(suites, k + 1, b)
+                k = k + 1
+            end
+        end
+        k = k + 1
+    end
+    -- 4. niveaux, races, noms
     local depart = PartDeDepart(g)
     local racesDepart, racesFaction = RacesDepart(g), RacesFaction(g)
     local premiere = PremiereCarte(g)
@@ -145,13 +215,15 @@ function P.Chapitres(g)
         local debut = niv[c.i]
         local fin = (k < #suites) and niv[suites[k + 1].i] or niveauFinal
         if fin < debut then fin = debut end
-        local propre = depart and fin <= P.FIN_RACE
+        -- réservé aux races de la zone de départ : chapitre commencé avant P.FIN_RACE et fini peu après (un crochet de
+        -- 13 à 15 par le Loch Modan reste au nain et au gnome ; un long chapitre de 13 à 20 sert toute la faction)
+        local propre = depart and debut < P.FIN_RACE and fin <= P.FIN_RACE + 2
         -- zones du nom : la principale, et la seconde si elle pèse au moins un quart
         local triees = {}
         for m, v in pairs(c.cartes) do triees[#triees + 1] = { m = m, v = v } end
         table.sort(triees, function(a, b) if a.v ~= b.v then return a.v > b.v end return a.m < b.m end)
-        local zones = { NomCarte(c.carte) }
-        if triees[2] and triees[2].v * 4 >= (triees[1] and triees[1].v or 0) then
+        local zones = { c.vallee or NomCarte(c.carte) }
+        if not c.vallee and triees[2] and triees[2].v * 4 >= (triees[1] and triees[1].v or 0) then
             local second = triees[1].m == c.carte and triees[2].m or triees[1].m
             zones[2] = NomCarte(second)
         end

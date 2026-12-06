@@ -167,4 +167,35 @@ return table.concat(l, "|") .. "#" .. g.name .. "#" .. tostring(g.nomPerso) .. "
     expect(perso).toBe("true");
     expect(niveaux).toBe("20-30");
   });
+  it("sépare la vallée de départ du reste de la zone et garde un court crochet à la race de départ", () => {
+    const r = executer(JEU, ADDON, `
+local steps, q = {}, 0
+local function e(x, y, niveau, carte, sz)
+  q = q + 1
+  steps[#steps + 1] = { map = carte or 1426, at = { x, y }, accept = { 9100000 + q }, sz = sz }
+  if niveau then steps[#steps + 1] = { level = niveau } end
+end
+-- vallée (x 21-34, y 62-81) jusqu'au niveau 6, puis le reste de Dun Morogh, puis un crochet de 13 à 15 par le Loch Modan
+for k = 1, 8 do e(22 + k, 64 + k * 2, k == 8 and 6 or nil) end
+for k = 1, 8 do e(40 + k * 3, 50, k == 8 and 12 or nil) end
+for k = 1, 6 do e(30, 40 + k, k == 6 and 13 or nil, 1436) end
+for k = 1, 6 do e(35, 20 + k, k == 6 and 15 or nil, 1432) end
+for k = 1, 6 do e(50, 50 + k, k == 6 and 17 or nil, 1439) end
+local g = { id = "trace-v", race = "Dwarf", classe = "SHAMAN", faction = "Alliance", minLevel = 1, maxLevel = 17, steps = steps }
+local l = {}
+for _, c in ipairs(TT.Parties.Chapitres(g)) do l[#l + 1] = c.nom .. "=" .. (c.propreRace and "race" or "faction") end
+-- sous-zone relevée en jeu : elle donne son nom à la vallée
+for _, st in ipairs(steps) do if st.at and st.map == 1426 and st.at[2] > 60 then st.sz = "Val de Frigères" end end
+local nom = TT.Parties.Chapitres(g)[1].nom
+return table.concat(l, "|") .. "#" .. nom`);
+    const [chapitres, nom] = r.split("#");
+    expect(chapitres.split("|")).toEqual([
+      "1-6 Vallée des Frigères=race",
+      "6-12 Dun Morogh=race",
+      "12-13 Marche de l'Ouest (Nain/Gnome)=race",
+      "13-15 Loch Modan (Nain/Gnome)=race",
+      "15-17 Sombrivage=faction",
+    ]);
+    expect(nom).toBe("1-6 Val de Frigères");
+  });
 });

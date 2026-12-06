@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.9.1"
+TT.version = "1.9.2"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /trace diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -220,6 +220,11 @@ local function addStep(step)
     local rec = TT.rec
     if not rec then return end
     step.t = step.t or time() -- heure de l'étape : sert à ranger les étapes de la fenêtre du guide suivi
+    -- sous-zone où l'étape est faite (« Vallée des Frigères », « Kharanos ») : coupe et nomme les chapitres (Parties.lua)
+    if step.sz == nil and GetSubZoneText then
+        local ok, sz = pcall(GetSubZoneText)
+        if ok and type(sz) == "string" and sz ~= "" then step.sz = sz end
+    end
 
     local kind, qid = stepKey(step)
     if kind and qid then

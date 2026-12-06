@@ -97,6 +97,11 @@ en entier). Rien n'est coché d'office : tu coches, tu corriges le titre si tu v
 Une route rassemblée se rassemble de nouveau avec les séances suivantes ; `/trace separer` défait un rassemblement.
 À l'arrêt d'un enregistrement, l'addon signale le rassemblement que la nouvelle séance permet.
 
+**Vallées de départ (1.9.2).** La vallée de départ est un chapitre à part : « 1-6 Vallée des Frigères », puis « 6-11 Dun
+Morogh ». Chaque étape note désormais sa sous-zone, qui nomme la vallée ; pour les routes plus anciennes, la vallée se
+reconnaît à l'endroit des étapes sur la carte. Un court crochet commencé avant le niveau 14 et fini au plus au niveau 16
+(« 13-15 Loch Modan/Dun Morogh ») reste réservé aux races de la zone de départ.
+
 **Sauvegarde allégée (1.7.4).** Des guides lus dans la fenêtre du guide suivi, TaverneTrace ne garde que les guides de
 la faction du personnage (groupes marqués « (A) » ou « (H) » : montée de niveau, avec ou sans donjons, quêtes de
 donjon), et de chacun seulement ce qui en fait un guide : quêtes, objectifs, lieux, niveaux, PNJ et un texte par ligne.
