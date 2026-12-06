@@ -433,3 +433,49 @@ export function tocAvecBase(toc: string): string {
   lignes.splice(position, 0, "QuestDB.lua");
   return lignes.join("\n");
 }
+
+// --- Quêtes de classe de Forever pour TaverneTrace (QuetesClasse_Forever.lua) : npm run addon:classes
+
+/**
+ * Toutes les quêtes des chaînes de classe de la base du site (bases libres filtrées sur les fichiers de Forever), au
+ * format de `PK.worldQuests` de TaverneRoutes : { niveau, niveau requis, masque de races, masque de classe, {}, {quête
+ * préalable}, carte, x, y, donneur, carte, x, y, receveur, titre, objet = objet qui la commence }. TaverneTrace s'en
+ * sert pour les quêtes absentes de la base de TaverneRoutes (une quête commencée par un objet, comme Le Tome de la
+ * bravoure, n'y figure pas), sans jamais remplacer une entrée de TaverneRoutes.
+ */
+export function fichierQuetesClasseTrace(): string {
+  type FichesQuetes = { classes: Record<string, { quetes: number[] }[]>; quetes: Record<string, FicheQuete> };
+  const fiches = lireJson<FichesQuetes>("content/quetes-jeu.json");
+  const { quetes, classes, races } = baseQuetesAddon();
+  // quête préalable : celle de la base, sinon la précédente de sa chaîne de classe
+  const precedente = new Map<number, number>();
+  for (const chaines of Object.values(fiches.classes)) {
+    for (const ch of chaines) ch.quetes.forEach((id, i) => { if (i > 0 && !precedente.has(id)) precedente.set(id, ch.quetes[i - 1]); });
+  }
+  const lignes: string[] = [];
+  for (const id of [...classes.keys()].sort((a, b) => a - b)) {
+    const q = quetes.get(id);
+    if (!q) continue;
+    const f = fiches.quetes[String(id)];
+    const objet = f?.donneurs.find((d) => d.t === "objet");
+    const r = q.r;
+    const g = q.g ?? (objet && r ? ([objet.n, objet.n, r[2], r[3], r[4]] as PointBase) : undefined);
+    if (!g) continue;
+    const pre = q.av ?? precedente.get(id);
+    const champs = [
+      q.nv, q.min, races.get(id) ?? 0, classes.get(id) ?? 0, "{}", pre ? `{ ${pre} }` : "{}",
+      g[2], g[3], g[4], chaineLua(objet ? objet.n : g[0]),
+      r ? r[2] : g[2], r ? r[3] : g[3], r ? r[4] : g[4], chaineLua(r ? r[0] : g[0]), chaineLua(q.t),
+    ];
+    lignes.push(`  [${id}] = { ${champs.join(", ")}${objet ? `, objet = ${objet.id}` : ""} },`);
+  }
+  return [
+    "-- TaverneTrace : quêtes de classe de Forever, d'après la base du site (CMaNGOS classic-db GPL v3, noms français",
+    "-- AzerothCore GPL v2, filtrées sur les fichiers de Forever). Écrit par npm run addon:classes : ne pas modifier.",
+    "local _, TT = ...",
+    "TT.QUETES_CLASSE_SITE = {",
+    ...lignes,
+    "}",
+    "",
+  ].join("\n");
+}

@@ -301,7 +301,8 @@ function P.Nettoyer(g)
             if (not rxp or vuRendu[q]) and not rendus[q] then t[#t + 1] = q; rendus[q] = true; pris[q] = nil end
         end
         for _, q in ipairs(Liste(st.accept)) do
-            if (not rxp or vuPris[q]) and not pris[q] and not rendus[q] then a[#a + 1] = q; pris[q] = true end
+            -- une prise vue seulement dans la fenêtre reste si TaverneTrace a vu la quête prise ou rendue
+            if (not rxp or vuPris[q] or vuRendu[q]) and not pris[q] and not rendus[q] then a[#a + 1] = q; pris[q] = true end
         end
         for _, q in ipairs(Liste(st.complete)) do
             if pris[q] or (not rxp and not rendus[q] and not vuPris[q]) then c[#c + 1] = q end
@@ -558,6 +559,16 @@ function TT:Enchainer()
                 end
             end
             g.next, g.nextAuto = meilleur, meilleur and true or nil
+            -- la suite commence plus haut (12 → 13) : les quêtes de classe des niveaux entre les deux entrent à la fin
+            -- de ce chapitre, sinon aucun chapitre ne les proposerait
+            local suite = meilleur and PK.guides[meilleur]
+            if suite and (suite.minLevel or 1) > fin and g.adaptee and A and A.Adapter then
+                local cg = { id = g.id, steps = g.steps, quests = g.quests, classe = g.classeOrigine or g.classe,
+                    race = g.raceOrigine or g.race, minLevel = g.minLevel, requisMin = fin, maxLevel = suite.minLevel,
+                    chapitre = { dernier = true } }
+                local ok, ad = pcall(A.Adapter, cg, select(2, UnitClass("player")), PK, nil, race)
+                if ok and ad and ad.steps then g.steps, g.quests = ad.steps, ad.quests or g.quests end
+            end
         end
     end
     -- chapitres d'une autre route que le chemin du personnage saute (il la rejoint en cours de route) : ses quêtes

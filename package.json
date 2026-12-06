@@ -43,6 +43,7 @@
     "lieux:en": "tsx modules/veille/scripts/lieux-en.ts",
     "addon:guides": "tsx scripts/addon-guides.ts",
     "addon:base": "tsx scripts/addon-base.ts",
+    "addon:classes": "tsx scripts/addon-classes.ts",
     "kit:blizzard": "tsx scripts/kit-blizzard.ts",
     "video:miniature": "node scripts/miniature-video.mjs",
     "carnet": "tsx scripts/incrustation-video.ts",

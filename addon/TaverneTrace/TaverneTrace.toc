@@ -3,7 +3,7 @@
 ## Notes: Enregistreur de routes pour TaverneRoutes — La Taverne Éternelle
 ## Notes-enUS: Route recorder for TaverneRoutes — La Taverne Éternelle
 ## Author: La Taverne Éternelle
-## Version: 1.9.4
+## Version: 1.10.0
 ## Category: Quests
 ## Category-frFR: Quêtes
 ## X-Website: https://www.taverne-eternelle.fr/
@@ -11,6 +11,7 @@
 ## SavedVariables: TaverneTraceDB
 
 Core.lua
+QuetesClasse_Forever.lua
 Adaptation.lua
 Parties.lua
 Butin.lua

@@ -242,7 +242,8 @@ return table.concat({ DECRIRE(pal), detours, DECRIRE(mage), table.concat(textes,
     expect(pal).not.toMatch(/\b9449[45]\b/); // la chaîne du chaman sort
     expect(pal).toContain("accept:416"); // la quête commune reste
     expect(pal).toContain("accept:1655"); // quête de paladin donnée au Loch Modan : sur le chemin
-    expect(pal).toContain("accept:1645"); // « Le Tome de divinité » du nain, à Forgefer : en détour
+    expect(pal).toContain("accept:1647"); // « Le Tome de divinité » du nain, à Forgefer : en détour
+    expect(pal).not.toMatch(/\b1645\b/); // sa version isolée du même titre s'efface devant la chaîne
     expect(pal).toContain("accept:1784"); // la chaîne reste entière, même quand elle repasse par Dun Morogh
     expect(pal).not.toMatch(/\b(1641|3000|3681)\b/); // versions de Hurlevent et versions humaines écartées
     expect(Number(detours)).toBeGreaterThan(0);
@@ -311,5 +312,39 @@ return table.concat(ordre, ",")`);
     expect(ids).toContain("1685");
     expect(ids.indexOf("1688")).toBeGreaterThan(ids.indexOf("1685"));
     expect(ids.indexOf("1689")).toBeGreaterThan(ids.indexOf("1688"));
+  });
+  it("complète la base de TaverneRoutes par les quêtes de classe de Forever du site, et écarte celles que Forever n'a plus", () => {
+    const donneesJeu = [avecPK(addon("TaverneRoutes/World_Forever.lua")), avecPK(addon("TaverneRoutes/Data_Forever.lua"))];
+    const site = addon("TaverneTrace/QuetesClasse_Forever.lua").replace(/^local _, TT = \.\.\./m, "local _, TT = 'TaverneTrace', TT");
+    const r = executer(JEU, ...donneesJeu, site, ADAPTATION, `
+local function route(mini, maxi, carte)
+  local steps = {}
+  for k = 1, 10 do steps[#steps + 1] = { accept = { 9300000 + k }, map = carte, at = { 40 + k, 50 } } end
+  steps[#steps + 1] = { level = maxi }
+  return { id = "trace-r" .. mini, race = "Human", classe = "HUNTER", faction = "Alliance", minLevel = mini, maxLevel = maxi + 1, steps = steps,
+    chapitre = { dernier = true } }
+end
+local function ids(g) local l = {} for _, st in ipairs(g.steps) do for _, q in ipairs(st.accept or {}) do if q < 9000000 then l[#l + 1] = q end end end return l end
+local function rang(l, q) for i, x in ipairs(l) do if x == q then return i end end return 0 end
+local pal12 = ids(TT.Adaptation.Adapter(route(11, 12, 1436), "PALADIN", PK, nil, "Human"))
+local pal20 = TT.Adaptation.Adapter(route(19, 20, 1433), "PALADIN", PK, nil, "Human")
+local l20 = ids(pal20)
+local use
+for _, st in ipairs(pal20.steps) do if st.accept and st.accept[1] == 1649 then use = st.use end end
+local dem20 = ids(TT.Adaptation.Adapter(route(19, 20, 1433), "WARLOCK", PK, nil, "Human"))
+local base = TT.Adaptation.Base(PK)
+return table.concat({ rang(pal12, 1642), rang(pal12, 1643), rang(pal12, 1641), rang(l20, 1649), rang(l20, 1650), tostring(use),
+  rang(l20, 1655), rang(dem20, 1717), rang(dem20, 1716), rang(dem20, 1738), tostring(base[1641] == nil), tostring(PK.worldQuests[1641] ~= nil) }, ",")`);
+    const [p1642, p1643, p1641, p1649, p1650, use, p1655, d1717, d1716, d1738, sansAncienne, tavIntacte] = r.split(",");
+    expect(Number(p1642)).toBeGreaterThan(0); // Le Tome de divinité, commencé par un objet : absent de TaverneRoutes
+    expect(Number(p1643)).toBeGreaterThan(Number(p1642));
+    expect(p1641).toBe("0"); // version que Forever n'a plus
+    expect(Number(p1650)).toBeGreaterThan(Number(p1649));
+    expect(use).toBe("6776"); // ouvrir le Tome de valeur
+    expect(p1655).toBe("0");
+    expect(Number(d1716)).toBeGreaterThan(Number(d1717));
+    expect(Number(d1738)).toBeGreaterThan(Number(d1716));
+    expect(sansAncienne).toBe("true");
+    expect(tavIntacte).toBe("true"); // la base de TaverneRoutes n'est pas modifiée
   });
 });

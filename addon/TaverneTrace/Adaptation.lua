@@ -132,13 +132,42 @@ function A.Base(PK, appris)
     appris = appris or (TT.db and TT.db.quetesClasse) or {}
     local n = 0
     for _, e in pairs(appris) do n = n + 1 + (e.receveur and 1 or 0) + (e.prealable and 1 or 0) end
-    if cache.W == W and cache.appris == appris and cache.n == n then return cache.base end
+    local site = TT.QUETES_CLASSE_SITE or {}
+    if cache.W == W and cache.appris == appris and cache.n == n and cache.site == site then return cache.base end
     local base = {}
     for q, e in pairs(W) do base[q] = e end
+    -- quêtes de classe de la base du site (QuetesClasse_Forever.lua) : celles qui manquent à TaverneRoutes (commencées
+    -- par un objet, comme Le Tome de la bravoure), et la quête préalable ou la classe quand TaverneRoutes ne les donne
+    -- pas ; une entrée de TaverneRoutes n'est jamais modifiée sur place (copie)
+    -- quête de classe de l'Azeroth d'origine que TaverneRoutes connaît mais que les fichiers de Forever n'ont plus
+    -- (absente de la base du site, filtrée sur ces fichiers) : jamais proposée ; les quêtes propres à Forever
+    -- (numéros 90000 et plus) et celles vues en jeu restent
+    if next(site) then
+        for q, e in pairs(W) do
+            if (e[4] or 0) ~= 0 and q < 90000 and not site[q] and not appris[q] then base[q] = nil end
+        end
+    end
+    for q, e in pairs(site) do
+        local b = base[q]
+        if not b then
+            base[q] = e
+        else
+            local sansPre = #(b[5] or {}) == 0 and #(b[6] or {}) == 0 and #(e[6] or {}) > 0
+            local sansClasse = (b[4] or 0) == 0 and (e[4] or 0) ~= 0
+            if sansPre or sansClasse or (e.objet and not b.objet) then
+                local c = {}
+                for k, v in pairs(b) do c[k] = v end
+                if sansPre then c[6] = e[6] end
+                if sansClasse then c[4] = e[4] end
+                c.objet = c.objet or e.objet
+                base[q] = c
+            end
+        end
+    end
     for q, e in pairs(appris) do
         if not W[q] and e.donneur and e.donneur.map then base[q] = A.Entree(e) end
     end
-    cache.W, cache.appris, cache.n, cache.base = W, appris, n, base
+    cache.W, cache.appris, cache.n, cache.site, cache.base = W, appris, n, site, base
     return base
 end
 
@@ -223,14 +252,15 @@ function A.Adapter(g, classe, PK, appris, race)
     local candidates = {}
     -- en zone de départ, les quêtes de classe se donnent sur place : pas de détour (celles des autres zones de départ
     -- resteraient sinon proposées)
-    local detours = not A.EstDepart(g)
+    -- (à partir du niveau 10, les quêtes de classe se donnent en capitale : détours permis, même en zone de départ)
+    local detours = not A.EstDepart(g) or (g.minLevel or 1) >= 10
     for q, e in pairs(W) do
         local requis = e[2] or e[1] or 1
         -- une quête de classe se donne souvent hors du chemin (capitale, maître de classe) : elle entre quand même, en
         -- détour, au premier endroit où son niveau est atteint ; une quête de race seule reste liée aux cartes de la route
         local classeSeule = (e[4] or 0) ~= 0
         if Jouable(e, bitClasse, bitRace) and not Jouable(e, bitClasseOrigine, bitRaceOrigine)
-            and requis >= (g.minLevel or 1) and (requis < maxL or (requis == maxL and not (g.chapitre and not g.chapitre.dernier)))
+            and requis >= (g.requisMin or g.minLevel or 1) and (requis < maxL or (requis == maxL and not (g.chapitre and not g.chapitre.dernier)))
             and (cartes[e[7]] or (classeSeule and detours)) and not dansRoute[q] then
             candidates[q] = e
         end
@@ -251,7 +281,7 @@ function A.Adapter(g, classe, PK, appris, race)
                     for _, p in ipairs(liste) do if candidates[p] then suite = true end end
                 end
                 if suite and Jouable(e, bitClasse, bitRace) and not Jouable(e, bitClasseOrigine, bitRaceOrigine)
-                    and requis >= (g.minLevel or 1)
+                    and requis >= (g.requisMin or g.minLevel or 1)
                     and (requis < maxL or (requis == maxL and not (g.chapitre and not g.chapitre.dernier))) then
                     candidates[q] = e
                     ajout = true
@@ -291,7 +321,8 @@ function A.Adapter(g, classe, PK, appris, race)
                 end
             end
             for _, q in ipairs(isolees) do
-                if note(q) > meilleure or (note(q) == 2 and #isolees < #liste) then candidates[q] = nil end
+                -- une version en chaîne existe (Le Tome de divinité de Hurlevent) : les versions isolées du même titre partent
+                if note(q) > meilleure or #isolees < #liste then candidates[q] = nil end
             end
         end
     end
@@ -368,7 +399,10 @@ function A.Adapter(g, classe, PK, appris, race)
                 local function etape(t) for k, v in pairs(commun) do t[k] = v end return t end
                 local texte = e[15]
                 if detour and texte then texte = "Quête de classe, hors du chemin : " .. texte end
-                etapes[#etapes + 1] = etape({ accept = { q }, map = e[7], at = { e[8], e[9] }, npc = e[10], text = texte })
+                -- quête commencée par un objet (Tome de valeur) : l'ouvrir depuis les sacs, près du PNJ qui la reçoit
+                if e.objet and texte then texte = ("%s — ouvre « %s » dans tes sacs"):format(texte, tostring(e[10])) end
+                etapes[#etapes + 1] = etape({ accept = { q }, map = e[7], at = { e[8], e[9] }, npc = not e.objet and e[10] or nil,
+                    use = e.objet, text = texte })
                 etapes[#etapes + 1] = etape({ complete = { q }, map = e[7] })
                 etapes[#etapes + 1] = etape({ turnin = { q }, map = e[11], at = { e[12], e[13] }, npc = e[14] })
                 copieG.quests = copieG.quests or {}

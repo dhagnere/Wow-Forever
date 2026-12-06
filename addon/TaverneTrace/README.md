@@ -351,3 +351,9 @@ reprise dans le chapitre suivant quand c'est la même zone, sinon retirée. Tes 
 **Chaînes de classe suivies (1.9.4).** Une quête de classe qui se prend auprès du PNJ à qui l'on vient de rendre la
 précédente est ajoutée, même si la route enregistrée ne passait pas par là : un démoniste humain reçoit Convocation de
 Gakin, puis Surena Caledon et Le lien (le marcheur du Vide) chez Gakin, à Hurlevent.
+
+**Quêtes de classe de Forever (1.10.0).** `QuetesClasse_Forever.lua` (écrit par `npm run addon:classes`) apporte les
+chaînes de classe de la base du site, filtrées sur les fichiers de Forever. L'addon y prend ce qui manque à TaverneRoutes
+(Le Tome de divinité et Le Tome de la bravoure du paladin, qui commencent par un objet ; La dévoreuse d'âmes du
+démoniste…), et n'ajoute plus les anciennes quêtes de classe que Forever n'a plus. Une quête commencée par un objet
+s'affiche « ouvre « Tome de valeur » dans tes sacs ». Nouveau fichier : quitter et relancer le jeu.
