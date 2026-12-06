@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { parse } from "csv-parse/sync";
 import { CARTES_JEU } from "@/content/cartes-jeu";
 import { ECRANS } from "@/config/ecrans";
-import { fichierBrut, tableCsv } from "../objets/wago";
+import { fichierBrutGarde, tableCsv } from "../objets/wago";
 import { decoderBlp } from "../objets/blp";
 
 /**
@@ -131,7 +131,15 @@ export async function preparerPositions(sql: string, version: string, locale: "f
   const tuileOverlay = new Map<string, number>();
   for (const t of lireCsv(tuilesOverlayCsv)) if (t.LayerIndex === "0") tuileOverlay.set(`${t.WorldMapOverlayID}/${t.RowIndex}/${t.ColIndex}`, Number(t.FileDataID));
   const tuilesDecodees = new Map<number, Promise<{ largeur: number; hauteur: number; pixels: Buffer } | null>>();
-  const lireTuile = (fichier: number, v: string) => fichierBrut(fichier, v).then((b) => (b.subarray(0, 4).toString("ascii") === "BLP2" ? decoderBlp(b) : null)).catch(() => null);
+  /** Première raison d'échec d'une tuile, donnée dans le message d'arrêt. */
+  let raisonEchec = "";
+  const lireTuile = (fichier: number, v: string) => fichierBrutGarde(fichier, v)
+    .then((b) => {
+      if (b.subarray(0, 4).toString("ascii") === "BLP2") return decoderBlp(b);
+      raisonEchec ||= `fichier ${fichier} (${v}) : pas une image BLP2 (« ${b.subarray(0, 24).toString("utf8").replace(/[^\x20-\x7e]/g, "?")} »)`;
+      return null;
+    })
+    .catch((e) => { raisonEchec ||= `fichier ${fichier} (${v}) : ${e instanceof Error ? e.message : String(e)}`; return null; });
   let tuilesReussies = 0;
   const tuile = (fichier: number) => {
     if (!tuilesDecodees.has(fichier)) {
@@ -175,7 +183,8 @@ export async function preparerPositions(sql: string, version: string, locale: "f
     if (part < PART_MIN_EXPLORATION) {
       throw new Error(`Zones d'exploration illisibles (${litiges.departages} points départagés sur ${litiges.total}, ${tuilesReussies} tuiles lues) : `
         + `rien n'est écrit. wago.tools n'a sans doute pas servi les tuiles de la version ${versionExploration} ; relancer plus tard`
-        + (repli ? "." : ", ou avec WAGO_VERSION_EXPLORATION=<version précédente du jeu>."));
+        + (repli ? ` (repli essayé : ${repli}).` : ", ou avec WAGO_VERSION_EXPLORATION=<version précédente du jeu>.")
+        + (raisonEchec ? ` Premier échec : ${raisonEchec}.` : ""));
     }
   };
   /** Cartes de zone dont le cadre contient le point, et celles où il tombe dans une zone dévoilée. */
