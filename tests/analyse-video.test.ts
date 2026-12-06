@@ -45,6 +45,17 @@ describe("lecture du texte", () => {
     expect(apres.zones.nom).toEqual({ x: 828, y: 762, w: 130, h: 20 });
     expect(apres.zones.etape.y).toBe(350);
   });
+  it("lit la fenêtre du guide en bas à droite pour un enregistrement d'après le 06/12 à midi", () => {
+    const matin = zonesPour(new Date("2026-12-06T00:32:00+01:00")), apresMidi = zonesPour(new Date("2026-12-06T15:02:00+01:00"));
+    expect(matin.interface).toBe("2026-12");
+    expect(matin.zones.guide.x).toBe(0);
+    expect(apresMidi.interface).toBe("2026-12-06");
+    expect(apresMidi.zones.etape).toEqual({ x: 1998, y: 632, w: 480, h: 134 });
+    expect(apresMidi.zones.guide).toEqual({ x: 1998, y: 768, w: 480, h: 160 });
+    // lieu, niveau et nom n'ont pas bougé ; la fenêtre ne touche pas la vue du centre (passage au gris)
+    expect(apresMidi.zones.nom).toEqual(matin.zones.nom);
+    expect(apresMidi.zones.guide.x).toBeGreaterThan(ANALYSE_VIDEO.vue.x + ANALYSE_VIDEO.vue.w);
+  });
 });
 
 describe("événements tirés de l'image", () => {

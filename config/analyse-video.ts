@@ -13,10 +13,12 @@
  * - nom : le nom du personnage, sur son cadre (« Jobwow Asham ») ;
  * - cible : la barre de vie de la cible (verte quand une cible est prise : combat ou PNJ) ; pas visible sur la capture
  *   du 04/12 (aucune cible) : position du 19/11 gardée, à recaler sur une capture avec une cible ;
- * - etape et guide : la fenêtre du guide suivi, à gauche de l'écran, toujours à cet endroit (demandé par Jobwow le
- *   04/12/2026, pour la surveillance) : en haut le cadre « Étape n » (l'étape en cours), dessous la fenêtre du guide
- *   (nom du guide, étapes suivantes). Relevé sur sa capture d'écran du 04/12/2026 (2553 × 1069, ramenée ici à
- *   2560 × 1080) : cadre d'étape de x 0 à 225, y 346 à 412 ; fenêtre du guide de x 0 à 225, y 416 à 562.
+ * - etape et guide : la fenêtre du guide suivi, en bas à droite de l'écran depuis le 06/12/2026 (demandé par Jobwow :
+ *   à gauche, elle gênait la lecture des quêtes classiques) : en haut les cadres des étapes en cours (« Étape n »),
+ *   dessous la fenêtre du guide (nom du tronçon, étapes suivantes). Relevé sur sa capture du 06/12/2026 (2537 × 1066,
+ *   ramenée ici à 2560 × 1080) : cadres d'étape de x 1980 à 2456, y 624 à 757 ; fenêtre du guide de x 1980 à 2456,
+ *   y 758 à 916. Lieu, niveau et nom remesurés sur la même capture : inchangés. Les enregistrements faits entre le
+ *   04/12 et le 06/12 à midi gardent la fenêtre à gauche (`INTERFACE_DU_04_12`).
  */
 export interface Zone { x: number; y: number; w: number; h: number }
 
@@ -28,8 +30,8 @@ export const ANALYSE_VIDEO = {
     niveau: { x: 760, y: 790, w: 36, h: 36 },
     nom: { x: 828, y: 762, w: 130, h: 20 },
     cible: { x: 1425, y: 840, w: 115, h: 14 },
-    etape: { x: 0, y: 350, w: 226, h: 66 },
-    guide: { x: 0, y: 420, w: 226, h: 148 },
+    etape: { x: 1998, y: 632, w: 480, h: 134 },
+    guide: { x: 1998, y: 768, w: 480, h: 160 },
   } satisfies Record<string, Zone>,
   /**
    * Centre de l'image (sans l'interface, dont les icônes restent en couleur), réduit, pour la couleur : en esprit,
@@ -58,10 +60,23 @@ export const ANCIENNE_INTERFACE = {
   },
 } as const;
 
+/** Interface du 04/12/2026 : fenêtre du guide suivi à gauche, jusqu'à son déplacement en bas à droite le 06/12/2026. */
+export const INTERFACE_DU_04_12 = {
+  jusquAu: new Date("2026-12-06T12:00:00+01:00"),
+  zones: {
+    etape: { x: 0, y: 350, w: 226, h: 66 },
+    guide: { x: 0, y: 420, w: 226, h: 148 },
+  },
+} as const;
+
 export type NomZone = keyof typeof ANALYSE_VIDEO.zones;
+export type NomInterface = "2026-11" | "2026-12" | "2026-12-06";
 
 /** Zones de l'interface en place à la date de l'enregistrement, et le nom de cette interface (gardé avec l'analyse). */
-export function zonesPour(date: Date): { interface: "2026-12" | "2026-11"; zones: Record<NomZone, Zone> } {
-  if (date < ANCIENNE_INTERFACE.jusquAu) return { interface: "2026-11", zones: { ...ANALYSE_VIDEO.zones, ...ANCIENNE_INTERFACE.zones } };
-  return { interface: "2026-12", zones: { ...ANALYSE_VIDEO.zones } };
+export function zonesPour(date: Date): { interface: NomInterface; zones: Record<NomZone, Zone> } {
+  if (date < ANCIENNE_INTERFACE.jusquAu) {
+    return { interface: "2026-11", zones: { ...ANALYSE_VIDEO.zones, ...INTERFACE_DU_04_12.zones, ...ANCIENNE_INTERFACE.zones } };
+  }
+  if (date < INTERFACE_DU_04_12.jusquAu) return { interface: "2026-12", zones: { ...ANALYSE_VIDEO.zones, ...INTERFACE_DU_04_12.zones } };
+  return { interface: "2026-12-06", zones: { ...ANALYSE_VIDEO.zones } };
 }
