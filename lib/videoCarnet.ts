@@ -6,7 +6,7 @@
  */
 
 import { CARTES_JEU } from "@/content/cartes-jeu";
-import { personnageVideo, type PersonnageVideo } from "@/content/personnages";
+import { numeroDe, personnageVideo, type PersonnageVideo } from "@/content/personnages";
 import { lieuParNom } from "@/lib/cartes";
 import { SITE } from "@/lib/site";
 
@@ -291,7 +291,7 @@ export function titreVideo(
   s: Seance, info: { zones: string[]; niveaux: [number, number] | null }, partie?: number, perso: PersonnageVideo = personnageVideo(),
 ): string {
   // une partie d'une longue soirée (lib/parties.ts) : « 15 novembre 2026 – partie 2 »
-  const date = DATE_FR.format(new Date(s.debut)).replace(/^1 /, "1er ") + (partie ? ` – partie ${partie}` : "");
+  const date = DATE_FR.format(new Date(s.debut)).replace(/^1 /, "1er ") + (partie ? ` – ${numeroDe(perso, partie)}` : "");
   const niv = info.niveaux ? (info.niveaux[0] === info.niveaux[1] ? ` · niveau ${info.niveaux[0]}` : ` · niveaux ${info.niveaux[0]} à ${info.niveaux[1]}`) : "";
   const z = info.zones.slice(0, 3);
   const variantes: string[][] = [z];
@@ -349,12 +349,12 @@ export function descriptionVideo(
     "Abonnez-vous pour suivre la montée jusqu'au 60 ; les cartes et les guides de la séance sont sur La Taverne Éternelle.",
   ];
   const soiree = DATE_FR.format(new Date(s.debut)).replace(/^1 /, "1er ");
-  const playlist = `Toutes les parties sont dans la playlist « Le ${perso.serie} · WoW Forever 1 à 60 ».`;
+  const playlist = `Toutes les parties sont dans la playlist « ${perso.article?.le ?? "Le"} ${perso.serie} · WoW Forever 1 à 60 ».`;
   if (partie?.episode) {
     // numérotation continue de la série (19/11/2026) : partie 7, d'une soirée à l'autre
     const ici = partie.total > 1 ? ` (${partie.numero}e morceau sur ${partie.total} de la soirée du ${soiree})` : "";
-    const avant = partie.episode > 1 ? ` La partie ${partie.episode - 1} la précède.` : "";
-    lignes.push("", `Partie ${partie.episode} du ${perso.serie}${ici}.${avant} ${playlist}`);
+    const avant = partie.episode > 1 ? ` ${perso.motNumero === "épisode" ? "L'" : "La "}${numeroDe(perso, partie.episode - 1)} ${perso.motNumero === "épisode" ? "le" : "la"} précède.` : "";
+    lignes.push("", `${numeroDe(perso, partie.episode, true)} ${perso.article?.du ?? "du"} ${perso.serie}${ici}.${avant} ${playlist}`);
   } else if (partie && partie.total > 1) {
     const autour = [partie.numero > 1 ? `la partie ${partie.numero - 1} la précède` : null, partie.numero < partie.total ? `la partie ${partie.numero + 1} la suit` : null].filter(Boolean).join(", ");
     lignes.push("", `Partie ${partie.numero} sur ${partie.total} de la soirée du ${soiree}${autour ? ` : ${autour}` : ""}. ${playlist}`);

@@ -17,6 +17,15 @@ export const PARTIE_MIN = 15 * 60;
 export const PARTIE_MAX = 20 * 60;
 export const PARTIE_PLANCHER = 8 * 60;
 
+/**
+ * Bornes d'un découpage (secondes) : 15 à 20 minutes par défaut ; un personnage peut avoir les siennes
+ * (`parties` de content/personnages.ts : 20 à 30 minutes pour les Carnets de Jobwow, demandé le 28/11/2026).
+ * Le plancher suit la visée basse (8 minutes pour 15).
+ */
+export interface BornesParties { min: number; max: number }
+export const BORNES_PAR_DEFAUT: BornesParties = { min: PARTIE_MIN, max: PARTIE_MAX };
+export const plancherDe = (b: BornesParties) => (b.min === PARTIE_MIN ? PARTIE_PLANCHER : Math.round(b.min * (PARTIE_PLANCHER / PARTIE_MIN)));
+
 // ——— Signaux de la sonde utiles au découpage ———
 
 export type GenreSignal =
@@ -217,9 +226,10 @@ const PENALITE_COURTE = 1 / 6;          // un point par 6 secondes sous les 15 m
  * Les parties d'une journée : aucune coupe sous 20 minutes ; sinon le meilleur jeu de coupes (programmation
  * dynamique) où chaque partie dure de 8 à 20 minutes, au mieux de 15 à 20, en fermant au mieux chaque chapitre.
  */
-export function choisirParties(coupes: CoupePossible[], dureeVideo: number): Partie[] {
+export function choisirParties(coupes: CoupePossible[], dureeVideo: number, bornes: BornesParties = BORNES_PAR_DEFAUT): Partie[] {
   const D = dureeVideo;
-  if (D <= PARTIE_MAX) return [{ numero: 1, debut: 0, duree: Math.round(D * 10) / 10, coupe: null }];
+  const MAXI = bornes.max, MINI = bornes.min, PLANCHER = plancherDe(bornes);
+  if (D <= MAXI) return [{ numero: 1, debut: 0, duree: Math.round(D * 10) / 10, coupe: null }];
   // une coupe par seconde au plus (la meilleure)
   const parSeconde = new Map<number, CoupePossible>();
   for (const c of coupes) {
@@ -236,18 +246,18 @@ export function choisirParties(coupes: CoupePossible[], dureeVideo: number): Par
   meilleur[0] = 0;
   let debutFenetre = 0;
   for (let j = 1; j < noeuds.length; j++) {
-    while (noeuds[j].seconde - noeuds[debutFenetre].seconde > PARTIE_MAX + 0.01) debutFenetre++;
+    while (noeuds[j].seconde - noeuds[debutFenetre].seconde > MAXI + 0.01) debutFenetre++;
     for (let i = debutFenetre; i < j; i++) {
       const L = noeuds[j].seconde - noeuds[i].seconde;
-      if (L < PARTIE_PLANCHER || meilleur[i] === -Infinity) continue;
-      const gain = meilleur[i] + noeuds[j].score - COUT_PARTIE - (L < PARTIE_MIN ? (PARTIE_MIN - L) * PENALITE_COURTE : 0);
+      if (L < PLANCHER || meilleur[i] === -Infinity) continue;
+      const gain = meilleur[i] + noeuds[j].score - COUT_PARTIE - (L < MINI ? (MINI - L) * PENALITE_COURTE : 0);
       if (gain > meilleur[j]) { meilleur[j] = gain; venu[j] = i; }
     }
   }
   const fin = noeuds.length - 1;
   // aucune suite possible (coupes manquantes) : des parties égales de 20 minutes au plus
   if (venu[fin] < 0) {
-    const n = Math.ceil(D / PARTIE_MAX);
+    const n = Math.ceil(D / MAXI);
     return Array.from({ length: n }, (_, k) => ({
       numero: k + 1, debut: Math.round((D * k / n) * 10) / 10, duree: Math.round((D / n) * 10) / 10, coupe: k < n - 1 ? "Coupe régulière" : null,
     }));

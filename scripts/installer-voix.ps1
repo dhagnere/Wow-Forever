@@ -1,6 +1,7 @@
 ﻿﻿# Installe la voix de Jobwow (Chatterbox Multilingual, Resemble AI, licence MIT) sur ce PC Windows : une seule fois.
 #   npm run voix:installer
 # Ensuite : npm run carnet:voix -- "<vidéo>.narration.json"
+# Installe aussi la voix de la gnomette des Carnets de Jobwow (scripts/installer-voix-gnomette.ps1, seule : npm run voix:gnomette).
 #
 # Tout s'installe dans un environnement à part, le dossier .voix du site : le Python du PC n'est pas modifié.
 # Chatterbox demande Python 3.10 à 3.14 (PyTorch audio n'existe pas encore pour 3.15). Le script choisit une version
@@ -81,5 +82,7 @@ if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
 
 Write-Host "5/5 Téléchargement du modèle" -ForegroundColor Yellow
 PyVoix -c "import torch; from chatterbox.mtl_tts import ChatterboxMultilingualTTS as M; d='cuda' if torch.cuda.is_available() else 'cpu'; M.from_pretrained(device=d); print('Voix de Jobwow prête, calcul sur ' + d)"
+
+& (Join-Path $PSScriptRoot "installer-voix-gnomette.ps1")
 
 Write-Host "Terminé. Lancez : npm run carnet:voix -- `"<vidéo>.narration.json`"" -ForegroundColor Green

@@ -243,6 +243,46 @@ Répliques dans `content/repliques-jobwow.ts` (aucune classe citée : celle de J
 graphe ffmpeg dans `lib/incrustation.ts`, images (sharp) et encodage dans `scripts/incrustation-video.ts`, contrôles dans
 `tests/incrustation.test.ts`. L'atelier embarque une copie des répliques : la republier quand la liste change.
 
+## Les Carnets de Jobwow : la gnomette mage (depuis le 28/11/2026)
+
+Troisième personnage, demandé par Jobwow à partir de l'épisode 1 monté à la main (`Carnets_de_Jobwow_E01_v6.mp4`,
+validé) : même parcours que les deux autres (vidéos déposées dans `D:\WOW`, `npm run carnet`, relecture et validation
+dans l'Atelier, `npm run carnet` pour le rendu), avec l'habillage, l'avatar et la voix de cet épisode.
+
+- **Personnage** : `gnomette` dans `content/personnages.ts` (apparition « carnets »), reconnu d'office d'après son nom en
+  jeu, « Jobwow Amage » (« Jobwowamage »). Rangement : `D:\WOW\Carnets de Jobwow`, `carnets-jobwow_<date>…`, rendu
+  `.gnomette.mp4`. Série « Carnets de Jobwow » (« Les Carnets de Jobwow » dans les descriptions, `article`),
+  `#CarnetsDeJobwow`. Répliques : `content/repliques-gnomette.ts` (naïve et curieuse, façon kender ; elle cite et
+  remercie le guide TaverneRoutes ; sa classe se dit).
+- **Parties de 20 à 30 minutes** (`parties` du personnage, `bornesParties`) : une soirée de plus de 30 minutes est
+  découpée par `choisirParties(…, bornes)` (`lib/parties.ts`), les autres personnages gardent 15 à 20 minutes.
+- **Habillage** (`scripts/carnets-images.ts`, polices OFL Cinzel et Outfit de `visuels/polices/`) : bandeau du haut
+  (« Les Carnets de Jobwow », « Épisode n · Niveau x · lieu » qui suit la partie, `etatsBandeau`, badge « Guidée par
+  TaverneRoutes »), jeu réduit dans sa fenêtre (un enregistrement 2560 × 1080 la remplit exactement : 1920 × 810),
+  bande basse avec la réplique dite (blanc) et ce qui se passe (doré), sans bulle. Générique d'ouverture de 5,5 s
+  (« La Taverne Éternelle présente », épisode, niveau, lieux ; sur la miniature floutée s'il y en a une) et carton de
+  fin TaverneRoutes (épisode suivant, taverne-eternelle.fr, « Abonne-toi à la Taverne »). Clips verticaux avec le
+  même habillage (`CARNETS_VERTICAL`).
+- **Avatar animé** : la gnomette en pied, tirée de l'épisode 1 (`visuels/avatars/gnomette/repos.webp`, boucle de
+  45 images, et `parle.webp`, 186 images, à 30 images par seconde ; `visuels/avatars/gnomette.png` pour les cartons).
+  Comme dans l'épisode 1, chaque réplique lance l'animation de parole, jouée en entier, puis la boucle de repos
+  reprend (`pisteAvatar`, `listeAvatar` : liste concat ffmpeg de deux vidéos PNG transparentes faites une fois par PC
+  dans le dossier temporaire, `animationsPersonnage`). Taille réglable dans l'Atelier, pieds en place.
+- **Voix** : celle de l'épisode 1, `scripts/voix_kokoro.py` (Kokoro « ff_siwis » + vocodeur WORLD : 285 Hz, timbre
+  ×1,1, une émotion par morceau de phrase d'après sa ponctuation et le moment, nombres dits en toutes lettres).
+  `npm run carnet` la fait d'office avant le rendu d'une narration validée des Carnets (bulles sans voix à jour) ;
+  `npm run carnet:voix` aussi, selon le moteur du personnage. Installation une fois : `npm run voix:gnomette`
+  (kokoro-onnx, pyworld-prebuilt, modèle dans `.voix\kokoro` ; aussi en fin de `npm run voix:installer`). Sans voix installée,
+  la vidéo est rendue muette et le bilan le dit ; la voix faite ensuite relance le rendu.
+- **Interface en jeu** : celle de la gnomette diffère de celle de Jobwow (cadre du personnage au-dessus des barres
+  d'action, lieu dans la barre de la minicarte). `interfaceJeu` du personnage, `dispositions` de
+  `config/analyse-video.ts` : l'analyse de l'image lit le nom sur huit images avec chaque disposition et garde celle
+  qui lit un nom connu (`scripts/analyse-video.ts`).
+- **Atelier** : carte « Jobwow, gnomette » dans « Personnage de la vidéo », aperçu avec l'habillage des Carnets,
+  répliques, rangement et réglages dans le fichier `gnomette.js` de l'artefact (à republier quand les répliques changent).
+
+Contrôles : `tests/carnets.test.ts`.
+
 ## Règles des textes
 
 - Titres, noms de lieux et de quêtes seulement : aucun texte de quête recopié.

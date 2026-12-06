@@ -37,25 +37,28 @@
  * seule vidéo ; une journée déjà préparée d'un seul tenant le reste, sauf avec --decouper.
  * Encodage H.264 (preset veryfast, CRF 20) : compter quelques minutes par heure de vidéo.
  */
-import { spawn, execFile } from "node:child_process";
+import { spawn, spawnSync, execFile } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import ffmpeg from "@ffmpeg-installer/ffmpeg";
 import sharp, { type OverlayOptions } from "sharp";
 import { COULEUR_GENRE } from "@/content/repliques-jobwow";
-import { PERSONNAGES, personnageDuNom, personnageVideo, type PersonnageVideo } from "@/content/personnages";
+import { bornesParties, numeroDe, PERSONNAGES, personnageDuNom, personnageVideo, type PersonnageVideo } from "@/content/personnages";
 import { ecrireRegistre, episodeSuivant, episodesDuDossier, lireRegistre, numeroter, type Registre } from "@/lib/episodes";
 import { fichiersDeJournee, nomJournee, personnageDesNarrations, personnagesDesEnregistrements, reclasserJournee, tousLesPersonnages } from "@/lib/rangement";
 import {
-  chapitresNarration, evenementsSonde, grapheRendu, intervallesApparition, REACTIONS, preparerNarration, textesCourts, typographie, verifierNarration, voixAJour,
+  chapitresNarration, etatsBandeau, evenementsSonde, grapheRendu, intervallesApparition, listeAvatar, pisteAvatar, REACTIONS, preparerNarration, textesCourts, typographie, verifierNarration, voixAJour,
   type Calque, type Evenement, type Moment, type Narration,
 } from "@/lib/incrustation";
+import {
+  animationsPersonnage, carteFinCarnets, CARNETS_PAYSAGE, CARNETS_VERTICAL, generiqueCarnets, habillageCarnets, sousTitreCarnets, texteEtat,
+} from "./carnets-images";
 import { chapitres, descriptionVideo, heureLocale, horodatage, lireSauvegardeSonde, positionDans, reperesRouteProbe, seances, SONDES, titreVideo, DOSSIER_VIDEOS, type Clip, type Repere, type Seance } from "@/lib/videoCarnet";
 import { evenementsDepuisAnalyse, lexiqueDepuisLectures, lexiqueDepuisNoms, reperesDepuisAnalyse, signauxDepuisEvenements, type Analyse, type Lexique } from "@/lib/analyseVideo";
 import { analyserEnregistrement, fermerLecteurs, lieuxDuJeu } from "./analyse-video";
 import {
-  choisirParties, coupesPossibles, coupesProposees, memesBornes, nomPartie, PARTIE_MAX, repriseDansPartie, seanceDePartie, signauxSonde, verifierDecoupage,
+  choisirParties, coupesPossibles, coupesProposees, memesBornes, nomPartie, repriseDansPartie, seanceDePartie, signauxSonde, verifierDecoupage,
   type Decoupage, type Signal,
 } from "@/lib/parties";
 
@@ -337,7 +340,7 @@ function autreSerie(perso: PersonnageVideo, dossier: string): { miniature: strin
     const d = path.join(path.dirname(dossier), q.dossier);
     const e = lireRegistre(d).episodes.filter((x) => x.base.startsWith(`${q.prefixe}_`)).sort((a, b) => b.numero - a.numero)
       .find((x) => existsSync(path.join(d, `${x.base}.miniature.jpg`)) && existsSync(path.join(d, `${x.base}.${q.id}.mp4`)));
-    if (e) return { miniature: path.join(d, `${e.base}.miniature.jpg`), titre: `${q.serie} · partie ${e.numero}`, serie: q.serie };
+    if (e) return { miniature: path.join(d, `${e.base}.miniature.jpg`), titre: `${q.serie} · ${numeroDe(q, e.numero)}`, serie: q.serie };
   }
   return null;
 }
@@ -351,18 +354,18 @@ const CARTE_FIN_FONDU = 2.5;
  * (« provisoire ») et la vidéo sera refaite quand la miniature existera.
  */
 function partieSuivante(partie: { numero: number; total: number; journee: string } | undefined, dossier: string,
-  serie?: { registre: Registre; base: string } | null): { miniature: string | null; titre: string } | null {
+  serie?: { registre: Registre; base: string } | null, perso: PersonnageVideo = personnageVideo()): { miniature: string | null; titre: string } | null {
   let base: string;
   let titre: string;
   if (partie && partie.numero < partie.total) {
     base = path.join(dossier, nomPartie(partie.journee, partie.numero + 1));
-    titre = `Partie ${serie ? (episodeSuivant(serie.registre, serie.base)?.numero ?? partie.numero + 1) : partie.numero + 1}`;
+    titre = numeroDe(perso, serie ? (episodeSuivant(serie.registre, serie.base)?.numero ?? partie.numero + 1) : partie.numero + 1, true);
   } else {
     // dernière vidéo de la soirée : la suivante de la série (soirée d'après), seulement si sa miniature est choisie
     const e = serie ? episodeSuivant(serie.registre, serie.base) : null;
     if (!e || !existsSync(path.join(dossier, `${e.base}.miniature.jpg`))) return null;
     base = path.join(dossier, e.base);
-    titre = `Partie ${e.numero}`;
+    titre = numeroDe(perso, e.numero, true);
   }
   if (existsSync(`${base}.narration.json`)) {
     try {
@@ -396,6 +399,7 @@ async function rendre(n: Narration, video: string, audio: boolean, g: Gabarit, s
   mkdirSync(travail, { recursive: true });
   const suf = morceau ? `v${Math.round(morceau.debut)}` : "p";
   const perso = personnageVideo(n.profil);
+  if (perso.apparition === "carnets") return rendreCarnets(n, video, audio, g.H > g.W, sortie, travail, morceau, miniature, dossierNarration, carte);
   const enBD = perso.apparition === "evenements";
   const med = {
     normal: path.join(travail, `med-${suf}-normal.png`), mort: path.join(travail, `med-${suf}-mort.png`), niveau: path.join(travail, `med-${suf}-niveau.png`),
@@ -450,7 +454,7 @@ async function rendre(n: Narration, video: string, audio: boolean, g: Gabarit, s
   const perimees = n.moments.filter((m) => m.voix && !voixAJour(m)).length;
   if (!morceau && perimees) console.log(`${perimees} voix ne correspondent plus au texte de leur bulle : relancez npm run carnet:voix pour les refaire.`);
   const { entrees, graphe } = grapheRendu({
-    largeur: g.W, hauteur: g.H, audio, dureeJeu,
+    largeur: g.W, hauteur: g.H, audio, audioSepare: true, dureeJeu,
     intro: miniature && n.introSecondes > 0 ? { fichier: miniature, secondes: n.introSecondes } : null,
     outro: carte ? { fichier: carte, secondes: CARTE_FIN_SECONDES, fondu: CARTE_FIN_FONDU } : null,
     medaillons: enBD ? null : { ...med, x: g.medX, y: medY, hauteur: dim.h },
@@ -468,6 +472,13 @@ async function rendre(n: Narration, video: string, audio: boolean, g: Gabarit, s
     calques,
     voix,
   });
+  await encoderPlan(n, video, morceau, dossierNarration, travail, suf, entrees, graphe,
+    (miniature && n.introSecondes > 0 ? n.introSecondes : 0) + dureeJeu + (carte ? CARTE_FIN_SECONDES : 0), sortie, audio);
+}
+
+/** Écrit le graphe et encode : source (morceau lu dans les enregistrements d'origine), entrées, durée bornée. */
+async function encoderPlan(n: Narration, video: string, morceau: { debut: number; duree: number } | null, dossierNarration: string,
+  travail: string, suf: string, entrees: string[][], graphe: string, dureeTotale: number, sortie: string, audio: boolean) {
   const fichierGraphe = path.join(travail, `graphe-${suf}.txt`);
   writeFileSync(fichierGraphe, graphe, "utf8");
   // une partie ne rend que son morceau de la soirée. Il est lu dans les enregistrements d'origine (liste concat avec
@@ -480,15 +491,116 @@ async function rendre(n: Narration, video: string, audio: boolean, g: Gabarit, s
   const source = liste ? ["-reinit_filter", "0", "-f", "concat", "-safe", "0", "-i", liste]
     : morceau ? ["-reinit_filter", "0", "-ss", String(dec + morceau.debut), "-t", String(morceau.duree), "-i", video]
     : n.extrait ? ["-reinit_filter", "0", "-ss", String(dec), "-t", String(n.extrait.duree), "-i", video] : ["-reinit_filter", "0", "-i", video];
+  // son du jeu : seconde entrée identique (audioSepare de grapheRendu), lue sans décoder l'image
+  const sourceSon = audio ? source.filter((x, i) => !(x === "-reinit_filter" || source[i - 1] === "-reinit_filter")) : [];
   await encoder([
     "-hide_banner", "-y", "-loglevel", "error", "-stats",
-    ...source, ...entrees.flat(),
+    ...source, ...sourceSon, ...entrees.flat(),
     "-filter_complex_script", fichierGraphe, "-map", "[vf]", "-map", "[af]",
     // durée de sortie bornée (image de départ + jeu + carte de fin) : rien ne déborde, même si la source continue
-    "-t", String(Math.round(((miniature && n.introSecondes > 0 ? n.introSecondes : 0) + dureeJeu + (carte ? CARTE_FIN_SECONDES : 0)) * 1000) / 1000),
+    "-t", String(Math.round(dureeTotale * 1000) / 1000),
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
     "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", sortie,
   ]);
+}
+
+// ——— Carnets de Jobwow (personnage « carnets ») ———
+
+/** Durée du générique des Carnets (l'épisode 1 en avait 5,5 s). */
+const GENERIQUE_SECONDES = 5.5;
+
+/** Durée de ce qui précède le jeu : générique des Carnets, sinon miniature en image de départ. */
+const dureeIntro = (n: Narration) => personnageVideo(n.profil).apparition === "carnets" ? GENERIQUE_SECONDES : n.miniature ? n.introSecondes || 0 : 0;
+
+/** Niveau et résumé (lieux, niveaux) d'une narration, pour le générique. */
+function resumeNarration(n: Narration): { niveau: string | null; resume: string } {
+  const ch = chapitresNarration(n);
+  const intro = n.moments.find((m) => m.genre === "intro");
+  const niveau = (/niveau\s+(\d+)/i.exec(intro?.sousTitre ?? "") ?? [])[1] ?? (ch.niveaux ? String(ch.niveaux[0]) : null);
+  const morceaux = [ch.zones.slice(0, 3).join(" → "), ch.niveaux && ch.niveaux[0] !== ch.niveaux[1] ? `niveaux ${ch.niveaux[0]} à ${ch.niveaux[1]}` : ""].filter(Boolean);
+  return { niveau, resume: morceaux.join(" · ") };
+}
+
+/**
+ * Rendu d'une vidéo des Carnets, avec l'habillage de l'épisode 1 : générique (16:9), jeu réduit entre le bandeau du
+ * haut et la bande des sous-titres, état « Épisode · Niveau · Lieu » qui suit la partie, réplique dite et ce qui se
+ * passe en sous-titres, personnage en pied animé (repos, parole à chaque réplique), voix, carton de fin TaverneRoutes.
+ */
+async function rendreCarnets(n: Narration, video: string, audio: boolean, vertical: boolean, sortie: string, travail: string,
+  morceau: { debut: number; duree: number } | null, generique: string | null, dossierNarration: string, carte: string | null) {
+  const perso = personnageVideo(n.profil);
+  const g = vertical ? CARNETS_VERTICAL : CARNETS_PAYSAGE;
+  const suf = morceau ? `v${Math.round(morceau.debut)}` : "p";
+  const debut = morceau?.debut ?? 0;
+  const dureeJeu = morceau?.duree ?? n.dureeVideo;
+  const habillage = path.join(travail, `habillage-${vertical ? "v" : "p"}.png`);
+  await habillageCarnets(g, perso, habillage);
+  const dedans = (m: Moment) => m.seconde + m.duree > debut && m.seconde < debut + dureeJeu;
+  const moments = n.moments.filter(dedans).map((m) => ({ ...m, seconde: Math.max(0, m.seconde - debut) }));
+  const calques: Calque[] = [];
+  // bandeau : épisode, niveau et lieu du moment (calculés sur toute la narration, puis ramenés au morceau)
+  const numero = n.episode ?? n.partie?.numero ?? 1;
+  for (const [i, e] of etatsBandeau(n.moments, n.dureeVideo).entries()) {
+    const a = Math.max(0, e.debut - debut), b = Math.min(dureeJeu, e.fin - debut);
+    if (b <= a) continue;
+    const f = path.join(travail, `etat-${suf}-${i}.png`);
+    const d = await texteEtat([`Épisode ${numero}`, e.niveau ? `Niveau ${e.niveau}` : null, e.zone].filter(Boolean).join(" · "), g, f);
+    calques.push({ fichier: f, x: String(Math.round(g.etat.cx - d.l / 2)), y: String(Math.round(g.etat.cy - d.h / 2)), debut: a, fin: b });
+  }
+  // sous-titres : la réplique dite, puis ce qui se passe
+  for (const [i, m] of moments.entries()) {
+    const fin = Math.min(dureeJeu, m.seconde + m.duree);
+    if (fin <= m.seconde) continue;
+    const f = path.join(travail, `st-${suf}-${i}.png`);
+    const d = await sousTitreCarnets(m.bulle, m.genre === "intro" ? "" : m.sousTitre, g, f);
+    if (!d) continue;
+    const x = Math.round(Math.min(g.W - d.l - 12, Math.max(12, g.st.cx - d.l / 2)));
+    const y = Math.round(Math.min(g.H - d.h - 8, Math.max(g.bande + 6, g.st.cy - d.h / 2)));
+    calques.push({ fichier: f, x: String(x), y: String(y), debut: m.seconde, fin });
+  }
+  // personnage animé : la parole part à chaque réplique ; taille réglée dans l'Atelier, les pieds restent en place
+  const anim = await animationsPersonnage(perso);
+  const echelle = g.avatar.echelle * Math.min(1.4, Math.max(0.7, Number(n.reglages?.tailleAvatar) || 1));
+  const piste = pisteAvatar(moments.filter((m) => m.bulle.trim()).map((m) => m.seconde), dureeJeu, { repos: anim.nbRepos, parle: anim.nbParle });
+  const liste = path.join(travail, `avatar-${suf}.txt`);
+  writeFileSync(liste, listeAvatar(piste, { repos: anim.repos, parle: anim.parle }), "utf8");
+  const ax = Math.round(g.avatar.x - (anim.l * (echelle - g.avatar.echelle)) / 2);
+  const ay = Math.round(g.avatar.y + anim.h * g.avatar.echelle - anim.h * echelle);
+  const voix = n.moments
+    .filter((m) => voixAJour(m) && m.seconde >= debut && m.seconde + (m.dureeVoix ?? 0) <= debut + dureeJeu)
+    .map((m) => ({ fichier: path.resolve(dossierNarration, m.voix!), debut: m.seconde - debut, fin: m.seconde - debut + (m.dureeVoix ?? m.duree) }))
+    .filter((x) => existsSync(x.fichier));
+  const intro = !vertical && generique ? { fichier: generique, secondes: GENERIQUE_SECONDES } : null;
+  const { entrees, graphe } = grapheRendu({
+    largeur: g.W, hauteur: g.H, audio, audioSepare: true, dureeJeu, intro,
+    outro: carte ? { fichier: carte, secondes: CARTE_FIN_SECONDES, fondu: CARTE_FIN_FONDU } : null,
+    medaillons: null, apparitions: null, etats: { mort: [], niveau: [], parle: [] },
+    calques, voix,
+    cadre: { fond: habillage, jeu: g.jeu, couleur: "0x1f1711" },
+    avatarAnime: { liste, x: ax, y: ay, echelle },
+  });
+  await encoderPlan(n, video, morceau, dossierNarration, travail, suf, entrees, graphe,
+    (intro ? GENERIQUE_SECONDES : 0) + dureeJeu + (carte ? CARTE_FIN_SECONDES : 0), sortie, audio);
+}
+
+/** Python de l'environnement .voix (npm run voix:installer), sinon celui du PC. */
+function pythonVoix(): string {
+  const c = [path.join(process.cwd(), ".voix", "Scripts", "python.exe"), path.join(process.cwd(), ".voix", "bin", "python")];
+  return c.find((f) => existsSync(f)) ?? "python";
+}
+
+/**
+ * Voix des bulles faite d'office avant le rendu, pour un personnage à voix « kokoro » (la gnomette des Carnets) : seules
+ * les bulles sans voix à jour sont dites. Rend false si la voix n'a pas pu être faite (le rendu se fait quand même).
+ */
+function direVoixSiBesoin(n: Narration, fichierN: string): boolean {
+  const v = personnageVideo(n.profil).voix;
+  if (v?.moteur !== "kokoro") return true;
+  if (!n.moments.some((m) => m.bulle.trim() && !voixAJour(m))) return true;
+  console.log(`Voix de ${personnageVideo(n.profil).nom} : ${n.moments.filter((m) => m.bulle.trim() && !voixAJour(m)).length} bulle(s) à dire…`);
+  const r = spawnSync(pythonVoix(), [path.join(process.cwd(), "scripts", "voix_kokoro.py"), fichierN,
+    ...(v.hauteur ? ["--hauteur", String(v.hauteur)] : []), ...(v.timbre ? ["--timbre", String(v.timbre)] : [])], { stdio: "inherit" });
+  return !r.error && r.status === 0;
 }
 
 /**
@@ -707,7 +819,7 @@ async function main() {
    * Découpage d'une longue soirée : repris de l'Atelier (Téléchargements) s'il a été déplacé, relu s'il porte sur les
    * mêmes vidéos, sinon calculé d'après la sonde. Une partie dont les bornes ont changé repart d'une narration neuve.
    */
-  const partiesDeLaJournee = async (nom: string, video: string, s: Seance, sources: string[], dossier: string) => {
+  const partiesDeLaJournee = async (nom: string, video: string, s: Seance, sources: string[], dossier: string, perso: PersonnageVideo) => {
     await chargerMoments(s.clips);
     const fichierD = path.join(dossier, `${nom}.parties.json`);
     const memesSources = (d: Partial<Decoupage>) => !d.sources || JSON.stringify(d.sources) === JSON.stringify(sources);
@@ -734,7 +846,7 @@ async function main() {
     }
     if (!dec) {
       const coupes = coupesPossibles({ seance: s, dureeVideo: s.duree, signaux });
-      const parties = choisirParties(coupes, s.duree);
+      const parties = choisirParties(coupes, s.duree, bornesParties(perso));
       dec = { format: 1, video: path.relative(dossier, video) || path.basename(video), dureeVideo: Math.round(s.duree * 10) / 10, sources, parties, coupes: coupesProposees(coupes, parties) };
       writeFileSync(fichierD, JSON.stringify(dec, null, 2), "utf8");
       console.log(`${nom} : soirée de ${horodatage(s.duree)} découpée en ${parties.length} parties (${fichierD}) :`);
@@ -807,7 +919,7 @@ async function main() {
     // récapitulatif par personnage, pour repérer d'un coup d'œil un enregistrement mal attribué
     for (const p of tousLesPersonnages()) {
       const siens = clips.filter((_, i) => persos[i].id === p.id);
-      if (siens.length) recapPersos.push(`${p.nom} : ${siens.length} enregistrement${siens.length > 1 ? "s" : ""}, ${horodatage(siens.reduce((t, c) => t + c.duree, 0))} → ${dossierDe(p)}`);
+      if (siens.length) recapPersos.push(`${p.serie} (${p.nom}) : ${siens.length} enregistrement${siens.length > 1 ? "s" : ""}, ${horodatage(siens.reduce((t, c) => t + c.duree, 0))} → ${dossierDe(p)}`);
     }
     // une vidéo par journée et par personnage (ou par séance avec --ecart, ou par fichier avec --par-fichier)
     const groupes: { s: Seance; p: PersonnageVideo }[] = [];
@@ -872,13 +984,14 @@ async function main() {
         renameSync(fichierN, fichierN.replace(/\.narration\.json$/, ".narration.avant.json"));
         console.log(`Vidéos ajoutées ou retirées pour ${nom} : narration refaite (l'ancienne est gardée en .narration.avant.json).`);
       }
-      // longue soirée : des parties de 15 à 20 minutes (une journée déjà préparée d'un seul tenant le reste, sauf --decouper)
-      if (!drapeau("sans-parties") && s.duree > PARTIE_MAX && (!existsSync(fichierN) || drapeau("decouper"))) {
+      // longue soirée : des parties de 15 à 20 minutes, ou celles du personnage (20 à 30 pour les Carnets) ; une journée
+      // déjà préparée d'un seul tenant le reste, sauf --decouper
+      if (!drapeau("sans-parties") && s.duree > bornesParties(p).max && (!existsSync(fichierN) || drapeau("decouper"))) {
         if (existsSync(fichierN)) {
           renameSync(fichierN, fichierN.replace(/\.narration\.json$/, ".narration.avant.json"));
           console.log(`${nom} : narration d'un seul tenant mise de côté (.narration.avant.json), la soirée est découpée en parties.`);
         }
-        for (const t of await partiesDeLaJournee(nom, video, s, sources, sortieDossier)) travaux.push({ ...t, perso: p });
+        for (const t of await partiesDeLaJournee(nom, video, s, sources, sortieDossier, p)) travaux.push({ ...t, perso: p });
         continue;
       }
       travaux.push({ video, seance: s, fichierN, sources, perso: p });
@@ -924,15 +1037,19 @@ async function main() {
       registres.set(d, r);
       for (const e of r.episodes) numeros.set(path.join(d, e.base), e.numero);
       const ici = r.episodes.filter((e) => journees.has(e.journee)).map((e) => e.numero);
-      if (ici.length) console.log(`${perso.nom} : ${ici.length > 1 ? `parties ${Math.min(...ici)} à ${Math.max(...ici)}` : `partie ${ici[0]}`} de la série (${r.episodes.length} au total, registre ${path.join(d, "episodes.json")}).`);
+      if (ici.length) console.log(`${perso.serie} : ${ici.length > 1 ? `parties ${Math.min(...ici)} à ${Math.max(...ici)}` : `partie ${ici[0]}`} de la série (${r.episodes.length} au total, registre ${path.join(d, "episodes.json")}).`);
     }
   }
   /** Le numéro de la vidéo dans sa série, inscrit dans le titre (« – partie 7 »). */
+  // le mot suit la série (« – épisode 3 » pour les Carnets) : un titre déjà numéroté avec l'autre mot est repris
   const avecEpisode = (n: Narration, numero: number | undefined) => {
-    if (!numero || n.episode === numero) return false;
+    if (!numero) return false;
+    const mot = numeroDe(personnageVideo(n.profil), numero);
+    const avant = n.titre;
+    if (/ – (partie|épisode) \d+/.test(n.titre)) n.titre = n.titre.replace(/ – (partie|épisode) \d+/, ` – ${mot}`);
+    else n.titre = n.titre.replace(/^(.+? · \d{1,2}(?:er)? [a-zéû]+ \d{4})/i, `$1 – ${mot}`);
+    if (n.episode === numero && n.titre === avant) return false;
     n.episode = numero;
-    if (/ – partie \d+/.test(n.titre)) n.titre = n.titre.replace(/ – partie \d+/, ` – partie ${numero}`);
-    else n.titre = n.titre.replace(/^(.+? · \d{1,2}(?:er)? [a-zéû]+ \d{4})/i, `$1 – partie ${numero}`);
     return true;
   };
   for (const { video, seance: seanceConnue, fichierN: donne, sources, partie, perso: persoRange } of travaux) {
@@ -1005,19 +1122,29 @@ async function main() {
         : `Narration préparée : ${fichierN} (${n.moments.length} moments, ${n.clips.length} clips). À relire dans l'atelier vidéo.`);
       if (!n.miniature) console.log("Miniature : elle se choisit dans l'Atelier, avec la relecture (ou --miniature <image>).");
     }
-    const etiquette = `${nomCourt}${episode ? ` · partie ${episode} de la série` : ""}${partie ? ` (morceau ${partie.numero} sur ${partie.total} de la soirée, ${horodatage(partie.duree)})` : ""}`;
+    const etiquette = `${nomCourt}${episode ? ` · ${numeroDe(personnageVideo(n.profil), episode)} de la série` : ""}${partie ? ` (morceau ${partie.numero} sur ${partie.total} de la soirée, ${horodatage(partie.duree)})` : ""}`;
     if (drapeau("preparer")) { bilan.push(`${etiquette} : narration prête, à relire et valider dans l'Atelier.`); continue; }
     // rendu au nom du personnage : « .jobwow.mp4 », « .thesham.mp4 »…
     const sortie = `${base}.${personnageVideo(n.profil).id}.mp4`;
     if (!parNarration && !n.valide) { bilan.push(`${etiquette} : à relire et valider dans l'Atelier (ouvre le dossier D:\\WOW), puis relance npm run carnet.`); continue; }
+    // voix de la gnomette (Carnets) : faite d'office pour les bulles qui n'en ont pas encore, la narration est relue
+    let sansVoix = false;
+    if (!direVoixSiBesoin(n, fichierN)) {
+      sansVoix = true;
+      console.log(`${nomCourt} : la voix n'a pas pu être faite (npm run voix:installer, une fois) ; vidéo rendue sans voix pour l'instant.`);
+    } else if (personnageVideo(n.profil).voix?.moteur === "kokoro") {
+      const relue = JSON.parse(readFileSync(fichierN, "utf8")) as Narration;
+      relue.miniature = n.miniature;
+      n = relue;
+    }
     if (!parNarration && existsSync(sortie) && statSync(sortie).mtimeMs > statSync(fichierN).mtimeMs) {
       // un rendu d'une autre durée que prévu (partie rendue sur toute la soirée, par exemple) est refait
-      const attendue = (n.extrait?.duree ?? duree) + (n.miniature ? n.introSecondes || 0 : 0);
+      const attendue = (n.extrait?.duree ?? duree) + dureeIntro(n);
       const rendue = await infos(sortie).then((x) => x.duree).catch(() => attendue);
       const bonneDuree = Math.abs(rendue - attendue) <= 5 || Math.abs(rendue - attendue - CARTE_FIN_SECONDES) <= 5;
       // carte de fin faite avec une image provisoire, et la miniature de la partie suivante est choisie depuis
       const provisoire = existsSync(`${base}.carte-fin.txt`) && readFileSync(`${base}.carte-fin.txt`, "utf8").trim() === "provisoire"
-        && !!partieSuivante(partie, path.dirname(fichierN), serie)?.miniature;
+        && !!partieSuivante(partie, path.dirname(fichierN), serie, personnageVideo(n.profil))?.miniature;
       // rendue avant la carte de fin (16/11/2026) : refaite pour l'avoir, comme demandé par Jobwow
       const sansCarte = !existsSync(`${base}.carte-fin.txt`);
       if (bonneDuree && !provisoire && !sansCarte) { bilan.push(`${etiquette} : déjà rendue (${path.basename(sortie)}).`); continue; }
@@ -1031,7 +1158,7 @@ async function main() {
     // carte de fin : la miniature de la partie suivante, ou une image de son début en attendant ; dernière partie :
     // « au prochain épisode »
     mkdirSync(travail, { recursive: true });
-    const suivante = partieSuivante(partie, path.dirname(fichierN), serie);
+    const suivante = partieSuivante(partie, path.dirname(fichierN), serie, personnageVideo(n.profil));
     let imageSuivante = suivante?.miniature ?? null;
     if (suivante && !imageSuivante && partie) {
       imageSuivante = path.join(travail, "image-partie-suivante.jpg");
@@ -1040,12 +1167,28 @@ async function main() {
       if (!existsSync(imageSuivante)) imageSuivante = null;
     }
     const carte = path.join(travail, "carte-fin.jpg");
-    await carteFin({
-      suivante: suivante ? imageSuivante : null, titreSuivante: suivante?.titre ?? "", site, perso: personnageVideo(n.profil),
-      autre: suivante ? null : autreSerie(personnageVideo(n.profil), path.dirname(fichierN)),
-    }, carte);
+    const persoN = personnageVideo(n.profil);
+    const carnets = persoN.apparition === "carnets";
+    if (carnets) {
+      await carteFinCarnets({
+        perso: persoN, site, suivante: suivante ? imageSuivante : null, titreSuivante: suivante?.titre ?? "",
+        autre: suivante ? null : autreSerie(persoN, path.dirname(fichierN)),
+      }, carte);
+    } else {
+      await carteFin({
+        suivante: suivante ? imageSuivante : null, titreSuivante: suivante?.titre ?? "", site, perso: persoN,
+        autre: suivante ? null : autreSerie(persoN, path.dirname(fichierN)),
+      }, carte);
+    }
+    // Carnets : générique d'ouverture (épisode, niveau, lieux), sur la miniature floutée s'il y en a une
+    let ouverture = mini;
+    if (carnets) {
+      ouverture = path.join(travail, "generique.jpg");
+      const r = resumeNarration(n);
+      await generiqueCarnets({ perso: persoN, episode: n.episode ?? partie?.numero, niveau: r.niveau, resume: r.resume, miniature: mini }, ouverture);
+    }
     console.log(`Rendu 16:9 : ${sortie}`);
-    await rendre(n, video, audio, PAYSAGE, sortie, travail, null, mini, path.dirname(fichierN), carte);
+    await rendre(n, video, audio, PAYSAGE, sortie, travail, null, ouverture, path.dirname(fichierN), carte);
     const etatCarte = !suivante ? "fin" : suivante.miniature ? "miniature" : "provisoire";
     writeFileSync(`${base}.carte-fin.txt`, etatCarte, "utf8");
     if (etatCarte === "provisoire") console.log(`Carte de fin avec une image provisoire : choisis la miniature de la partie ${partie!.numero + 1} dans l'Atelier, la vidéo sera refaite au prochain npm run carnet.`);
@@ -1056,7 +1199,7 @@ async function main() {
         await rendre(n, video, audio, VERTICAL, s, travail, { debut: c.debut, duree: Math.min(c.duree, (n.extrait?.duree ?? duree) - c.debut) }, null, path.dirname(fichierN));
       }
     }
-    bilan.push(`${etiquette} : rendue → ${path.basename(sortie)}${n.clips.length && !drapeau("sans-clips") ? ` et ${n.clips.length} clip(s)` : ""}. À envoyer sur YouTube (miniature : ${n.miniature ? path.basename(n.miniature) : "aucune"}).`);
+    bilan.push(`${etiquette} : rendue → ${path.basename(sortie)}${n.clips.length && !drapeau("sans-clips") ? ` et ${n.clips.length} clip(s)` : ""}. À envoyer sur YouTube (miniature : ${n.miniature ? path.basename(n.miniature) : "aucune"}).${sansVoix ? " Sans voix : lance npm run voix:installer, puis npm run carnet la refera avec la voix." : ""}`);
   }
   // rangement des enregistrements d'origine (19/11/2026, proposé à Jobwow) : une journée dont toutes les vidéos sont
   // rendues, carte de fin définitive comprise, envoie ses enregistrements dans « Bruts » du personnage ; D:\WOW reste

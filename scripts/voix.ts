@@ -1,9 +1,9 @@
 /**
- * npm run carnet:voix -- "<vidéo>.narration.json" [options de voix_chatterbox.py]
+ * npm run carnet:voix -- "<vidéo>.narration.json" [options de voix_chatterbox.py ou de voix_kokoro.py]
  *
- * Lance scripts/voix_chatterbox.py avec le Python de l'environnement .voix créé par `npm run voix:installer`
- * (Chatterbox y est installé, quelle que soit la version de Python du PC). Sans cet environnement, essaie le Python
- * du PC.
+ * Lance la voix du personnage de la narration avec le Python de l'environnement .voix créé par `npm run voix:installer` :
+ * scripts/voix_chatterbox.py (Jobwow, TheSham) ou scripts/voix_kokoro.py (la gnomette des Carnets, moteur « kokoro »
+ * de content/personnages.ts). Sans cet environnement, essaie le Python du PC.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -24,18 +24,25 @@ if (python === "python") {
 const args = process.argv.slice(2);
 const narration = args.find((a) => /\.narration\.json$/i.test(a));
 const reglages: string[] = [];
+let script = "voix_chatterbox.py";
 if (narration && existsSync(narration)) {
   try {
     const perso = personnageVideo((JSON.parse(readFileSync(narration, "utf8")) as { profil?: string }).profil);
     const v = perso.voix ?? {};
-    if (v.reference && !args.includes("--reference")) reglages.push("--reference", path.join(racine, v.reference));
-    if (v.grave && !args.includes("--grave")) reglages.push("--grave", String(v.grave));
-    if (v.exaggeration && !args.includes("--exaggeration")) reglages.push("--exaggeration", String(v.exaggeration));
+    if (v.moteur === "kokoro") {
+      script = "voix_kokoro.py";
+      if (v.hauteur && !args.includes("--hauteur")) reglages.push("--hauteur", String(v.hauteur));
+      if (v.timbre && !args.includes("--timbre")) reglages.push("--timbre", String(v.timbre));
+    } else {
+      if (v.reference && !args.includes("--reference")) reglages.push("--reference", path.join(racine, v.reference));
+      if (v.grave && !args.includes("--grave")) reglages.push("--grave", String(v.grave));
+      if (v.exaggeration && !args.includes("--exaggeration")) reglages.push("--exaggeration", String(v.exaggeration));
+    }
     if (reglages.length) console.log(`Voix de ${perso.nom} : ${reglages.join(" ")}`);
   } catch { /* narration illisible : le script Python le dira */ }
 }
 
-const r = spawnSync(python, [path.join(racine, "scripts", "voix_chatterbox.py"), ...args, ...reglages], {
+const r = spawnSync(python, [path.join(racine, "scripts", script), ...args, ...reglages], {
   stdio: "inherit",
 });
 if (r.error) {

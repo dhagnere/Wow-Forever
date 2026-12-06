@@ -23,6 +23,9 @@ export interface Evenement {
   personnage: string;
 }
 
+/** Titres des séries (en tête du sous-titre d'intro, à ne pas prendre pour un lieu). */
+const SERIES = new Set(Object.values(PERSONNAGES).map((p) => p.serie.toLowerCase()));
+
 const NOMS_CARTES = new Map(Object.values(CARTES_JEU).map((c) => [c.id, c.nom]));
 
 const listeDe = (v: ValeurLua | undefined): ValeurLua[] =>
@@ -416,6 +419,13 @@ export interface PlanRendu {
    */
   outro?: { fichier: string; secondes: number; fondu: number } | null;
   audio: boolean;                     // la vidéo a une piste son
+  /**
+   * Son du jeu lu par une seconde entrée (n° 1) identique à la source vidéo (28/11/2026) : un enregistrement dont le son
+   * ne commence qu'au bout de plusieurs minutes (Warcraft Recorder) obligeait ffmpeg à garder en mémoire toutes les
+   * images décodées en attendant le son, jusqu'à l'épuiser (« get_buffer() failed »). Lu à part, le son est attendu
+   * sans décoder l'image, puis complété de silence depuis 0 (`first_pts=0`) : il reste calé sur l'image.
+   */
+  audioSepare?: boolean;
   dureeJeu: number;                   // durée de la partie de jeu rendue
   /** Médaillon permanent (Jobwow) ; null pour un personnage qui n'apparaît qu'aux moments forts. */
   medaillons: { normal: string; mort: string; niveau: string; x: number; y: number; hauteur: number } | null;
@@ -428,6 +438,91 @@ export interface PlanRendu {
   calques: Calque[];                  // bulles et sous-titres, aux heures de la partie de jeu
   /** Voix des bulles, aux heures de la partie de jeu ; le son du jeu baisse pendant qu'elles parlent. */
   voix?: { fichier: string; debut: number; fin: number }[];
+  /**
+   * Habillage des Carnets (personnage « carnets ») : le jeu est réduit dans sa fenêtre (`jeu`, sans le déformer, le
+   * reste rempli de `couleur`), puis l'image `fond` (bandeau du haut, bande du bas, liserés ; transparente sur le jeu)
+   * est posée par-dessus pendant toute la partie de jeu. En vertical, le jeu remplit la fenêtre (recadré au centre).
+   */
+  cadre?: { fond: string; jeu: { x: number; y: number; l: number; h: number }; couleur: string } | null;
+  /**
+   * Personnage en pied animé (Carnets) : liste concat ffmpeg de ses images (repos et parole, pisteAvatar), posée en
+   * `x`, `y` pendant la partie de jeu, par-dessus tout le reste.
+   */
+  avatarAnime?: { liste: string; x: number; y: number; echelle?: number } | null;
+}
+
+// ——— Personnage animé des Carnets ———
+
+export interface SegmentAvatar { anim: "repos" | "parle"; debut: number; images: number }
+
+/**
+ * Piste du personnage animé des Carnets, image par image comme dans l'épisode 1 : la boucle de repos tourne, et chaque
+ * réplique lance l'animation de parole, jouée en entier ; une réplique qui arrive pendant l'animation la relance
+ * seulement si elle est presque finie (dernier tiers). Rend des segments consécutifs (animation, première image, nombre
+ * d'images) couvrant `dureeJeu` secondes à `fps` images par seconde.
+ */
+export function pisteAvatar(debutsRepliques: number[], dureeJeu: number, o: { repos: number; parle: number; fps?: number } ): SegmentAvatar[] {
+  const fps = o.fps ?? 30, total = Math.max(1, Math.round(dureeJeu * fps));
+  const departs = new Set(debutsRepliques.filter((s) => s >= 0 && s < dureeJeu).map((s) => Math.round(s * fps)));
+  const relance = Math.round(o.parle * (2 / 3));
+  const out: SegmentAvatar[] = [];
+  let anim: SegmentAvatar["anim"] = "repos", image = 0;
+  const pousser = (a: SegmentAvatar["anim"], i: number) => {
+    const d = out[out.length - 1];
+    if (d && d.anim === a && d.debut + d.images === i) d.images++;
+    else out.push({ anim: a, debut: i, images: 1 });
+  };
+  for (let f = 0; f < total; f++) {
+    if (departs.has(f) && (anim === "repos" || image >= relance)) { anim = "parle"; image = 0; }
+    pousser(anim, image);
+    image++;
+    if (anim === "parle" && image >= o.parle) { anim = "repos"; image = 0; }
+    else if (anim === "repos" && image >= o.repos) image = 0;
+  }
+  return out;
+}
+
+/** Liste concat ffmpeg d'une piste (fichiers des deux animations, mêmes réglages), avec points d'entrée et de sortie. */
+export function listeAvatar(segments: SegmentAvatar[], fichiers: { repos: string; parle: string }, fps = 30): string {
+  const chemin = (f: string) => `file '${f.replace(/\\/g, "/").replace(/'/g, "'\\''")}'`;
+  const l = ["ffconcat version 1.0"];
+  for (const s of segments) {
+    l.push(chemin(fichiers[s.anim]));
+    if (s.debut > 0) l.push(`inpoint ${(s.debut / fps).toFixed(4)}`);
+    l.push(`outpoint ${((s.debut + s.images) / fps).toFixed(4)}`);
+  }
+  return l.join("\n") + "\n";
+}
+
+/**
+ * Ce qu'affiche le bandeau du haut des Carnets au fil de la partie : niveau et lieu, d'après l'intro (« série · lieu ·
+ * niveau 8 »), les arrivées dans une zone et les niveaux gagnés. Intervalles consécutifs couvrant toute la partie.
+ */
+export function etatsBandeau(moments: Pick<Moment, "seconde" | "genre" | "sousTitre">[], dureeJeu: number):
+  { debut: number; fin: number; niveau: string | null; zone: string | null }[] {
+  let niveau: string | null = null, zone: string | null = null;
+  const tries = [...moments].sort((a, b) => a.seconde - b.seconde);
+  const intro = tries.find((m) => m.genre === "intro");
+  if (intro) {
+    const morceaux = intro.sousTitre.split(" · ").map((x) => x.trim()).filter(Boolean);
+    for (const m of morceaux.slice(1)) {
+      const n = /^niveau\s+(\d+)/i.exec(m);
+      if (n) niveau = n[1]; else zone = m;
+    }
+  }
+  const out: { debut: number; fin: number; niveau: string | null; zone: string | null }[] = [{ debut: 0, fin: dureeJeu, niveau, zone }];
+  for (const m of tries) {
+    if (m.seconde <= 0 || m.seconde >= dureeJeu) continue;
+    let z = zone, n = niveau;
+    if (m.genre === "zone") z = m.sousTitre.replace(/^Arrivée\s*:\s*/i, "").replace(/\.$/, "").trim() || zone;
+    else if (m.genre === "niveau") n = (/\d+/.exec(m.sousTitre) ?? [])[0] ?? niveau;
+    else continue;
+    if (z === zone && n === niveau) continue;
+    zone = z; niveau = n;
+    out[out.length - 1].fin = m.seconde;
+    out.push({ debut: m.seconde, fin: dureeJeu, niveau, zone });
+  }
+  return out;
 }
 
 /** Volume du jeu pendant que Jobwow parle, et de sa voix. */
@@ -492,12 +587,20 @@ export function grapheRendu(p: PlanRendu): { entrees: string[][]; graphe: string
   // suivant porte un horodatage qui, sans cette coupe, étirait la vidéo jusqu'à la fin de la soirée (16/11/2026)
   const coupe = `trim=duration=${n2(p.dureeJeu)},setpts=PTS-STARTPTS,`;
   // mise à la taille : en paysage on garde toute l'image ; en vertical, on recadre le centre
-  lignes.push(vertical
-    ? `[0:v]${coupe}scale=-2:${H},crop=${W}:${H},setsar=1,fps=30,format=yuv420p[jeu]`
-    : `[0:v]${coupe}scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[jeu]`);
-  let k = 1;
-  let audioJeu = "[0:a]";
-  const coupeA = `atrim=duration=${n2(p.dureeJeu)},asetpts=PTS-STARTPTS,`;
+  const c = p.cadre;
+  lignes.push(c
+    ? (vertical
+      ? `[0:v]${coupe}scale=-2:${c.jeu.h},crop=${c.jeu.l}:${c.jeu.h},pad=${W}:${H}:${c.jeu.x}:${c.jeu.y}:color=${c.couleur},setsar=1,fps=30,format=yuv420p[jeu]`
+      : `[0:v]${coupe}scale=${c.jeu.l}:${c.jeu.h}:force_original_aspect_ratio=decrease,pad=${W}:${H}:${c.jeu.x}+(${c.jeu.l}-iw)/2:${c.jeu.y}+(${c.jeu.h}-ih)/2:color=${c.couleur},setsar=1,fps=30,format=yuv420p[jeu]`)
+    : vertical
+      ? `[0:v]${coupe}scale=-2:${H},crop=${W}:${H},setsar=1,fps=30,format=yuv420p[jeu]`
+      : `[0:v]${coupe}scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[jeu]`);
+  const separe = p.audio && p.audioSepare;
+  let k = separe ? 2 : 1;
+  let audioJeu = separe ? "[1:a]" : "[0:a]";
+  // son calé sur l'image : un son qui commence tard (ou qui s'interrompt entre deux fichiers) est complété de silence,
+  // au lieu d'être ramené au début (il était décalé de l'image jusqu'au 28/11/2026)
+  const coupeA = `aresample=48000:async=1:first_pts=0,atrim=duration=${n2(p.dureeJeu)},asetpts=PTS-STARTPTS,`;
   if (!p.audio) {
     entrees.push(["-f", "lavfi", "-t", n2(p.dureeJeu), "-i", "anullsrc=r=48000:cl=stereo"]);
     audioJeu = `[${k++}:a]`;
@@ -531,7 +634,8 @@ export function grapheRendu(p: PlanRendu): { entrees: string[][]; graphe: string
   }
   // médaillons : normal hors image de départ, puis gris (mort) et doré (niveau) par-dessus
   const m = p.medaillons;
-  const calques: { fichier: string; x: string; y: string; quand: string }[] = [];
+  const calques: { fichier: string; x: string; y: string; quand: string; avatar?: boolean; echelle?: number }[] = [];
+  if (c) calques.push({ fichier: c.fond, x: "0", y: "0", quand: `between(t,${n2(decal)},${n2(decal + p.dureeJeu)})` });
   // secousse de l'avatar (moments où ça tourne mal) : quelques pixels de droite à gauche, vite
   const secoue = (x: number) => (p.etats.secoue?.length ? `${x}+if(gt(${intervalles(p.etats.secoue, decal)},0),9*sin(45*t),0)` : String(x));
   if (m) {
@@ -551,12 +655,21 @@ export function grapheRendu(p: PlanRendu): { entrees: string[][]; graphe: string
     }).join("+");
     calques.push({ fichier: va.fichier, x: secoue(ap!.x), y: `${ap!.y}+${glisse}`, quand: intervalles(va.intervalles, decal) });
   }
-  for (const c of p.calques) calques.push({ fichier: c.fichier, x: c.x, y: c.y, quand: `between(t,${n2(c.debut + decal)},${n2(c.fin + decal)})` });
+  for (const q of p.calques) calques.push({ fichier: q.fichier, x: q.x, y: q.y, quand: `between(t,${n2(q.debut + decal)},${n2(q.fin + decal)})` });
+  if (p.avatarAnime) calques.push({ fichier: p.avatarAnime.liste, x: String(p.avatarAnime.x), y: String(p.avatarAnime.y), quand: `between(t,${n2(decal)},${n2(decal + p.dureeJeu)})`, avatar: true, echelle: p.avatarAnime.echelle });
   const finV = p.outro ? "[vc]" : "[vf]", finA = p.outro ? "[ac]" : "[af]";
-  calques.forEach((c, i) => {
-    entrees.push(["-i", c.fichier]);
+  calques.forEach((q, i) => {
     const sortie = i === calques.length - 1 ? finV : `[v${i + 1}c]`;
-    lignes.push(`${v}[${k++}:v]overlay=x='${c.x}':y='${c.y}':eval=frame:enable='${c.quand}'${sortie}`);
+    if (q.avatar) {
+      // piste du personnage animé (liste concat d'images RGBA) : décalée de l'image de départ, puis plus rien après
+      entrees.push(["-f", "concat", "-safe", "0", "-i", q.fichier]);
+      const taille = q.echelle && Math.abs(q.echelle - 1) > 0.01 ? `,scale=trunc(iw*${n2(q.echelle)}/2)*2:-2` : "";
+      lignes.push(`[${k++}:v]setpts=PTS-STARTPTS+${n2(decal)}/TB,format=rgba${taille}[av${i}]`);
+      lignes.push(`${v}[av${i}]overlay=x=${q.x}:y=${q.y}:eof_action=pass:enable='${q.quand}'${sortie}`);
+    } else {
+      entrees.push(["-i", q.fichier]);
+      lignes.push(`${v}[${k++}:v]overlay=x='${q.x}':y='${q.y}':eval=frame:enable='${q.quand}'${sortie}`);
+    }
     v = sortie;
   });
   if (!calques.length) lignes.push(`${v}null${finV}`);
@@ -586,7 +699,7 @@ export function chapitresNarration(n: Pick<Narration, "moments" | "introSecondes
   const decalage = n.introSecondes > 0 ? n.introSecondes : 0;
   const moments = [...n.moments].sort((a, b) => a.seconde - b.seconde);
   const intro = moments.find((m) => m.genre === "intro");
-  const parties = (intro?.sousTitre ?? "").split(" · ").map((x) => x.trim()).filter((x) => x && !/^journal de /i.test(x));
+  const parties = (intro?.sousTitre ?? "").split(" · ").map((x) => x.trim()).filter((x) => x && !/^journal de /i.test(x) && !SERIES.has(x.toLowerCase()));
   const zoneDepart = parties.find((x) => !/^niveau/i.test(x));
   const niveauDepart = Number((parties.find((x) => /^niveau/i.test(x)) ?? "").replace(/\D/g, "")) || null;
   const sansPoint = (t: string) => t.replace(/\s*[.:]\s*$/, "").trim();

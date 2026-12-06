@@ -28,6 +28,17 @@ export const ANALYSE_VIDEO = {
   seuilGris: 0.08,
 } as const;
 
+export type NomZone = keyof typeof ANALYSE_VIDEO.zones;
+
+/**
+ * Dispositions de l'interface à essayer (28/11/2026, gnomette des Carnets) : celle de Jobwow, puis celle de chaque
+ * personnage qui a la sienne (`interfaceJeu` de content/personnages.ts), zones manquantes reprises de celle de Jobwow.
+ */
+export function dispositions(propres: { id: string; zones?: Partial<Record<NomZone, Zone>> }[]): { id: string; zones: Record<NomZone, Zone> }[] {
+  return [{ id: "jobwow", zones: { ...ANALYSE_VIDEO.zones } },
+    ...propres.filter((p) => p.zones && Object.keys(p.zones).length).map((p) => ({ id: p.id, zones: { ...ANALYSE_VIDEO.zones, ...p.zones } }))];
+}
+
 /** Une zone à la taille réelle de la vidéo (nombres pairs, comme le veut ffmpeg). */
 export function zoneALEchelle(z: Zone, largeur: number, hauteur: number): Zone {
   const sx = largeur / ANALYSE_VIDEO.largeur, sy = hauteur / ANALYSE_VIDEO.hauteur;

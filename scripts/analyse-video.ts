@@ -11,7 +11,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import ffmpeg from "@ffmpeg-installer/ffmpeg";
 import sharp from "sharp";
-import { ANALYSE_VIDEO, zoneALEchelle, type Zone } from "@/config/analyse-video";
+import { ANALYSE_VIDEO, dispositions, zoneALEchelle, type NomZone, type Zone } from "@/config/analyse-video";
+import { PERSONNAGES } from "@/content/personnages";
 import { nettoyerLieu, nettoyerNom, VERSION_ANALYSE, type Analyse, type Echantillon } from "@/lib/analyseVideo";
 import { derniereVersion, tableCsv } from "@/modules/veille/objets/wago";
 import { lireCsv } from "@/modules/veille/scripts/_bases-libres";
@@ -95,6 +96,37 @@ function lancer(args: string[]): Promise<string> {
 }
 
 /**
+ * Disposition de l'interface d'un enregistrement (28/11/2026) : chaque personnage peut avoir la sienne (gnomette des
+ * Carnets). On lit le nom du personnage dans la zone « nom » de chaque disposition, sur huit images réparties dans
+ * l'enregistrement, et on garde celle qui lit le plus souvent un nom connu (celle de Jobwow à égalité).
+ */
+async function dispositionDe(fichier: string, o: { largeur: number; hauteur: number; duree: number }, journal: (t: string) => void): Promise<Record<NomZone, Zone>> {
+  const ds = dispositions(Object.values(PERSONNAGES).map((p) => ({ id: p.id, zones: p.interfaceJeu })));
+  if (ds.length < 2) return ds[0].zones;
+  const { texte } = await lecteursOcr();
+  const connus = new Set(Object.values(PERSONNAGES).flatMap((p) => p.nomsEnJeu));
+  const instants = Array.from({ length: 8 }, (_, i) => Math.max(1, Math.round((o.duree * (i + 0.5)) / 8)));
+  let meilleur = { d: ds[0], score: -1 };
+  for (const d of ds) {
+    const z = zoneALEchelle(d.zones.nom, o.largeur, o.hauteur);
+    let score = 0;
+    for (const t of instants) {
+      try {
+        const rgb = await new Promise<Buffer>((ok, ko) => execFile(ffmpeg.path, ["-hide_banner", "-loglevel", "error", "-ss", String(t), "-i", fichier,
+          "-frames:v", "1", "-vf", `crop=${z.w}:${z.h}:${z.x}:${z.y}`, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+          { encoding: "buffer", maxBuffer: 16 * 1024 * 1024 }, (e, out) => (e ? ko(e) : ok(out as Buffer))));
+        if (rgb.length < z.w * z.h * 3) continue;
+        const nom = nettoyerNom((await texte.recognize(await imageOr(rgb.subarray(0, z.w * z.h * 3), z))).data.text);
+        if (nom && connus.has(nom)) score++;
+      } catch { /* image illisible : ne compte pas */ }
+    }
+    if (score > meilleur.score) meilleur = { d, score };
+  }
+  if (meilleur.d.id !== "jobwow") journal(`  interface des ${PERSONNAGES[meilleur.d.id]?.serie ?? meilleur.d.id} reconnue (${meilleur.score} noms lus sur 8).`);
+  return meilleur.d.zones;
+}
+
+/**
  * Analyse d'un enregistrement, gardée dans `cache` (dossier) : relue telle quelle si le fichier n'a pas changé.
  * `largeur`/`hauteur` : taille de l'image ; `journal` : avancement affiché.
  */
@@ -110,7 +142,8 @@ export async function analyserEnregistrement(fichier: string, cache: string, o: 
   }
   const t0 = Date.now();
   journal(`Analyse de l'image : ${path.basename(fichier)} (${Math.round(o.duree / 60)} min)…`);
-  const Z = Object.fromEntries(Object.entries(ANALYSE_VIDEO.zones).map(([k, z]) => [k, zoneALEchelle(z, o.largeur, o.hauteur)])) as Record<keyof typeof ANALYSE_VIDEO.zones, Zone>;
+  const zonesDe = (d: Record<NomZone, Zone>) => Object.fromEntries(Object.entries(d).map(([k, z]) => [k, zoneALEchelle(z, o.largeur, o.hauteur)])) as Record<NomZone, Zone>;
+  const Z = zonesDe(await dispositionDe(fichier, o, journal));
   const V = ANALYSE_VIDEO.vue, VZ = zoneALEchelle(V, o.largeur, o.hauteur);
   const tmp = path.join(cache, `${path.basename(fichier)}.tmp`);
   mkdirSync(tmp, { recursive: true });
