@@ -125,4 +125,46 @@ return table.concat({ cid .. ":" .. n, table.concat(l, ","), premier.nom .. ":" 
     expect(premier).toBe("1-11 Dun Morogh:adaptee");
     expect(suivi).toBe("trace-nain-ch2:2");
   });
+  it("propose de rassembler les séances d'un même personnage, tranche par tranche, avec le titre du modèle", () => {
+    const r = executer(JEU, ADDON, `
+-- route : id, race, classe, date, niveau de départ, niveau d'arrivée, puis { carte, étapes, niveau atteint }
+function R2(id, race, classe, debut, mini, maxi, ...)
+  local g = R(id, race, classe, debut, ...)
+  g.minLevel, g.maxLevel = mini, maxi
+  return g
+end
+local routes = {}
+for _, g in ipairs({
+  R2("trace-a1", "Dwarf", "SHAMAN", 10, 1, 12, { 1426, 8, 11 }, { 1432, 5, 12 }),
+  R2("trace-a2", "Dwarf", "SHAMAN", 20, 12, 13, { 1429, 6 }, { 1436, 5, 13 }),
+  R2("trace-a3", "Dwarf", "SHAMAN", 30, 13, 14, { 1432, 6, 14 }),
+  R2("trace-a4", "Dwarf", "SHAMAN", 40, 14, 16, { 1436, 6, 15 }, { 1439, 5, 16 }),
+  R2("trace-a5", "Dwarf", "SHAMAN", 50, 16, 19, { 1439, 8, 19 }),
+  R2("trace-a6", "Dwarf", "SHAMAN", 110, 1, 4, { 1426, 6, 4 }),          -- rejouée plus bas : à part
+  R2("trace-h1", "Human", "WARRIOR", 60, 20, 25, { 1433, 6, 25 }),
+  R2("trace-h2", "Human", "WARRIOR", 70, 25, 30, { 1431, 6, 30 }),
+  R2("trace-h3", "Human", "WARRIOR", 80, 30, 33, { 1431, 6, 33 }),        -- tranche suivante, seule : rien
+  R2("trace-g1", "Gnome", "MAGE", 90, 1, 6, { 1426, 6, 6 }),
+  R2("trace-g2", "Gnome", "MAGE", 100, 9, 12, { 1426, 6, 12 }),           -- trou de niveau : rien
+}) do routes[g.id] = g end
+local l = {}
+for _, p in ipairs(TT.Parties.Propositions(routes)) do
+  local ids = {}
+  for _, g in ipairs(p.routes) do ids[#ids + 1] = g.id:gsub("^trace%-", "") end
+  l[#l + 1] = p.titre .. "=" .. table.concat(ids, ",") .. "=" .. tostring(p.complete)
+end
+-- assembler avec le titre proposé (ou corrigé) : le titre reste
+TT.db = { routes = routes, journaux = {} }
+local g = TT:Rassembler({ "trace-h1", "trace-h2" }, "Tranche 20-30 · Les Carmines → Bois de la Pénombre")
+TT:RechainerEtNommer()
+return table.concat(l, "|") .. "#" .. g.name .. "#" .. tostring(g.nomPerso) .. "#" .. g.minLevel .. "-" .. g.maxLevel`);
+    const [props, nom, perso, niveaux] = r.split("#");
+    expect(props.split("|")).toEqual([
+      "Tranche 1-20 · Dun Morogh → Sombrivage · 1-19=a1,a2,a3,a4,a5=false",
+      "Tranche 20-30 · Les Carmines → Bois de la Pénombre=h1,h2=true",
+    ]);
+    expect(nom).toBe("Tranche 20-30 · Les Carmines → Bois de la Pénombre");
+    expect(perso).toBe("true");
+    expect(niveaux).toBe("20-30");
+  });
 });

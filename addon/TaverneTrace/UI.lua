@@ -467,6 +467,16 @@ local function creerFenetreRoutes()
     -- feuille de route : les six parties du guide pour ce personnage (Parties.lua)
     local feuille = bouton(frame, "Feuille de route", 130, function() TT:OuvrirFeuille() end)
     feuille:SetPoint("TOPRIGHT", -20, -14)
+    -- rassemblements proposés : séances d'un même personnage, tranche par tranche, avec le titre du modèle
+    frame.propositions = bouton(frame, "Propositions", 120, function() TT:OuvrirPropositions() end)
+    frame.propositions:SetPoint("RIGHT", feuille, "LEFT", -6, 0)
+    frame.propositions:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine("Rassemblements proposés", 1, 1, 1)
+        GameTooltip:AddLine("Les séances d'un même personnage qui s'enchaînent sans trou de niveau, réunies tranche par tranche (1-20, 20-30…), avec le titre du modèle. Tu coches, tu corriges le titre si besoin, puis « Assembler ».", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    frame.propositions:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     -- bandeau : l'enregistrement en cours n'est pas encore une route
     frame.enCours = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -594,6 +604,10 @@ function TT:RafraichirRoutes()
     frame.compte:SetText(#liste == total and (total .. " route(s)") or (#liste .. " / " .. total .. " route(s)"))
     for id in pairs(frame.coches) do if not self.db.routes[id] then frame.coches[id] = nil end end
     self:RafraichirSelection()
+    if frame.propositions and self.Parties and self.Parties.Propositions then
+        local n = #self.Parties.Propositions(self.db.routes)
+        frame.propositions:SetText(n > 0 and ("Propositions (" .. n .. ")") or "Propositions")
+    end
 end
 
 -- Bouton « Rassembler » : actif à partir de deux routes cochées
@@ -704,4 +718,153 @@ function TT:OuvrirFeuille()
     f.sous:SetText(chapitres > 0 and ("%d chapitre(s) sur ton chemin. « Charger » le lance dans TaverneRoutes, à la bonne étape."):format(chapitres)
         or "Aucun chapitre pour ce personnage : TaverneRoutes est-il chargé, une route enregistrée ?")
     f:Show()
+end
+
+---------------------------------------------------------------------------
+-- Propositions de rassemblement : une ligne par ensemble de séances, case à cocher, titre proposé (modifiable),
+-- puis « Assembler les cochées »
+---------------------------------------------------------------------------
+
+local propFrame
+local HAUT_PROP = 58
+
+local function creerPropositions()
+    local f = CreateFrame("Frame", "TaverneTracePropositionsFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    f:SetSize(640, 420)
+    f:SetPoint("CENTER", 0, 40)
+    f:SetFrameStrata("DIALOG")
+    f:SetToplevel(true)
+    f:SetClampedToScreen(true)
+    f:EnableMouse(true)
+    f:SetMovable(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    if f.SetBackdrop then
+        f:SetBackdrop({
+            bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+            edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+            tile = true, tileSize = 32, edgeSize = 32,
+            insets = { left = 11, right = 12, top = 12, bottom = 11 },
+        })
+    end
+    tinsert(UISpecialFrames, "TaverneTracePropositionsFrame")
+    f.titre = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    f.titre:SetPoint("TOP", 0, -16)
+    f.titre:SetText("Rassemblements proposés")
+    f.sous = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.sous:SetPoint("TOP", 0, -38)
+    f.sous:SetWidth(580)
+    local scroll = CreateFrame("ScrollFrame", "TaverneTracePropositionsScroll", f, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 18, -58)
+    scroll:SetPoint("BOTTOMRIGHT", -36, 46)
+    local contenu = CreateFrame("Frame", nil, scroll)
+    contenu:SetSize(580, 10)
+    scroll:SetScrollChild(contenu)
+    f.contenu, f.lignes, f.cochees = contenu, {}, {}
+    local fermer = bouton(f, "Fermer", 90, function() f:Hide() end)
+    fermer:SetPoint("BOTTOMRIGHT", -16, 14)
+    f.assembler = bouton(f, "Assembler les cochées", 180, function() TT:AssemblerPropositions() end)
+    f.assembler:SetPoint("RIGHT", fermer, "LEFT", -6, 0)
+    f.vide = f:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+    f.vide:SetPoint("CENTER", 0, 10)
+    f.vide:SetWidth(520)
+    f.vide:SetText("Rien à rassembler : chaque suite de séances ne compte qu'une route.")
+    f:Hide()
+    return f
+end
+
+local function lignePropositions(f, n)
+    local l = f.lignes[n]
+    if l then return l end
+    l = CreateFrame("Frame", nil, f.contenu)
+    l:SetSize(580, HAUT_PROP)
+    l:SetPoint("TOPLEFT", 0, -(n - 1) * HAUT_PROP)
+    local fond = l:CreateTexture(nil, "BACKGROUND")
+    fond:SetAllPoints()
+    fond:SetColorTexture(1, 1, 1, n % 2 == 0 and 0.04 or 0)
+    l.coche = CreateFrame("CheckButton", nil, l, "UICheckButtonTemplate")
+    l.coche:SetSize(24, 24)
+    l.coche:SetPoint("TOPLEFT", 2, -4)
+    l.coche:SetScript("OnClick", function(self)
+        f.cochees[n] = self:GetChecked() and true or nil
+        TT:RafraichirAssembler()
+    end)
+    l.boite = CreateFrame("EditBox", nil, l, "InputBoxTemplate")
+    l.boite:SetSize(520, 20)
+    l.boite:SetPoint("TOPLEFT", 36, -6)
+    l.boite:SetAutoFocus(false)
+    l.boite:SetMaxLetters(120)
+    l.boite:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    l.boite:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    l.info = l:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    l.info:SetPoint("TOPLEFT", 32, -30)
+    l.info:SetWidth(540)
+    l.info:SetJustifyH("LEFT")
+    l.info:SetWordWrap(true)
+    -- survol : les routes réunies, dans l'ordre joué
+    l:EnableMouse(true)
+    l:SetScript("OnEnter", function(self)
+        if not self.prop then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Routes réunies, dans l'ordre joué", 1, 1, 1)
+        for _, g in ipairs(self.prop.routes) do GameTooltip:AddLine((g.name or g.id), 0.8, 0.8, 0.8) end
+        GameTooltip:Show()
+    end)
+    l:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f.lignes[n] = l
+    return l
+end
+
+function TT:RafraichirAssembler()
+    local f = propFrame
+    if not f then return end
+    local n = 0
+    for _ in pairs(f.cochees) do n = n + 1 end
+    f.assembler:SetText(n > 1 and ("Assembler les " .. n .. " cochées") or n == 1 and "Assembler la cochée" or "Assembler les cochées")
+    if n > 0 then f.assembler:Enable() else f.assembler:Disable() end
+end
+
+function TT:OuvrirPropositions()
+    propFrame = propFrame or creerPropositions()
+    local f = propFrame
+    local P = self.Parties
+    if not (P and P.Propositions) then return end
+    f.liste = P.Propositions(self.db.routes)
+    f.cochees = {}
+    for k, p in ipairs(f.liste) do
+        local l = lignePropositions(f, k)
+        l.prop = p
+        l.coche:SetChecked(false)
+        l.boite:SetText(p.titre)
+        l.boite:SetCursorPosition(0)
+        local etat = p.complete and "|cff66dd66tranche faite en entier|r"
+            or ("|cffffbf4dtranche à finir : niveaux %d-%d joués|r — tu pourras la rassembler de nouveau avec les séances suivantes"):format(p.debut, p.fin)
+        l.info:SetText(("%s · %d séances · %s"):format(p.personnage or "?", #p.routes, etat))
+        l:Show()
+    end
+    for k = #f.liste + 1, #f.lignes do f.lignes[k].prop = nil; f.lignes[k]:Hide() end
+    f.contenu:SetHeight(math.max(10, #f.liste * HAUT_PROP))
+    f.vide:SetShown(#f.liste == 0)
+    f.sous:SetText(#f.liste > 0 and "Coche ce qu'il faut assembler, corrige le titre si tu veux, puis « Assembler ». /trace separer défait un rassemblement."
+        or "")
+    self:RafraichirAssembler()
+    f:Show()
+end
+
+function TT:AssemblerPropositions()
+    local f = propFrame
+    if not (f and f.liste) then return end
+    local faits = 0
+    for k, p in ipairs(f.liste) do
+        if f.cochees[k] then
+            local refs = {}
+            for _, g in ipairs(p.routes) do if self.db.routes[g.id] then refs[#refs + 1] = g.id end end
+            local titre = f.lignes[k] and f.lignes[k].boite:GetText() or p.titre
+            if #refs >= 2 and self:Rassembler(refs, titre) then faits = faits + 1 end
+        end
+    end
+    if faits > 0 then self:Print(("%d rassemblement(s) fait(s)."):format(faits)) end
+    if self.RafraichirRoutes then self:RafraichirRoutes() end
+    self:OuvrirPropositions()
 end

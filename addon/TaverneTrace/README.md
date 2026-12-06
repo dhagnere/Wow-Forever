@@ -90,6 +90,13 @@ chapitres de ton chemin, chacun avec son bouton « Charger » ; `/trace partie 3
 30-40. `/trace couverture` compte les tranches faites. `/trace chapitres non` rend à TaverneRoutes les routes entières.
 Les morceaux d'une même séance de jeu enchaînés s'appellent « séances » (« · 3 séances »).
 
+**Rassemblements proposés (1.9.1).** Le bouton « Propositions » de « Mes routes » (ou `/trace propositions`) liste les
+séances d'un même personnage qui s'enchaînent sans trou de niveau, réunies tranche par tranche, avec le titre du modèle :
+« Tranche 1-20 · Dun Morogh → Sombrivage · 1-19 » (les niveaux restent dans le titre tant que la tranche n'est pas faite
+en entier). Rien n'est coché d'office : tu coches, tu corriges le titre si tu veux, puis « Assembler les cochées ».
+Une route rassemblée se rassemble de nouveau avec les séances suivantes ; `/trace separer` défait un rassemblement.
+À l'arrêt d'un enregistrement, l'addon signale le rassemblement que la nouvelle séance permet.
+
 **Sauvegarde allégée (1.7.4).** Des guides lus dans la fenêtre du guide suivi, TaverneTrace ne garde que les guides de
 la faction du personnage (groupes marqués « (A) » ou « (H) » : montée de niveau, avec ou sans donjons, quêtes de
 donjon), et de chacun seulement ce qui en fait un guide : quêtes, objectifs, lieux, niveaux, PNJ et un texte par ligne.

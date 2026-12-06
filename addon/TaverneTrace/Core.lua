@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.9.0"
+TT.version = "1.9.1"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /trace diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -1078,7 +1078,7 @@ end
 -- séances de Dun Morogh d'un chaman nain en « Dun Morogh · 1-11 » : étapes mises bout à bout dans l'ordre joué, quêtes et
 -- journaux réunis, niveaux de la plus basse à la plus haute. Les routes d'origine sont mises de côté (db.archives) et
 -- reviennent par /trace separer <n°> ; la route rassemblée est une route comme les autres (export, site, chaîne).
-function TT:Rassembler(refs)
+function TT:Rassembler(refs, nom)
     local routes, vus = {}, {}
     for _, ref in ipairs(refs or {}) do
         local g = self:TrouverRoute(ref)
@@ -1132,11 +1132,13 @@ function TT:Rassembler(refs)
     end
     self.db.archives = self.db.archives or {}
     self.db.archives[id] = archive
+    -- titre choisi dans les propositions (« Tranche 1-20 · Dun Morogh → Sombrivage ») : gardé tel quel
+    if type(nom) == "string" and nom:match("%S") then g.name, g.nomPerso = nom, true end
     self:RechainerEtNommer() -- nom du modèle (« Dun Morogh · 1-11 »), chaîne refaite
     notifyRoutes()
     if self.RafraichirRoutes then self:RafraichirRoutes() end
     self:Print(("%d routes rassemblées en « %s » (%d étapes). /trace separer pour revenir aux routes d'origine."):format(#routes, g.name or id, #g.steps))
-    if self.OuvrirRenommer then self:OuvrirRenommer(id, "Route rassemblée — zone et niveaux (la classe s'ajoute à la connexion)") end
+    if not g.nomPerso and self.OuvrirRenommer then self:OuvrirRenommer(id, "Route rassemblée — zone et niveaux (la classe s'ajoute à la connexion)") end
     return g
 end
 
@@ -1240,6 +1242,7 @@ local function helpLines()
         "/trace classes [n°] — ce que la route donne aux autres classes et aux autres races (quêtes ajoutées / retirées)",
         "/trace couverture [alliance|horde] — races, niveaux et classes couverts par tes routes, et quoi enregistrer ensuite",
         "/trace feuille — feuille de route : les cinq tranches du guide et leurs chapitres pour ce personnage ; /trace partie <n> charge la tranche n",
+        "/trace propositions — rassemblements proposés (séances d'un même personnage, tranche par tranche, titre du modèle) à cocher ; /trace propositions chat pour la liste",
         "/trace chapitres oui|non — TaverneRoutes reçoit un chapitre par zone (par défaut) ou la route entière",
         "/trace quetes — quêtes de classe de Forever apprises en jeu (absentes de la base de TaverneRoutes)",
         "/trace grouper oui|non — lire une route en plusieurs parties d'un seul tenant dans TaverneRoutes",
@@ -1333,6 +1336,8 @@ SlashCmdList.TAVERNETRACE = function(input)
         local refs = {}
         for x in (arg or ""):gmatch("%S+") do refs[#refs + 1] = x end
         TT:Rassembler(refs)
+    elseif cmd == "propositions" or cmd == "proposer" then
+        if TT.OuvrirPropositions and not (arg or ""):find("chat") then TT:OuvrirPropositions() else TT:PropositionsDansLeChat() end
     elseif cmd == "separer" or cmd == "séparer" then
         TT:Separer(arg)
     elseif cmd == "vider" then

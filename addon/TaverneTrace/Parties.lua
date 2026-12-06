@@ -327,6 +327,17 @@ function TT:AnnoncerPartie(g)
     local noms = {}
     for k = 1, math.min(#ch, 8) do noms[#noms + 1] = ch[k].nom end
     self:Print(("Route découpée en %d chapitre(s) : %s%s"):format(#ch, table.concat(noms, " · "), #ch > 8 and " …" or ""))
+    -- la nouvelle séance prolonge d'autres séances du même personnage : rassemblement proposé
+    if P.Propositions and self.db and self.db.routes then
+        for _, p in ipairs(P.Propositions(self.db.routes)) do
+            for _, r in ipairs(p.routes) do
+                if r.id == g.id then
+                    self:Print(("Rassemblement proposé : « %s » (%d séances). « Mes routes » › Propositions pour l'assembler."):format(p.titre, #p.routes))
+                    return
+                end
+            end
+        end
+    end
 end
 
 --- Couverture par tranche : une tranche est faite quand chacun de ses niveaux est joué par un chapitre de la faction
@@ -402,6 +413,94 @@ function TT:FeuilleDansLeChat()
         local noms = {}
         for _, c in ipairs(l.chapitres) do noms[#noms + 1] = c.nom end
         self:Print(("  %d. %d-%d : %s"):format(k, l.tranche[1], l.tranche[2], #noms > 0 and table.concat(noms, " · ") or "à enregistrer"))
+    end
+end
+
+---------------------------------------------------------------------------
+-- Propositions de rassemblement : les séances d'un même personnage (même race, même classe) qui s'enchaînent sans
+-- trou de niveau, réunies tranche par tranche, avec le titre du modèle. Rien n'est fait sans case cochée.
+---------------------------------------------------------------------------
+
+local function DateDe(g)
+    return (TT.DateRoute and TT.DateRoute(g)) or tonumber(g.debut) or 0
+end
+
+--- Titre du modèle pour un ensemble de routes : « Tranche 1-20 · Dun Morogh → Sombrivage », et les niveaux joués quand
+--- la tranche n'est pas faite en entier (« · 1-19 »). Zones : celle du premier chapitre et celle du dernier.
+function P.TitreRassemblement(routes)
+    local tout = { id = "trace-proposition", steps = {}, minLevel = 99, maxLevel = 0 }
+    for _, g in ipairs(routes) do
+        tout.race, tout.classe, tout.faction = tout.race or g.race, tout.classe or g.classe, tout.faction or g.faction
+        if (g.minLevel or 99) < tout.minLevel then tout.minLevel = g.minLevel end
+        if (g.maxLevel or 0) > tout.maxLevel then tout.maxLevel = g.maxLevel end
+        for _, st in ipairs(g.steps or {}) do tout.steps[#tout.steps + 1] = st end
+    end
+    local ch = P.Chapitres(tout)
+    local a = ch[1] and NomCarte(ch[1].principale)
+    local b = ch[#ch] and NomCarte(ch[#ch].principale)
+    local zones = (a and b and a ~= b) and (a .. " → " .. b) or (a or b or "?")
+    local debut, fin = tout.minLevel, tout.maxLevel
+    local k = P.Tranche(debut)
+    local t = P.TRANCHES[k]
+    local depart = (k == 1) and 1 or t[1]
+    local complete = debut <= depart and fin >= t[2]
+    local titre = ("Tranche %d-%d · %s"):format(t[1], t[2], zones)
+    if not complete then titre = titre .. " · " .. (debut == fin and tostring(debut) or (debut .. "-" .. fin)) end
+    return titre, complete, debut, fin, k
+end
+
+--- Propositions : { routes = { g… } (ordre joué), titre, complete, debut, fin, tranche, personnage }
+function P.Propositions(routes)
+    local groupes = {}
+    for _, g in pairs(routes or {}) do
+        if g.race and g.classe and g.minLevel and g.maxLevel then
+            local cle = g.race .. "|" .. g.classe
+            groupes[cle] = groupes[cle] or {}
+            table.insert(groupes[cle], g)
+        end
+    end
+    local out = {}
+    local function proposer(bloc)
+        if #bloc < 2 then return end
+        local titre, complete, debut, fin, k = P.TitreRassemblement(bloc)
+        out[#out + 1] = { routes = bloc, titre = titre, complete = complete, debut = debut, fin = fin, tranche = k,
+            personnage = TT.Personnage and TT.Personnage(bloc[1]) or nil }
+    end
+    for _, liste in pairs(groupes) do
+        table.sort(liste, function(a, b) return DateDe(a) < DateDe(b) end)
+        local bloc, haut = {}, nil
+        for _, g in ipairs(liste) do
+            -- une séance prolonge le bloc si elle reprend au niveau où il s'est arrêté (ou un niveau plus haut) ;
+            -- un trou de niveau, ou une séance rejouée plus bas, ouvre un nouveau bloc
+            local dernier = bloc[#bloc]
+            local suit = dernier and haut and g.minLevel <= haut + 1 and g.minLevel >= (dernier.minLevel or 0)
+            if not suit then proposer(bloc); bloc = {} end
+            bloc[#bloc + 1] = g
+            haut = math.max(suit and haut or 0, g.maxLevel)
+            -- tranche atteinte : le bloc se ferme, la séance suivante commence la tranche d'après
+            local t = P.TRANCHES[P.Tranche(bloc[1].minLevel)]
+            if haut >= t[2] then proposer(bloc); bloc, haut = {}, nil end
+        end
+        proposer(bloc)
+    end
+    -- dans l'ordre du guide : par niveau de départ, puis par personnage
+    table.sort(out, function(a, b)
+        if a.debut ~= b.debut then return a.debut < b.debut end
+        return (a.personnage or "") < (b.personnage or "")
+    end)
+    return out
+end
+
+--- Dans le chat : les propositions, avec leurs routes
+function TT:PropositionsDansLeChat()
+    local l = P.Propositions(self.db.routes)
+    if #l == 0 then self:Print("Aucun rassemblement à proposer : chaque personnage n'a qu'une route par suite de séances.") return end
+    self:Print(("%d rassemblement(s) proposé(s) (« Mes routes » › Propositions pour cocher et assembler) :"):format(#l))
+    for k, p in ipairs(l) do
+        local noms = {}
+        for _, g in ipairs(p.routes) do noms[#noms + 1] = g.name or g.id end
+        self:Print(("  %d. %s — %s, %d routes%s"):format(k, p.titre, p.personnage or "?", #p.routes,
+            p.complete and "" or " (tranche à finir)"))
     end
 end
 
