@@ -292,4 +292,24 @@ return table.concat(l1, " | ") .. "§" .. #rien`);
     expect(l1).toBe("Nain : départ servi par adaptation | Gnome : départ joué | routes communes : 19-24 en plus | première route jouée en Guerrier");
     expect(rien).toBe("0");
   });
+  it("suit une chaîne de classe chez le PNJ qui reçoit la quête précédente, même hors des cartes de la route", () => {
+    const donneesJeu = [avecPK(addon("TaverneRoutes/World_Forever.lua")), avecPK(addon("TaverneRoutes/Data_Forever.lua"))];
+    const r = executer(JEU.replace('JOUEUR = "PALADIN"', 'JOUEUR = "WARLOCK"'), ...donneesJeu, ADAPTATION, `
+-- route de chasseur humain en Forêt d'Elwynn, de 5 à 11, sans passer par Hurlevent
+local steps = {}
+for k = 1, 12 do steps[#steps + 1] = { accept = { 9200000 + k }, map = 1429, at = { 40 + k, 60 } } end
+steps[#steps + 1] = { level = 10 }
+for k = 13, 20 do steps[#steps + 1] = { accept = { 9200000 + k }, map = 1429, at = { 30 + k, 70 } } end
+steps[#steps + 1] = { level = 11 }
+local g = { id = "trace-elwynn-5", race = "Human", classe = "HUNTER", faction = "Alliance", minLevel = 5, maxLevel = 11, steps = steps }
+local a = TT.Adaptation.Adapter(g, "WARLOCK", PK)
+local ordre = {}
+for _, st in ipairs(a.steps) do for _, q in ipairs(st.accept or {}) do if q < 9000000 then ordre[#ordre + 1] = q end end end
+return table.concat(ordre, ",")`);
+    // Convocation de Gakin (1685), puis Surena Caledon (1688) et Le lien (1689) chez Gakin, à Hurlevent
+    const ids = r.split(",");
+    expect(ids).toContain("1685");
+    expect(ids.indexOf("1688")).toBeGreaterThan(ids.indexOf("1685"));
+    expect(ids.indexOf("1689")).toBeGreaterThan(ids.indexOf("1688"));
+  });
 });

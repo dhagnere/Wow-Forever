@@ -235,6 +235,30 @@ function A.Adapter(g, classe, PK, appris, race)
             candidates[q] = e
         end
     end
+    -- suite d'une chaîne de classe : une quête qui se prend auprès du PNJ à qui l'on rend une quête retenue (même carte),
+    -- ou dont la quête préalable est retenue, entre aussi, même hors des cartes de la route (Convocation de Gakin mène
+    -- à Gakin le Tisse-noir, à Hurlevent : Surena Caledon puis Le lien, le marcheur du Vide)
+    local ajout = true
+    while ajout do
+        ajout = false
+        local receveurs = {}
+        for _, e in pairs(candidates) do if e[14] and e[11] then receveurs[e[11] .. "|" .. e[14]] = true end end
+        for q, e in pairs(W) do
+            if not candidates[q] and not dansRoute[q] and (e[4] or 0) ~= 0 then
+                local requis = e[2] or e[1] or 1
+                local suite = e[10] and e[7] and receveurs[e[7] .. "|" .. e[10]]
+                for _, liste in ipairs({ e[5] or {}, e[6] or {} }) do
+                    for _, p in ipairs(liste) do if candidates[p] then suite = true end end
+                end
+                if suite and Jouable(e, bitClasse, bitRace) and not Jouable(e, bitClasseOrigine, bitRaceOrigine)
+                    and requis >= (g.minLevel or 1)
+                    and (requis < maxL or (requis == maxL and not (g.chapitre and not g.chapitre.dernier))) then
+                    candidates[q] = e
+                    ajout = true
+                end
+            end
+        end
+    end
     -- une même quête de classe en plusieurs versions (un message « va voir ton maître » par capitale) : une quête isolée
     -- dont le titre revient ailleurs n'est gardée que sur le chemin, sinon chez soi (zone de départ ou capitale de la race
     -- jouée) ; les chaînes de plusieurs quêtes restent entières, même réparties entre plusieurs cartes

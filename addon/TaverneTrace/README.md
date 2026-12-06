@@ -347,3 +347,7 @@ Tout est dans `TaverneTraceDB` (WTF/Account/<compte>/SavedVariables/TaverneTrace
 étapes vues seulement dans la fenêtre du guide suivi, sans que l'addon ait vu la quête prise ou rendue, ne passent plus
 dans les chapitres, pas plus que les doublons. Une quête commencée dans un chapitre que ton personnage ne joue pas est
 reprise dans le chapitre suivant quand c'est la même zone, sinon retirée. Tes routes enregistrées ne changent pas.
+
+**Chaînes de classe suivies (1.9.4).** Une quête de classe qui se prend auprès du PNJ à qui l'on vient de rendre la
+précédente est ajoutée, même si la route enregistrée ne passait pas par là : un démoniste humain reçoit Convocation de
+Gakin, puis Surena Caledon et Le lien (le marcheur du Vide) chez Gakin, à Hurlevent.
