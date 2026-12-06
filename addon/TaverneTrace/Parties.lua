@@ -6,7 +6,7 @@
 -- capitale reste avec la zone qu'elle termine. Rien n'est recopié d'un autre guide : les chapitres sont ceux de la route.
 --
 -- Races servies, chapitre par chapitre : une route qui commence dans une zone de départ donne aux races qui y démarrent
--- les chapitres commencés avant le niveau 14 et finis au plus au niveau 16 (« 11-12 Forêt d'Elwynn (Nain/Gnome) ») ; tous les autres servent toute la
+-- les chapitres joués avant le niveau 14 dans une zone de départ (« 11-12 Forêt d'Elwynn (Nain/Gnome) ») ; tous les autres servent toute la
 -- faction, Skyborne compris. Un humain fait donc ses chapitres d'Elwynn, puis rejoint la route d'un nain à « 14-15 Marche
 -- de l'Ouest ».
 --
@@ -20,7 +20,7 @@ local P = {}
 TT.Parties = P
 
 P.TRANCHES = { { 1, 20 }, { 20, 30 }, { 30, 40 }, { 40, 50 }, { 50, 60 } }
-P.FIN_RACE = 14       -- chapitres propres à la race : commencés avant ce niveau et finis au plus deux niveaux après, dans une route partie d'une zone de départ
+P.FIN_RACE = 14       -- chapitres propres à la race : commencés avant ce niveau, dans une zone de départ, sur une route partie d'une zone de départ
 P.MIN_ETAPES = 4      -- une zone traversée en moins d'étapes situées ne fait pas un chapitre
 P.CAPITALES = { [1453] = true, [1455] = true, [1457] = true, [1454] = true, [1456] = true, [1458] = true }
 local ZEPHRAS = 2521
@@ -215,9 +215,11 @@ function P.Chapitres(g)
         local debut = niv[c.i]
         local fin = (k < #suites) and niv[suites[k + 1].i] or niveauFinal
         if fin < debut then fin = debut end
-        -- réservé aux races de la zone de départ : chapitre commencé avant P.FIN_RACE et fini peu après (un crochet de
-        -- 13 à 15 par le Loch Modan reste au nain et au gnome ; un long chapitre de 13 à 20 sert toute la faction)
-        local propre = depart and debut < P.FIN_RACE and fin <= P.FIN_RACE + 2
+        -- réservé aux races de la route : chapitre commencé avant P.FIN_RACE et joué dans une zone de départ (la sienne,
+        -- ou celle d'une autre race, qui a la sienne) ; ailleurs (Loch Modan, Marche de l'Ouest, Les Carmines…), les
+        -- quêtes sont ouvertes à toute la faction et le chapitre aussi
+        local zoneDepart = (A and A.ZONES_DEPART[c.carte]) or c.carte == ZEPHRAS
+        local propre = depart and debut < P.FIN_RACE and zoneDepart and true or false
         -- zones du nom : la principale, et la seconde si elle pèse au moins un quart
         local triees = {}
         for m, v in pairs(c.cartes) do triees[#triees + 1] = { m = m, v = v } end
@@ -256,23 +258,202 @@ function P.Chapitres(g)
     return chapitres
 end
 
---- Les chapitres d'une route, prêts pour TaverneRoutes : une route par chapitre, suivante enchaînée
-function P.GuidesChapitres(g)
-    local chapitres = P.Chapitres(g)
+---------------------------------------------------------------------------
+-- Nettoyage des étapes (la route enregistrée n'est jamais modifiée : tout se fait sur des copies)
+---------------------------------------------------------------------------
+
+local function Liste(v)
+    if type(v) == "table" then return v end
+    if v then return { v } end
+    return {}
+end
+
+local AUTRES = { "manual", "level", "fly", "vol", "hearth", "bind", "use", "note", "detour", "kind" }
+local function AutreContenu(st)
+    for _, k in ipairs(AUTRES) do if st[k] then return true end end
+    return false
+end
+
+local function CopieEtape(st)
+    local c = {}
+    for k, v in pairs(st) do c[k] = v end
+    return c
+end
+
+--- Étapes notées depuis la fenêtre du guide suivi (`source = "rxp"`) : on ne garde que ce que TaverneTrace a vu se
+--- produire ailleurs dans la route (quête prise, objectif, quête rendue) ; une quête prise deux fois, un objectif d'une
+--- quête absente du journal ou une quête déjà rendue sont retirés ; une étape de la fenêtre sans quête confirmée
+--- (achat, entraînement, lieu d'un autre continent) disparaît. Chaque copie garde son rang d'origine (`_orig`).
+function P.Nettoyer(g)
+    local vuPris, vuRendu = {}, {}
+    for _, st in ipairs(g.steps or {}) do
+        if st.source ~= "rxp" then
+            for _, q in ipairs(Liste(st.accept)) do vuPris[q] = true end
+            for _, q in ipairs(Liste(st.turnin)) do vuRendu[q] = true end
+        end
+    end
+    local pris, rendus, steps, retirees = {}, {}, {}, 0
+    for i, st in ipairs(g.steps or {}) do
+        local rxp = st.source == "rxp"
+        local avait = st.accept or st.turnin or st.complete
+        local t, a, c = {}, {}, {}
+        for _, q in ipairs(Liste(st.turnin)) do
+            if (not rxp or vuRendu[q]) and not rendus[q] then t[#t + 1] = q; rendus[q] = true; pris[q] = nil end
+        end
+        for _, q in ipairs(Liste(st.accept)) do
+            if (not rxp or vuPris[q]) and not pris[q] and not rendus[q] then a[#a + 1] = q; pris[q] = true end
+        end
+        for _, q in ipairs(Liste(st.complete)) do
+            if pris[q] or (not rxp and not rendus[q] and not vuPris[q]) then c[#c + 1] = q end
+        end
+        local garde
+        if avait then garde = (#t + #a + #c > 0) or (not rxp and AutreContenu(st))
+        else garde = not rxp end
+        if garde then
+            local cp = CopieEtape(st)
+            cp.turnin = (#t > 0) and t or nil
+            cp.accept = (#a > 0) and a or nil
+            cp.complete = (#c > 0) and c or nil
+            if not cp.complete then cp.obj = nil end
+            cp._orig = i
+            steps[#steps + 1] = cp
+        else
+            retirees = retirees + 1
+        end
+    end
+    local n = {}
+    for k, v in pairs(g) do n[k] = v end
+    n.steps, n.nettoyage = steps, retirees
+    return n
+end
+
+--- Quêtes commencées dans un chapitre réservé à d'autres races (ou que le chemin du personnage saute, `joue`) puis
+--- poursuivies dans un chapitre qu'il joue :
+--- reprises dans le chapitre ouvert (prise et objectifs, juste avant leur premier usage) quand c'est la même zone,
+--- sinon retirées de ses chapitres, avec les quêtes qui en dépendent. Même chose pour une quête préalable rendue
+--- dans un chapitre réservé (Des gnolls encombrants avant L'appréciation du danger).
+function P.ReprendreOrphelines(guides, race, W, joue)
+    if not race then return 0, 0 end
+    local function ouvert(cg)
+        if joue then return joue(cg) end
+        local r = cg.racesFixees
+        return not r or Dans(r, race)
+    end
+    -- ce qui se fait dans les chapitres fermés
+    local ferme = {}
+    for _, cg in ipairs(guides) do
+        if not ouvert(cg) then
+            for _, st in ipairs(cg.steps) do
+                for _, champ in ipairs({ "accept", "complete", "turnin" }) do
+                    for _, q in ipairs(Liste(st[champ])) do
+                        local f = ferme[q] or { etapes = {} }
+                        ferme[q] = f
+                        f[champ] = true
+                        f.etapes[#f.etapes + 1] = st
+                    end
+                end
+            end
+        end
+    end
+    local connu, rendu, retirer, reprises, retirees = {}, {}, {}, 0, 0
+    for _, cg in ipairs(guides) do
+        if ouvert(cg) then
+            local cartes = {}
+            for _, st in ipairs(cg.steps) do if st.map then cartes[st.map] = true end end
+            local nouvelles = {}
+            local function reprendre(q, avecRendu)
+                local f = ferme[q]
+                local ici = false
+                for _, st in ipairs(f.etapes) do if st.map and cartes[st.map] then ici = true end end
+                if not ici then return false end
+                for _, st in ipairs(f.etapes) do
+                    local cp = CopieEtape(st)
+                    cp.accept = Dans(Liste(st.accept), q) and { q } or nil
+                    cp.complete = Dans(Liste(st.complete), q) and { q } or nil
+                    cp.turnin = (avecRendu and Dans(Liste(st.turnin), q)) and { q } or nil
+                    cp.manual, cp.level, cp.fly, cp.vol, cp.hearth, cp.bind, cp._orig, cp.reprise = nil, nil, nil, nil, nil, nil, nil, true
+                    if cp.accept or cp.complete or cp.turnin then nouvelles[#nouvelles + 1] = cp end
+                end
+                connu[q] = true
+                if avecRendu then rendu[q] = true end
+                reprises = reprises + 1
+                return true
+            end
+            for _, st in ipairs(cg.steps) do
+                for _, q in ipairs(Liste(st.accept)) do
+                    local e = W and W[q]
+                    local pre = {}
+                    for _, p in ipairs((e and e[5]) or {}) do pre[#pre + 1] = p end
+                    local un = (e and e[6]) or {}
+                    if #un > 0 then
+                        local ok = false
+                        for _, p in ipairs(un) do if rendu[p] or not (ferme[p] and ferme[p].turnin) then ok = true end end
+                        if not ok then pre[#pre + 1] = un[1] end
+                    end
+                    for _, p in ipairs(pre) do
+                        if ferme[p] and ferme[p].turnin and not rendu[p] and not retirer[p] then
+                            if not reprendre(p, true) then retirer[q] = true end
+                        elseif retirer[p] then retirer[q] = true end
+                    end
+                    connu[q] = true
+                end
+                for _, champ in ipairs({ "complete", "turnin" }) do
+                    for _, q in ipairs(Liste(st[champ])) do
+                        if not connu[q] and ferme[q] and ferme[q].accept and not retirer[q] then
+                            if not reprendre(q, false) then retirer[q] = true end
+                        end
+                        if champ == "turnin" then rendu[q] = true end
+                    end
+                end
+                for _, cp in ipairs(nouvelles) do st._avant = st._avant or {}; table.insert(st._avant, cp) end
+                nouvelles = {}
+            end
+        end
+    end
+    -- application : étapes reprises insérées, quêtes retirées
+    for _, cg in ipairs(guides) do
+        if ouvert(cg) then
+            local steps = {}
+            for _, st in ipairs(cg.steps) do
+                for _, cp in ipairs(st._avant or {}) do steps[#steps + 1] = cp end
+                st._avant = nil
+                local avait = st.accept or st.turnin or st.complete
+                local function filtre(v)
+                    local l = {}
+                    for _, q in ipairs(Liste(v)) do if not retirer[q] then l[#l + 1] = q else retirees = retirees + 1 end end
+                    return (#l > 0) and l or nil
+                end
+                st.accept, st.complete, st.turnin = filtre(st.accept), filtre(st.complete), filtre(st.turnin)
+                if not avait or st.accept or st.turnin or st.complete or AutreContenu(st) then steps[#steps + 1] = st end
+            end
+            cg.steps = steps
+        end
+    end
+    return reprises, retirees
+end
+
+--- Les chapitres d'une route, prêts pour TaverneRoutes : une route par chapitre, suivante enchaînée. Avec une race,
+--- les quêtes commencées dans un chapitre fermé à cette race sont reprises ou retirées (P.ReprendreOrphelines).
+function P.GuidesChapitres(g, race, W)
+    local propre = P.Nettoyer(g)
+    local chapitres = P.Chapitres(propre)
     local out = {}
     for k, c in ipairs(chapitres) do
         local steps = {}
-        for i = c.i, c.j do steps[#steps + 1] = g.steps[i] end
+        for i = c.i, c.j do steps[#steps + 1] = propre.steps[i] end
         out[k] = {
             id = g.id .. "-ch" .. k, name = c.nom, nomBase = c.nom,
             race = g.race, raceNom = g.raceNom, classe = g.classe, classeNom = g.classeNom, faction = g.faction,
             minLevel = c.debut, maxLevel = c.fin, debut = g.debut, startedAt = g.startedAt, prive = g.prive,
             steps = steps, quests = g.quests, notes = g.notes, racesFixees = c.races,
-            chapitre = { base = g.id, rang = k, total = #chapitres, i = c.i, j = c.j, tranche = c.tranche,
+            chapitre = { base = g.id, rang = k, total = #chapitres,
+                i = propre.steps[c.i] and propre.steps[c.i]._orig or c.i,
+                j = propre.steps[c.j] and propre.steps[c.j]._orig or c.j, tranche = c.tranche,
                 nom = c.nom, propreRace = c.propreRace, dernier = (k == #chapitres) or nil },
             next = (k < #chapitres) and (g.id .. "-ch" .. (k + 1)) or nil,
         }
     end
+    if race then P.ReprendreOrphelines(out, race, W) end
     return out
 end
 
@@ -283,7 +464,8 @@ function TT:EnregistrerChapitres(g, kind)
     self.chapitresDe = self.chapitresDe or {}
     local avant = self.chapitresDe[g.id] or {}
     local liste = {}
-    for _, cg in ipairs(P.GuidesChapitres(g)) do
+    local race = UnitRace and select(2, UnitRace("player"))
+    for _, cg in ipairs(P.GuidesChapitres(g, race, PK.worldQuests)) do
         local reg = self.Adaptation and self.Adaptation.PourPersonnage(cg, PK) or cg
         reg.chapitre, reg.racesFixees = cg.chapitre, cg.racesFixees
         if reg.next == nil then reg.next = cg.next end
@@ -320,10 +502,17 @@ end
 --- Chapitre qui contient l'étape n d'une route (pour charger une route à la bonne étape)
 function TT:ChapitreContenant(baseId, n)
     local l = (self.chapitresDe or {})[baseId]
-    for _, c in ipairs(l or {}) do
-        if n >= c.i and n <= c.j then return c.id, n - c.i + 1 end
+    if not (l and l[1]) then return nil end
+    -- le dernier chapitre qui commence avant l'étape visée, puis la première de ses étapes venue de cette étape ou
+    -- d'une suivante (les étapes retirées au nettoyage n'ont plus de place)
+    local choix = l[1]
+    for _, c in ipairs(l) do if c.i <= n then choix = c end end
+    local PK = _G.TaverneRoutes
+    local g = PK and PK.guides and PK.guides[choix.id]
+    if g and g.steps then
+        for k, st in ipairs(g.steps) do if st._orig and st._orig >= n then return choix.id, k end end
     end
-    if l and l[1] then return l[1].id, 1 end
+    return choix.id, 1
 end
 
 --- Dans TaverneRoutes : le dernier chapitre d'une route mène au chapitre d'une autre route qui commence là où il finit,
@@ -344,9 +533,21 @@ function TT:Enchainer()
         local r = g.racesFixees or g.races
         return not race or not r or #r == 0 or Dans(r, race)
     end
+    -- un chapitre réservé à d'autres races est sauté : la suite va au prochain chapitre ouvert de la même route, ou,
+    -- s'il n'y en a plus, au chapitre d'une autre route comme pour le dernier
     for _, c in ipairs(chapitres) do
         local g = c.g
-        if g.chapitre.dernier and (g.nextAuto or not (g.next and PK.guides[g.next])) then
+        if not g.nextAuto then
+            local n = g.next
+            local vus = {}
+            while n and PK.guides[n] and not ouvert(PK.guides[n]) and not vus[n] do vus[n] = true; n = PK.guides[n].next end
+            g.next = (n and PK.guides[n]) and n or nil
+            g.finOuverte = (g.next == nil) or nil
+        end
+    end
+    for _, c in ipairs(chapitres) do
+        local g = c.g
+        if (g.chapitre.dernier or g.finOuverte) and (g.nextAuto or not (g.next and PK.guides[g.next])) then
             local fin, meilleur, ecart = g.maxLevel or 1, nil, nil
             for _, d in ipairs(chapitres) do
                 local h = d.g
@@ -357,6 +558,26 @@ function TT:Enchainer()
                 end
             end
             g.next, g.nextAuto = meilleur, meilleur and true or nil
+        end
+    end
+    -- chapitres d'une autre route que le chemin du personnage saute (il la rejoint en cours de route) : ses quêtes
+    -- commencées là sont reprises ou retirées des chapitres qu'il joue
+    if race then
+        local dansChemin = {}
+        for _, g in ipairs(P.Chemin(PK.guides, PK.guideOrder, race)) do dansChemin[g.id] = true end
+        local parBase = {}
+        for _, c in ipairs(chapitres) do
+            local b = c.g.chapitre.base
+            parBase[b] = parBase[b] or {}
+            table.insert(parBase[b], c.g)
+        end
+        for _, liste in pairs(parBase) do
+            table.sort(liste, function(a, b) return (a.chapitre.rang or 0) < (b.chapitre.rang or 0) end)
+            local saute, joue = false, false
+            for _, g in ipairs(liste) do if dansChemin[g.id] then joue = true else saute = true end end
+            if saute and joue then
+                P.ReprendreOrphelines(liste, race, PK.worldQuests, function(g) return dansChemin[g.id] end)
+            end
         end
     end
 end

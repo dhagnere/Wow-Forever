@@ -99,9 +99,7 @@ Une route rassemblée se rassemble de nouveau avec les séances suivantes ; `/tr
 
 **Vallées de départ (1.9.2).** La vallée de départ est un chapitre à part : « 1-6 Vallée des Frigères », puis « 6-11 Dun
 Morogh ». Chaque étape note désormais sa sous-zone, qui nomme la vallée ; pour les routes plus anciennes, la vallée se
-reconnaît à l'endroit des étapes sur la carte. Un court crochet commencé avant le niveau 14 et fini au plus au niveau 16
-(« 13-15 Loch Modan/Dun Morogh ») reste réservé aux races de la zone de départ.
-
+reconnaît à l'endroit des étapes sur la carte. 
 **Sauvegarde allégée (1.7.4).** Des guides lus dans la fenêtre du guide suivi, TaverneTrace ne garde que les guides de
 la faction du personnage (groupes marqués « (A) » ou « (H) » : montée de niveau, avec ou sans donjons, quêtes de
 donjon), et de chacun seulement ce qui en fait un guide : quêtes, objectifs, lieux, niveaux, PNJ et un texte par ligne.
@@ -343,3 +341,9 @@ Les étapes de quête sont fusionnées automatiquement : un double événement n
 ## Sauvegardes
 
 Tout est dans `TaverneTraceDB` (WTF/Account/<compte>/SavedVariables/TaverneTrace.lua) : routes enregistrées, enregistrement en cours, butin relevé (`butin`), positions des icônes. Les routes sont aussi ajoutées à TaverneRoutes au chargement, sans modifier ses fichiers.
+
+**Chapitres propres pour chaque personnage (1.9.3).** Seuls les chapitres joués dans une zone de départ avant le niveau
+14 sont réservés à la race de la route : Loch Modan, Marche de l'Ouest ou Les Carmines servent toute la faction. Les
+étapes vues seulement dans la fenêtre du guide suivi, sans que l'addon ait vu la quête prise ou rendue, ne passent plus
+dans les chapitres, pas plus que les doublons. Une quête commencée dans un chapitre que ton personnage ne joue pas est
+reprise dans le chapitre suivant quand c'est la même zone, sinon retirée. Tes routes enregistrées ne changent pas.

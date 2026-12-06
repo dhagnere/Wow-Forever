@@ -70,7 +70,7 @@ return table.concat(l, "|")`);
     expect(r.split("|")).toEqual([
       "1-11 Dun Morogh=Dwarf,Gnome@1",
       "11-12 Forêt d'Elwynn (Nain/Gnome)=Dwarf,Gnome@1",
-      "12-14 Loch Modan (Nain/Gnome)=Dwarf,Gnome@1",
+      "12-14 Loch Modan=Human,Dwarf,NightElf,Gnome,Skyborne@1",
       // l'escale à Forgefer et le crochet par le Loch Modan restent avec la Marche de l'Ouest
       "14-15 Marche de l'Ouest=Human,Dwarf,NightElf,Gnome,Skyborne@1",
       "15-17 Sombrivage I=Human,Dwarf,NightElf,Gnome,Skyborne@1",
@@ -96,12 +96,17 @@ TT:ReproposerTout()
 local humain = chemin()
 local nom = G["trace-humain-ch1"].name
 local cp = TT.Parties.Couverture(TT.db.routes, "Alliance")
-return table.concat({ gnome, entiere, humain, nom, cp.n .. "/" .. cp.total }, "|")`);
-    const [gnome, entiere, humain, nom, couverture] = r.split("|");
+RACE, CLASSE = "NightElf", "DRUID"
+TT:ReproposerTout()
+local elfe = chemin()
+return table.concat({ gnome, entiere, humain, nom, cp.n .. "/" .. cp.total, elfe }, "|")`);
+    const [gnome, entiere, humain, nom, couverture, elfe] = r.split("|");
+    // un elfe ne passe jamais par un chapitre réservé (ni Elwynn de l'humain, ni Dun Morogh du nain)
+    expect(elfe).toBe("nain-ch3,nain-ch4,nain-ch5,nain-ch6,nain-ch7");
     expect(gnome).toBe("nain-ch1,nain-ch2,nain-ch3,nain-ch4,nain-ch5,nain-ch6,nain-ch7");
     expect(entiere).toBe("false");
-    // l'humain fait Elwynn, puis rejoint la route du nain à la Marche de l'Ouest (Loch Modan reste aux Nains et Gnomes)
-    expect(humain).toBe("humain-ch1,nain-ch4,nain-ch5,nain-ch6,nain-ch7");
+    // l'humain fait Elwynn, puis rejoint la route du nain au Loch Modan (hors zone de départ : ouvert à toute l'Alliance)
+    expect(humain).toBe("humain-ch1,nain-ch3,nain-ch4,nain-ch5,nain-ch6,nain-ch7");
     expect(nom).toBe("1-12 Forêt d'Elwynn · Guerrier");
     expect(couverture).toBe("1/5");
   });
@@ -167,7 +172,7 @@ return table.concat(l, "|") .. "#" .. g.name .. "#" .. tostring(g.nomPerso) .. "
     expect(perso).toBe("true");
     expect(niveaux).toBe("20-30");
   });
-  it("sépare la vallée de départ du reste de la zone et garde un court crochet à la race de départ", () => {
+  it("sépare la vallée de départ du reste de la zone et ne réserve à la race que les zones de départ", () => {
     const r = executer(JEU, ADDON, `
 local steps, q = {}, 0
 local function e(x, y, niveau, carte, sz)
@@ -192,10 +197,58 @@ return table.concat(l, "|") .. "#" .. nom`);
     expect(chapitres.split("|")).toEqual([
       "1-6 Vallée des Frigères=race",
       "6-12 Dun Morogh=race",
-      "12-13 Marche de l'Ouest (Nain/Gnome)=race",
-      "13-15 Loch Modan (Nain/Gnome)=race",
+      "12-13 Marche de l'Ouest=faction",
+      "13-15 Loch Modan=faction",
       "15-17 Sombrivage=faction",
     ]);
     expect(nom).toBe("1-6 Val de Frigères");
+  });
+  it("ne garde des étapes de la fenêtre du guide que ce que TaverneTrace a vu se produire", () => {
+    const r = executer(JEU, ADDON, `
+local g = { id = "trace-n", race = "Human", classe = "HUNTER", faction = "Alliance", minLevel = 1, maxLevel = 5, steps = {
+  { accept = { 1 }, map = 1429 },                                   -- 1 vue par TaverneTrace
+  { accept = { 1 }, map = 1429, source = "rxp" },                   -- 2 prise deux fois
+  { complete = { 2 }, map = 1429, source = "rxp" },                 -- 3 objectif d'une quête absente du journal
+  { complete = { 1 }, map = 1429, source = "rxp" },                 -- 4 objectif d'une quête prise : gardé
+  { turnin = { 3 }, map = 1429, source = "rxp" },                   -- 5 rendue sans avoir été vue
+  { text = "Acheter des flèches", map = 1438, source = "rxp" },     -- 6 achat vu dans la fenêtre, autre continent
+  { turnin = { 1 }, map = 1429 },                                   -- 7
+  { turnin = { 1 }, map = 1429, source = "rxp" },                   -- 8 déjà rendue
+  { level = 5 },                                                    -- 9
+  { complete = { 4 }, map = 1429 },                                 -- 10 objectif vu, quête prise avant la route
+} }
+local n = TT.Parties.Nettoyer(g)
+local l = {}
+for _, st in ipairs(n.steps) do l[#l + 1] = tostring(st._orig) end
+return table.concat(l, ",") .. "#" .. n.nettoyage .. "#" .. #g.steps .. "#" .. tostring(g.steps[2].accept[1])`);
+    // étapes gardées (rang d'origine), étapes retirées, route enregistrée intacte
+    expect(r).toBe("1,4,7,9,10#5#10#1");
+  });
+
+  it("reprend dans un chapitre ouvert une quête commencée dans un chapitre réservé, ou la retire", () => {
+    const r = executer(JEU, ADDON, `
+local function e(t) return t end
+local guides = {
+  { racesFixees = { "Dwarf", "Gnome" }, steps = {
+    { accept = { 10 }, map = 1436 },                 -- commencée dans la Marche de l'Ouest (chapitre réservé)
+    { accept = { 20 }, map = 1432 },                 -- commencée au Loch Modan
+    { accept = { 30 }, map = 1433 }, { turnin = { 30 }, map = 1433 },   -- préalable rendu aux Carmines
+  } },
+  { racesFixees = { "Human", "Dwarf", "Gnome" }, steps = {
+    { complete = { 10 }, map = 1436 }, { turnin = { 10 }, map = 1436 },  -- même zone : reprise
+    { turnin = { 20 }, map = 1453 },                                     -- autre zone : retirée
+    { accept = { 31 }, map = 1433 }, { turnin = { 31 }, map = 1433 },    -- demande 30 : préalable repris
+  } },
+}
+local W = { [31] = { 10, 9, 0, 0, {}, { 30 } } }
+local reprises, retirees = TT.Parties.ReprendreOrphelines(guides, "Human", W)
+local l = {}
+for _, st in ipairs(guides[2].steps) do
+  local t = {}
+  for _, k in ipairs({ "accept", "complete", "turnin" }) do if st[k] then t[#t + 1] = k:sub(1, 1) .. st[k][1] end end
+  l[#l + 1] = table.concat(t, "+")
+end
+return table.concat(l, " ") .. "#" .. reprises .. "#" .. retirees`);
+    expect(r).toBe("a10 c10 t10 a30 t30 a31 t31#2#1");
   });
 });
