@@ -354,7 +354,7 @@ lancer("base:quetes", async () => {
   console.log(`${quetes.size} quêtes de l'Azeroth d'origine présentes dans Forever (${quetesForever.size} dans ses fichiers).`);
 
   // --- Positions des donneurs et receveurs cités.
-  const { positions, tuilesLues } = await preparerPositions(sql, version, EN ? "enUS" : "frFR");
+  const { positions, tuilesLues, verifierExploration } = await preparerPositions(sql, version, EN ? "enUS" : "frFR");
   const pnjCites = new Set<number>();
   const decorCites = new Set<number>();
   const citer = (r: Ref) => (r.t === "pnj" ? pnjCites.add(r.id) : r.t === "decor" ? decorCites.add(r.id) : null);
@@ -474,6 +474,7 @@ lancer("base:quetes", async () => {
     console.log(`Relevés Questie : ${completer(posPnj, releve.pnj, pnjCites)} PNJ et ${completer(posDecor, releve.decor, decorCites)} objets du décor placés.`);
   }
   console.log(`${tuilesLues()} tuiles d'exploration lues.`);
+  verifierExploration();
 
   const zoneDe = (p?: Position) => {
     const z = Object.entries(p?.z ?? {}).sort((a, b) => b[1].length - a[1].length)[0];

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { gunzipSync } from "node:zlib";
 import { parse } from "csv-parse/sync";
@@ -80,7 +81,26 @@ export const VILLES = new Set(["hurlevent", "forgefer", "darnassus", "orgrimmar"
 export type Position = { z: Record<string, [number, number][]>; d?: [string, string | null] };
 
 /** Prépare la conversion des positions (tables de cartes du jeu lues une fois) pour un dump donné. */
-export async function preparerPositions(sql: string, version: string, locale: "frFR" | "enUS" = "frFR") {
+/**
+ * Version du jeu des dernières données écrites (content/quetes-jeu.json) : les zones d'exploration changent rarement, on
+ * les y relit quand la version demandée ne les donne pas (06/12/2026 : la 1.60.1.71309 n'en donnait aucune, et toutes les
+ * zones voisines se départageaient à la plus petite carte, la Croisée tombant en Durotar).
+ */
+export function versionPrecedente(version: string): string | null {
+  if (process.env.WAGO_VERSION_EXPLORATION) return process.env.WAGO_VERSION_EXPLORATION;
+  for (const f of ["content/quetes-jeu.json", "content/quetes-jeu.en.json", "content/entraineurs-jeu.json"]) {
+    try {
+      const v = JSON.parse(readFileSync(f, "utf8"))?.version?.jeu;
+      if (typeof v === "string" && v !== version) return v;
+    } catch { /* fichier absent : suivant */ }
+  }
+  return null;
+}
+
+/** Part minimale des points litigieux (deux cartes ou plus) départagés par une zone d'exploration. */
+export const PART_MIN_EXPLORATION = 0.5;
+
+export async function preparerPositions(sql: string, version: string, locale: "frFR" | "enUS" = "frFR", repli: string | null = versionPrecedente(version)) {
   // --- Positions : monstres et objets du décor, convertis sur les cartes des zones.
   const [assignCsv, uiMapCsv, mapCsv] = await Promise.all([tableCsv("UiMapAssignment", version), tableCsv("UiMap", version), tableCsv("Map", version, locale)]);
   const slugParUiMap = new Map<number, string>();
@@ -93,7 +113,14 @@ export async function preparerPositions(sql: string, version: string, locale: "f
     .map((a) => ({ carte: Number(a.MapID), uiMap: Number(a.UiMapID), slug: slugParUiMap.get(Number(a.UiMapID))!, minX: +a.Region_0, minY: +a.Region_1, maxX: +a.Region_3, maxY: +a.Region_4, u0: +a.UiMin_0, v0: +a.UiMin_1, u1: +a.UiMax_0, v1: +a.UiMax_1 }))
     .sort((a, b) => (a.maxX - a.minX) * (a.maxY - a.minY) - (b.maxX - b.minX) * (b.maxY - b.minY));
   // Zones d'exploration de chaque carte (sous-zones dévoilées en jeu) : leur forme dit à quelle zone appartient un point.
-  const [overlaysCsv, tuilesOverlayCsv, xArtCsv] = await Promise.all([tableCsv("WorldMapOverlay", version), tableCsv("WorldMapOverlayTile", version), tableCsv("UiMapXMapArt", version)]);
+  const tablesExploration = (v: string) => Promise.all([tableCsv("WorldMapOverlay", v), tableCsv("WorldMapOverlayTile", v), tableCsv("UiMapXMapArt", v)]).catch(() => ["", "", ""]);
+  let versionExploration = version;
+  let [overlaysCsv, tuilesOverlayCsv, xArtCsv] = await tablesExploration(version);
+  if (repli && (lireCsv(overlaysCsv).length === 0 || lireCsv(tuilesOverlayCsv).length === 0)) {
+    console.log(`Zones d'exploration absentes de la version ${version} : reprises de la ${repli}.`);
+    [overlaysCsv, tuilesOverlayCsv, xArtCsv] = await tablesExploration(repli);
+    versionExploration = repli;
+  }
   const artParUiMap = new Map<number, number>();
   for (const l of lireCsv(xArtCsv)) if (l.PhaseID === "0" && !artParUiMap.has(Number(l.UiMapID))) artParUiMap.set(Number(l.UiMapID), Number(l.UiMapArtID));
   const overlaysParArt = new Map<number, { id: number; w: number; h: number; x: number; y: number }[]>();
@@ -104,9 +131,13 @@ export async function preparerPositions(sql: string, version: string, locale: "f
   const tuileOverlay = new Map<string, number>();
   for (const t of lireCsv(tuilesOverlayCsv)) if (t.LayerIndex === "0") tuileOverlay.set(`${t.WorldMapOverlayID}/${t.RowIndex}/${t.ColIndex}`, Number(t.FileDataID));
   const tuilesDecodees = new Map<number, Promise<{ largeur: number; hauteur: number; pixels: Buffer } | null>>();
+  const lireTuile = (fichier: number, v: string) => fichierBrut(fichier, v).then((b) => (b.subarray(0, 4).toString("ascii") === "BLP2" ? decoderBlp(b) : null)).catch(() => null);
+  let tuilesReussies = 0;
   const tuile = (fichier: number) => {
     if (!tuilesDecodees.has(fichier)) {
-      tuilesDecodees.set(fichier, fichierBrut(fichier, version).then((b) => (b.subarray(0, 4).toString("ascii") === "BLP2" ? decoderBlp(b) : null)).catch(() => null));
+      tuilesDecodees.set(fichier, lireTuile(fichier, versionExploration)
+        .then((img) => img ?? (repli && repli !== versionExploration ? lireTuile(fichier, repli) : null))
+        .then((img) => { if (img) tuilesReussies++; return img; }));
     }
     return tuilesDecodees.get(fichier)!;
   };
@@ -132,6 +163,21 @@ export async function preparerPositions(sql: string, version: string, locale: "f
    * petite carte qui le contient (une capitale est entièrement dans sa zone).
    */
   type Candidat = { slug: string; uiMap: number; u: number; v: number; aire: number; centre: number };
+  /** Points couverts par plusieurs cartes, et ceux qu'une zone d'exploration a départagés. */
+  const litiges = { total: 0, departages: 0 };
+  /**
+   * Arrête le script si les zones d'exploration n'ont pas servi : sans elles, un point litigieux tombe sur la plus petite
+   * carte (la Croisée en Durotar, Brill dans les Maleterres de l'Ouest), et ces données fausses ne doivent pas être écrites.
+   */
+  const verifierExploration = () => {
+    if (litiges.total < 50) return;
+    const part = litiges.departages / litiges.total;
+    if (part < PART_MIN_EXPLORATION) {
+      throw new Error(`Zones d'exploration illisibles (${litiges.departages} points départagés sur ${litiges.total}, ${tuilesReussies} tuiles lues) : `
+        + `rien n'est écrit. wago.tools n'a sans doute pas servi les tuiles de la version ${versionExploration} ; relancer plus tard`
+        + (repli ? "." : ", ou avec WAGO_VERSION_EXPLORATION=<version précédente du jeu>."));
+    }
+  };
   /** Cartes de zone dont le cadre contient le point, et celles où il tombe dans une zone dévoilée. */
   const analyser = async (carte: number, x: number, y: number): Promise<{ candidats: Candidat[]; explores: Candidat[] }> => {
     const candidats: Candidat[] = [];
@@ -147,6 +193,8 @@ export async function preparerPositions(sql: string, version: string, locale: "f
     const explores: Candidat[] = [];
     if (candidats.length > 1 && !candidats.some((c) => VILLES.has(c.slug))) {
       for (const c of candidats) if (await dansExploration(c.uiMap, c.u * 1002, c.v * 668)) explores.push(c);
+      litiges.total++;
+      if (explores.length) litiges.departages++;
     }
     return { candidats, explores };
   };
@@ -234,5 +282,8 @@ export async function preparerPositions(sql: string, version: string, locale: "f
     instances,
     positions: positions as (table: string, spawnTable: string, garder: Set<number>, preferences?: Map<number, Set<string>>) => Promise<Map<number, Position>>,
     tuilesLues: () => tuilesDecodees.size,
+    /** Tuiles réellement décodées, points litigieux et points départagés ; lève une erreur si l'exploration n'a pas servi. */
+    exploration: () => ({ tuiles: tuilesReussies, ...litiges, versionExploration }),
+    verifierExploration,
   };
 }
