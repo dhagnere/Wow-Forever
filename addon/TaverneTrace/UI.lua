@@ -614,15 +614,16 @@ function TT:OuvrirRoutes(filtre)
 end
 
 ---------------------------------------------------------------------------
--- Feuille de route : une ligne par partie du guide, la meilleure route pour ce personnage, un bouton pour la charger
+-- Feuille de route : les tranches du guide et, dans chacune, les chapitres du chemin de ce personnage
 ---------------------------------------------------------------------------
 
 local feuilleFrame
+local HAUT_LIGNE = 22
 
 local function creerFeuille()
     local f = CreateFrame("Frame", "TaverneTraceFeuilleFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    f:SetSize(640, 330)
-    f:SetPoint("CENTER", 0, 40)
+    f:SetSize(600, 470)
+    f:SetPoint("CENTER", 0, 30)
     f:SetFrameStrata("DIALOG")
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
@@ -642,26 +643,13 @@ local function creerFeuille()
     f.titre:SetPoint("TOP", 0, -16)
     f.sous = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.sous:SetPoint("TOP", 0, -38)
-    f.lignes = {}
-    for k = 1, 6 do
-        local y = -58 - (k - 1) * 38
-        local l = {}
-        l.partie = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        l.partie:SetPoint("TOPLEFT", 22, y)
-        l.partie:SetWidth(170)
-        l.partie:SetJustifyH("LEFT")
-        l.route = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        l.route:SetPoint("TOPLEFT", 196, y)
-        l.route:SetWidth(330)
-        l.route:SetJustifyH("LEFT")
-        l.etat = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        l.etat:SetPoint("TOPLEFT", 196, y - 14)
-        l.etat:SetWidth(330)
-        l.etat:SetJustifyH("LEFT")
-        l.bouton = bouton(f, "Charger", 80, function() TT:ChargerPartie(k) if f.rafraichir then f.rafraichir() end end)
-        l.bouton:SetPoint("TOPRIGHT", -20, y + 2)
-        f.lignes[k] = l
-    end
+    local scroll = CreateFrame("ScrollFrame", "TaverneTraceFeuilleScroll", f, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 18, -56)
+    scroll:SetPoint("BOTTOMRIGHT", -36, 46)
+    local contenu = CreateFrame("Frame", nil, scroll)
+    contenu:SetSize(540, 10)
+    scroll:SetScrollChild(contenu)
+    f.contenu, f.lignes = contenu, {}
     local fermer = bouton(f, "Fermer", 90, function() f:Hide() end)
     fermer:SetPoint("BOTTOMRIGHT", -16, 14)
     local couverture = bouton(f, "Couverture", 100, function() TT:Couverture() end)
@@ -670,40 +658,50 @@ local function creerFeuille()
     return f
 end
 
+local function ligneFeuille(f, n)
+    local l = f.lignes[n]
+    if l then return l end
+    l = {}
+    l.texte = f.contenu:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    l.texte:SetPoint("TOPLEFT", 4, -(n - 1) * HAUT_LIGNE - 4)
+    l.texte:SetWidth(440)
+    l.texte:SetJustifyH("LEFT")
+    l.bouton = bouton(f.contenu, "Charger", 76, function() if l.id then TT:ChargerChapitre(l.id) end end)
+    l.bouton:SetPoint("TOPRIGHT", -2, -(n - 1) * HAUT_LIGNE)
+    l.bouton:SetHeight(20)
+    f.lignes[n] = l
+    return l
+end
+
 function TT:OuvrirFeuille()
     feuilleFrame = feuilleFrame or creerFeuille()
     local f = feuilleFrame
+    local P = self.Parties
+    if not (P and P.FeuilleDeRoute) then return end
     local faction = UnitFactionGroup and UnitFactionGroup("player")
     local race = UnitRace and select(2, UnitRace("player"))
     local classe = UnitClass and select(2, UnitClass("player"))
-    local P = self.Parties
-    if not (P and P.FeuilleDeRoute) then return end
-    local function rafraichir()
-        local lignes = P.FeuilleDeRoute(self.db.routes, faction, race, classe)
-        local faites = 0
-        for k, l in ipairs(lignes) do
-            local w = f.lignes[k]
-            if w then
-                local p = l.partie
-                w.partie:SetText(("%d. %s |cff999999%d-%d|r"):format(k, p.nom, p.min, p.max))
-                if l.route then
-                    faites = faites + 1
-                    w.route:SetText(l.route.name or l.route.id)
-                    w.etat:SetText(l.etat == "toi" and "|cff66dd66jouée par toi|r"
-                        or ("|cffe8c890jouée par " .. (self.Personnage and self.Personnage(l.route) or "un autre personnage") .. ", adaptée à ton personnage|r"))
-                    w.bouton:Enable()
-                else
-                    w.route:SetText("|cff999999—|r")
-                    w.etat:SetText("|cffff8866" .. (l.conseil or "à enregistrer") .. "|r")
-                    w.bouton:Disable()
-                end
-            end
+    local n, chapitres = 0, 0
+    for _, t in ipairs(P.FeuilleDeRoute(_G.TaverneRoutes, race, classe)) do
+        n = n + 1
+        local l = ligneFeuille(f, n)
+        l.id = nil
+        l.texte:SetText(("|cffffd100Tranche %d-%d|r %s"):format(t.tranche[1], t.tranche[2],
+            #t.chapitres == 0 and "|cffff8866— à enregistrer|r" or ("|cff999999(" .. #t.chapitres .. " chapitres)|r")))
+        l.bouton:Hide()
+        for _, c in ipairs(t.chapitres) do
+            n, chapitres = n + 1, chapitres + 1
+            local lc = ligneFeuille(f, n)
+            lc.id = c.id
+            lc.texte:SetText("    " .. c.nom .. (c.etat == "toi" and "  |cff66dd66joué par toi|r"
+                or ("  |cffe8c890" .. (self.Personnage and self.Personnage(c.guide) or "autre personnage") .. ", adapté|r")))
+            lc.bouton:Show()
         end
-        f.titre:SetText("Feuille de route — " .. tostring(faction))
-        f.sous:SetText(("%d partie(s) sur 6 ont une route pour ce personnage. Charger : reprise à la bonne étape dans TaverneRoutes."):format(faites))
     end
-    f.rafraichir = rafraichir
-    rafraichir()
+    for k = n + 1, #f.lignes do f.lignes[k].texte:SetText(""); f.lignes[k].bouton:Hide(); f.lignes[k].id = nil end
+    f.contenu:SetHeight(math.max(10, n * HAUT_LIGNE + 8))
+    f.titre:SetText("Feuille de route — " .. tostring(faction))
+    f.sous:SetText(chapitres > 0 and ("%d chapitre(s) sur ton chemin. « Charger » le lance dans TaverneRoutes, à la bonne étape."):format(chapitres)
+        or "Aucun chapitre pour ce personnage : TaverneRoutes est-il chargé, une route enregistrée ?")
     f:Show()
 end
-

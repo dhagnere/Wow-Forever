@@ -71,18 +71,24 @@ suit la route (étape en cours). Toutes vont aussi dans le carnet du compte : `/
 site. Écrite pendant un enregistrement, une note s'affiche aussi dans TaverneRoutes sous l'étape
 où tu l'as écrite (« Conseil de la route : … », `/tr notes non` pour les masquer).
 
-**Les six parties du guide (1.8.0).** Chaque faction a un guide en six parties : 1. départ (1-12, par zone de départ :
-nain et gnome à Dun Morogh, orc et troll à Durotar, Zéphras pour les Skyborne), 2. liaison (12-22, par race : Marche de
-l'Ouest pour l'humain, Loch Modan pour le nain et le gnome, Sombrivage pour l'elfe de la nuit, les Tarides pour l'orc, le
-troll et le tauren, Forêt des Pins argentés pour le mort-vivant), puis quatre parties communes (20-30, 30-40, 40-50,
-50-60). Chacune finit dans une capitale, là où se font les quêtes de classe. Au démarrage, l'addon dit quelle partie tu
-enregistres ; la route prend son rang dans son nom (« Partie 3 · Les Carmines → Bois de la Pénombre · 20-27 »). Dans
-TaverneRoutes, une partie mène d'elle-même à la suivante, même jouée par un autre de tes personnages : un gnome mage
-passe du départ de Dun Morogh à la liaison du Loch Modan, puis à la partie 20-30. `/trace couverture` montre les parties
-faites. Les morceaux d'une même séance de jeu enchaînés s'appellent maintenant « séances » (« · 3 séances »). Depuis la 1.8.1, le bouton « Feuille de
-route » (en haut de « Mes routes », ou `/trace feuille`) montre les six parties pour ton personnage : la meilleure route
-enregistrée pour chacune (jouée par toi, ou par un autre personnage et adaptée), sinon ce qu'il reste à enregistrer ; le
-bouton « Charger » de chaque ligne la lance dans TaverneRoutes à la bonne étape (`/trace partie 3` fait de même).
+**Tranches et chapitres (1.9.0).** Le guide de chaque faction se lit en cinq tranches (1-20, 20-30, 30-40, 40-50,
+50-60), et chaque tranche en courts chapitres de zéro à trois niveaux : « 12-14 Loch Modan (Nain/Gnome) », « 14-15
+Marche de l'Ouest », « 34-35 Vallée de Strangleronce I ». Tu n'as rien à découper : l'addon coupe tes routes là où la zone
+principale change pour de bon. Un crochet de quelques étapes par une autre zone ou une escale en capitale reste dans le
+chapitre en cours ; une zone qui revient dans la même tranche prend un numéro (I, II). À l'arrêt, l'addon annonce les
+chapitres de la route.
+
+Les races se décident chapitre par chapitre. Une route partie d'une zone de départ réserve aux races qui y démarrent ses
+chapitres finis au niveau 14 au plus (le nain et le gnome partagent Dun Morogh, Elwynn et le Loch Modan) ; tous les autres
+chapitres servent toute la faction, Skyborne compris. Un humain fait donc ses chapitres d'Elwynn, puis rejoint ta route de
+nain à « 14-15 Marche de l'Ouest ».
+
+Dans TaverneRoutes, chaque chapitre est une route à part, adaptée à la classe et à la race du personnage, qui mène au
+chapitre suivant ; le dernier d'une route mène au chapitre d'une autre route qui commence là où il finit. Le bouton
+« Feuille de route » (en haut de « Mes routes », ou `/trace feuille`) montre les cinq tranches et, dans chacune, les
+chapitres de ton chemin, chacun avec son bouton « Charger » ; `/trace partie 3` charge le premier chapitre de la tranche
+30-40. `/trace couverture` compte les tranches faites. `/trace chapitres non` rend à TaverneRoutes les routes entières.
+Les morceaux d'une même séance de jeu enchaînés s'appellent « séances » (« · 3 séances »).
 
 **Sauvegarde allégée (1.7.4).** Des guides lus dans la fenêtre du guide suivi, TaverneTrace ne garde que les guides de
 la faction du personnage (groupes marqués « (A) » ou « (H) » : montée de niveau, avec ou sans donjons, quêtes de

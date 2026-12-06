@@ -230,7 +230,8 @@ function A.Adapter(g, classe, PK, appris, race)
         -- détour, au premier endroit où son niveau est atteint ; une quête de race seule reste liée aux cartes de la route
         local classeSeule = (e[4] or 0) ~= 0
         if Jouable(e, bitClasse, bitRace) and not Jouable(e, bitClasseOrigine, bitRaceOrigine)
-            and requis >= (g.minLevel or 1) and requis <= maxL and (cartes[e[7]] or (classeSeule and detours)) and not dansRoute[q] then
+            and requis >= (g.minLevel or 1) and (requis < maxL or (requis == maxL and not (g.chapitre and not g.chapitre.dernier)))
+            and (cartes[e[7]] or (classeSeule and detours)) and not dansRoute[q] then
             candidates[q] = e
         end
     end
@@ -363,6 +364,7 @@ end
 --- Races acceptées par TaverneRoutes pour la route : celles de sa zone de départ si elle y commence (niveau bas), sinon
 --- toute sa faction, Skyborne compris. Une race propre à Forever (Skyborne, île de Zéphras) garde sa route à elle.
 function A.Races(g)
+    if type(g.racesFixees) == "table" then return g.racesFixees end -- chapitre : races décidées par Parties.lua
     if not g.race then return nil end
     if not CLASSIC_RACES[g.race] then return { "Skyborne", g.race } end
     local depart = A.ZONES_DEPART[PremiereCarte(g) or 0]
@@ -623,7 +625,7 @@ function TT:Couverture(arg)
         for k, part in ipairs(P.PLAN[faction]) do
             l[#l + 1] = ("%s%d %s|r"):format(cp.faites[k] and "|cff66dd66" or "|cff999999", k, part.nom)
         end
-        self:Print(("  Parties du guide : %d sur %d — %s"):format(cp.n, cp.total, table.concat(l, " · ")))
+        self:Print(("  Tranches du guide : %d sur %d — %s"):format(cp.n, cp.total, table.concat(l, " · ")))
     end
     for _, x in ipairs(c.races) do
         local t = ETATS[x.etat]

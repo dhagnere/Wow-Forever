@@ -1,15 +1,17 @@
--- TaverneTrace - plan du guide de 1 à 60 en six parties par faction.
+-- TaverneTrace - le guide de 1 à 60 en tranches et en chapitres.
 --
--- Tranches tirées de la base de quêtes de Forever (moitié centrale des niveaux de quêtes de chaque zone) :
---   1. Départ (1-12), propre à la zone de départ : nain et gnome à Dun Morogh, orc et troll à Durotar, Zéphras pour les
---      Skyborne ;
---   2. Liaison (12-22), propre à la race : Marche de l'Ouest (humain), Loch Modan (nain, gnome), Sombrivage (elfe de la
---      nuit), les Tarides (orc, troll, tauren), Forêt des Pins argentés (mort-vivant) ;
---   3 à 6. Parties communes à la faction, de dix niveaux (20-30, 30-40, 40-50, 50-60).
--- Chaque partie finit dans une capitale, au niveau d'un jalon de classe (12, 22, 30, 40, 50) : les détours de classe se
--- font à la jointure. Une route enregistrée reçoit sa partie (`A.PartieDe`), qui la nomme (« Partie 3 · … ») ; dans
--- TaverneRoutes, chaque route proposée mène à la partie suivante qui convient au personnage (`TT:Enchainer`), même jouée
--- par un autre personnage.
+-- Cinq tranches par faction (1-20, 20-30, 30-40, 40-50, 50-60), et dans chacune de courts chapitres, coupés dans les
+-- routes jouées là où la zone principale change pour de bon : « 14-15 Marche de l'Ouest », « 27-29 Les Paluns/Contreforts
+-- de Hautebrande », « 34-35 Vallée de Strangleronce I ». Un aller-retour de quelques étapes ne coupe pas ; une étape en
+-- capitale reste avec la zone qu'elle termine. Rien n'est recopié d'un autre guide : les chapitres sont ceux de la route.
+--
+-- Races servies, chapitre par chapitre : une route qui commence dans une zone de départ donne aux races qui y démarrent
+-- les chapitres finis au niveau 14 au plus (« 11-12 Forêt d'Elwynn (Nain/Gnome) ») ; tous les autres servent toute la
+-- faction, Skyborne compris. Un humain fait donc ses chapitres d'Elwynn, puis rejoint la route d'un nain à « 14-15 Marche
+-- de l'Ouest ».
+--
+-- Dans TaverneRoutes, chaque chapitre est une route (copie adaptée à la classe et à la race du personnage), enchaînée au
+-- chapitre suivant de la même route, puis au chapitre d'une autre route qui commence là où elle finit (`TT:Enchainer`).
 
 local _, TT = ...
 local A = TT.Adaptation
@@ -17,248 +19,396 @@ local A = TT.Adaptation
 local P = {}
 TT.Parties = P
 
-P.BORNES = { 12, 21, 30, 40, 50, 60 } -- niveau maximal de chaque partie (une route qui le dépasse déborde sur la suivante)
+P.TRANCHES = { { 1, 20 }, { 20, 30 }, { 30, 40 }, { 40, 50 }, { 50, 60 } }
+P.FIN_RACE = 14       -- chapitres propres à la race : finis à ce niveau au plus, dans une route partie d'une zone de départ
+P.MIN_ETAPES = 4      -- une zone traversée en moins d'étapes situées ne fait pas un chapitre
+P.CAPITALES = { [1453] = true, [1455] = true, [1457] = true, [1454] = true, [1456] = true, [1458] = true }
+local ZEPHRAS = 2521
 
-P.PLAN = {
-    Alliance = {
-        { nom = "Départ", min = 1, max = 12, cartes = { 1429, 1426, 1438, 2521 }, capitale = "Hurlevent, Forgefer ou Darnassus" },
-        { nom = "Liaison", min = 12, max = 22, cartes = { 1436, 1432, 1439 }, capitale = "Hurlevent ou Forgefer" },
-        { nom = "Commune 20-30", min = 20, max = 30, cartes = { 1433, 1442, 1431, 1440, 1437 }, capitale = "Hurlevent" },
-        { nom = "Commune 30-40", min = 30, max = 40, cartes = { 1424, 1443, 1417, 1445, 1418, 1441 }, capitale = "Hurlevent ou Forgefer" },
-        { nom = "Commune 40-50", min = 40, max = 50, cartes = { 2548, 2652, 1434, 1444, 1425, 1435, 1427 }, capitale = "Forgefer" },
-        { nom = "Commune 50-60", min = 50, max = 60, cartes = { 1449, 1446, 1419, 1447, 1448, 1422, 1428, 2482, 1452, 1451, 1423, 1450 } },
-    },
-    Horde = {
-        { nom = "Départ", min = 1, max = 12, cartes = { 1411, 1412, 1420, 2521 }, capitale = "Orgrimmar, Les Pitons-du-Tonnerre ou Fossoyeuse" },
-        { nom = "Liaison", min = 12, max = 22, cartes = { 1413, 1421 }, capitale = "Orgrimmar ou Fossoyeuse" },
-        { nom = "Commune 20-30", min = 20, max = 30, cartes = { 1442, 1440, 1424, 1431 }, capitale = "Orgrimmar" },
-        { nom = "Commune 30-40", min = 30, max = 40, cartes = { 1441, 1443, 1417, 1445, 1418 }, capitale = "Orgrimmar ou Fossoyeuse" },
-        { nom = "Commune 40-50", min = 40, max = 50, cartes = { 2548, 2652, 1434, 1444, 1425, 1435, 1427 }, capitale = "Orgrimmar" },
-        { nom = "Commune 50-60", min = 50, max = 60, cartes = { 1449, 1446, 1419, 1447, 1448, 1422, 1428, 2482, 1452, 1451, 1423, 1450 } },
-    },
-}
-
--- Zone de liaison de chaque race (partie 2) : celle qui prolonge sa zone de départ
-P.LIAISON = { Human = 1436, Dwarf = 1432, Gnome = 1432, NightElf = 1439, Orc = 1413, Troll = 1413, Tauren = 1413, Scourge = 1421 }
-
-local function Faction(g)
-    return (g and (g.faction or (A and A.FACTION_RACE[g.race or ""]))) or nil
-end
+local NOMS_RACES = A and A.NOMS_RACES or {}
 
 local function Dans(liste, x)
     for _, v in ipairs(liste or {}) do if v == x then return true end end
     return false
 end
 
---- Rang de la partie d'après le niveau seul
-function P.RangNiveau(niveau)
-    for k, borne in ipairs(P.BORNES) do if (niveau or 1) <= borne then return k end end
-    return #P.BORNES
+local function Faction(g)
+    return (g and (g.faction or (A and A.FACTION_RACE[g.race or ""]))) or nil
 end
 
---- Partie où l'on est : carte et niveau du personnage (pour l'annonce au démarrage)
-function P.PartiePour(faction, carte, niveau)
-    local plan = P.PLAN[faction or ""]
-    if not plan then return nil end
-    local parNiveau = P.RangNiveau(niveau)
-    -- une carte de départ ne vaut qu'à un niveau de départ ; ailleurs, la carte tranche entre deux parties voisines
-    for k = math.max(1, parNiveau - 1), math.min(#plan, parNiveau + 1) do
-        if Dans(plan[k].cartes, carte) and (k > 1 or (niveau or 1) <= A.NIVEAU_DEPART) then return k, plan[k] end
+local function NomCarte(m)
+    return (TT.NomCarte and TT.NomCarte(m)) or (m and ("carte " .. m)) or "?"
+end
+
+--- Tranche d'un niveau de début (1 à 5)
+function P.Tranche(niveau)
+    for k, t in ipairs(P.TRANCHES) do if (niveau or 1) < t[2] then return k end end
+    return #P.TRANCHES
+end
+
+local function PremiereCarte(g)
+    for _, st in ipairs(g.steps or {}) do if st.map then return st.map end end
+end
+
+--- La route part-elle d'une zone de départ (ou de Zéphras), à un niveau de départ ?
+local function PartDeDepart(g)
+    local m = PremiereCarte(g)
+    return ((A and A.ZONES_DEPART[m or 0]) or m == ZEPHRAS) and (g.minLevel or 1) <= (A and A.NIVEAU_DEPART or 12)
+end
+
+local function RacesDepart(g)
+    local m = PremiereCarte(g)
+    if m == ZEPHRAS or not (A and A.BITS_RACES[g.race or ""]) then return { "Skyborne", g.race } end
+    local out, vu = {}, {}
+    for _, r in ipairs(A.ZONES_DEPART[m] or {}) do
+        if A.FACTION_RACE[r] == A.FACTION_RACE[g.race] then out[#out + 1] = r; vu[r] = true end
     end
-    return parNiveau, plan[parNiveau]
+    if not vu[g.race] then out[#out + 1] = g.race end
+    return out
 end
 
---- Parties couvertes par une route : rang de début et rang de fin (nil hors faction connue)
-function P.PartieDe(g)
-    local faction = Faction(g)
-    local plan = P.PLAN[faction or ""]
-    if not (plan and g) then return nil end
-    local debut
-    local premiere
-    for _, st in ipairs(g.steps or {}) do if st.map then premiere = st.map break end end
-    if Dans(plan[1].cartes, premiere) and (g.minLevel or 1) <= A.NIVEAU_DEPART then
-        debut = 1 -- zone de départ ou île de Zéphras, à un niveau de départ
-    else
-        -- les premières étapes situées décident, sinon le niveau de début
-        local votes, vus = {}, 0
-        for _, st in ipairs(g.steps or {}) do
-            if st.map then
-                for k, part in ipairs(plan) do
-                    if k > 1 and Dans(part.cartes, st.map) then votes[k] = (votes[k] or 0) + 1 end
-                end
-                vus = vus + 1
-                if vus >= 12 then break end
+local function RacesFaction(g)
+    local out = {}
+    for _, r in ipairs((A and A.FACTIONS[Faction(g) or ""]) or { g.race }) do out[#out + 1] = r end
+    out[#out + 1] = "Skyborne"
+    return out
+end
+
+--- Chapitres d'une route : { i, j (rangs des étapes), debut, fin (niveaux), cartes = { [carte] = étapes }, principale,
+--- nom, races, propreRace, tranche }
+function P.Chapitres(g)
+    local steps = g.steps or {}
+    if #steps == 0 then return {} end
+    -- niveau atteint avant chaque étape (les étapes « niveau » le font monter)
+    local niv, cur = {}, g.minLevel or 1
+    for i, st in ipairs(steps) do
+        niv[i] = cur
+        if st.level and st.level > cur then cur = st.level end
+    end
+    local niveauFinal = math.max(cur, g.maxLevel or cur)
+    -- 1. suites d'étapes sur la même carte (capitale et étape sans carte restent avec la suite en cours)
+    local suites, courante = {}, nil
+    for i, st in ipairs(steps) do
+        local m = st.map
+        if m and not P.CAPITALES[m] then
+            if courante and courante.carte == m then
+                courante.j, courante.cartes[m] = i, courante.cartes[m] + 1
+            else
+                courante = { carte = m, i = courante and courante.j + 1 or 1, j = i, cartes = { [m] = 1 } }
+                suites[#suites + 1] = courante
+            end
+        elseif courante then
+            courante.j = i
+        end
+    end
+    if #suites == 0 then suites[1] = { carte = PremiereCarte(g), i = 1, j = #steps, cartes = {} } end
+    suites[1].i, suites[#suites].j = 1, #steps
+    local function poids(c) local n = 0 for _, v in pairs(c.cartes) do n = n + v end return n end
+    local function principale(c)
+        local best, n = c.carte, -1
+        for m, v in pairs(c.cartes) do if v > n or (v == n and m == c.carte) then best, n = m, v end end
+        return best
+    end
+    local function fondre(a, b) -- b dans a
+        a.i, a.j = math.min(a.i, b.i), math.max(a.j, b.j)
+        for m, v in pairs(b.cartes) do a.cartes[m] = (a.cartes[m] or 0) + v end
+        a.carte = principale(a)
+    end
+    -- 2. une zone à peine traversée rejoint la précédente (ou la suivante au tout début) ; deux voisines de même zone
+    -- principale ne font qu'un chapitre
+    local change = true
+    while change and #suites > 1 do
+        change = false
+        for k, c in ipairs(suites) do
+            if poids(c) < P.MIN_ETAPES then
+                if k > 1 then fondre(suites[k - 1], c) else fondre(suites[2], c) end
+                table.remove(suites, k)
+                change = true
+                break
             end
         end
-        local parNiveau, meilleur, n = P.RangNiveau(g.minLevel), nil, 0
-        for k, v in pairs(votes) do
-            -- une carte partagée par deux parties (Hautebrande) se range près du niveau de la route
-            if math.abs(k - parNiveau) <= 1 and (v > n or (v == n and k == parNiveau)) then meilleur, n = k, v end
+        if not change then
+            for k = 2, #suites do
+                if suites[k].carte == suites[k - 1].carte then
+                    fondre(suites[k - 1], suites[k]); table.remove(suites, k); change = true
+                    break
+                end
+            end
         end
-        debut = meilleur or math.max(2, parNiveau)
     end
-    local fin = math.max(debut, P.RangNiveau(g.maxLevel or g.minLevel))
-    if debut == 1 and fin == 1 and (g.maxLevel or 1) > P.BORNES[1] then fin = 2 end
-    return debut, fin, plan[debut], plan[fin]
+    -- 3. niveaux, races, noms
+    local depart = PartDeDepart(g)
+    local racesDepart, racesFaction = RacesDepart(g), RacesFaction(g)
+    local premiere = PremiereCarte(g)
+    local chapitres = {}
+    for k, c in ipairs(suites) do
+        local debut = niv[c.i]
+        local fin = (k < #suites) and niv[suites[k + 1].i] or niveauFinal
+        if fin < debut then fin = debut end
+        local propre = depart and fin <= P.FIN_RACE
+        -- zones du nom : la principale, et la seconde si elle pèse au moins un quart
+        local triees = {}
+        for m, v in pairs(c.cartes) do triees[#triees + 1] = { m = m, v = v } end
+        table.sort(triees, function(a, b) if a.v ~= b.v then return a.v > b.v end return a.m < b.m end)
+        local zones = { NomCarte(c.carte) }
+        if triees[2] and triees[2].v * 4 >= (triees[1] and triees[1].v or 0) then
+            local second = triees[1].m == c.carte and triees[2].m or triees[1].m
+            zones[2] = NomCarte(second)
+        end
+        chapitres[#chapitres + 1] = {
+            i = c.i, j = c.j, debut = debut, fin = fin, cartes = c.cartes, principale = c.carte,
+            zone = table.concat(zones, "/"), propreRace = propre or nil,
+            races = propre and racesDepart or racesFaction, tranche = P.Tranche(debut),
+            horsDepart = (propre and c.carte ~= premiere) or nil,
+        }
+    end
+    -- une zone qui revient dans la même tranche : I, II, III
+    local vus = {}
+    for _, c in ipairs(chapitres) do
+        local cle = c.tranche .. "|" .. c.zone
+        vus[cle] = (vus[cle] or 0) + 1
+        c.rangZone = vus[cle]
+    end
+    local ROMAINS = { "I", "II", "III", "IV", "V", "VI" }
+    for _, c in ipairs(chapitres) do
+        local niveaux = (c.debut == c.fin) and tostring(c.debut) or (c.debut .. "-" .. c.fin)
+        local nom = niveaux .. " " .. c.zone
+        if vus[c.tranche .. "|" .. c.zone] > 1 then nom = nom .. " " .. (ROMAINS[c.rangZone] or c.rangZone) end
+        if c.horsDepart then
+            local r = {}
+            for _, x in ipairs(c.races) do if x ~= "Skyborne" then r[#r + 1] = NOMS_RACES[x] or x end end
+            if #r > 0 then nom = nom .. " (" .. table.concat(r, "/") .. ")" end
+        end
+        c.nom = nom
+    end
+    return chapitres
 end
 
---- Préfixe du nom : « Partie 3 · » ou « Parties 1-2 · »
-function P.Prefixe(g)
-    local debut, fin = P.PartieDe(g)
-    if not debut then return "" end
-    if fin and fin > debut then return ("Parties %d-%d · "):format(debut, fin) end
-    return ("Partie %d · "):format(debut)
+--- Les chapitres d'une route, prêts pour TaverneRoutes : une route par chapitre, suivante enchaînée
+function P.GuidesChapitres(g)
+    local chapitres = P.Chapitres(g)
+    local out = {}
+    for k, c in ipairs(chapitres) do
+        local steps = {}
+        for i = c.i, c.j do steps[#steps + 1] = g.steps[i] end
+        out[k] = {
+            id = g.id .. "-ch" .. k, name = c.nom, nomBase = c.nom,
+            race = g.race, raceNom = g.raceNom, classe = g.classe, classeNom = g.classeNom, faction = g.faction,
+            minLevel = c.debut, maxLevel = c.fin, debut = g.debut, startedAt = g.startedAt, prive = g.prive,
+            steps = steps, quests = g.quests, notes = g.notes, racesFixees = c.races,
+            chapitre = { base = g.id, rang = k, total = #chapitres, i = c.i, j = c.j, tranche = c.tranche,
+                nom = c.nom, propreRace = c.propreRace, dernier = (k == #chapitres) or nil },
+            next = (k < #chapitres) and (g.id .. "-ch" .. (k + 1)) or nil,
+        }
+    end
+    return out
 end
 
-local function RacesDe(g)
-    return g.races or (A and A.Races and A.Races(g)) or {}
+--- Enregistre les chapitres d'une route dans TaverneRoutes (à la place de la route entière)
+function TT:EnregistrerChapitres(g, kind)
+    local PK = _G.TaverneRoutes
+    if not (PK and PK.RegisterGuide) then return false end
+    self.chapitresDe = self.chapitresDe or {}
+    local avant = self.chapitresDe[g.id] or {}
+    local liste = {}
+    for _, cg in ipairs(P.GuidesChapitres(g)) do
+        local reg = self.Adaptation and self.Adaptation.PourPersonnage(cg, PK) or cg
+        reg.chapitre, reg.racesFixees = cg.chapitre, cg.racesFixees
+        if reg.next == nil then reg.next = cg.next end
+        reg.kind = kind
+        local ok = pcall(PK.RegisterGuide, PK, reg)
+        if ok then
+            liste[#liste + 1] = { id = reg.id, i = cg.chapitre.i, j = cg.chapitre.j }
+            if PK.currentGuide and PK.currentGuide.id == reg.id then PK.currentGuide = reg end
+        end
+    end
+    self.chapitresDe[g.id] = liste
+    local garde = {}
+    for _, c in ipairs(liste) do garde[c.id] = true end
+    for _, c in ipairs(avant) do if not garde[c.id] then self:UnregisterGuide(c.id) end end
+    -- la route entière n'est plus proposée : ses chapitres la remplacent (un personnage qui la suivait passe au chapitre
+    -- où il en est)
+    local suivie = PK.char and PK.char.guideId == g.id
+    local enCours = PK.currentGuide and PK.currentGuide.id == g.id
+    local etape = PK.char and PK.char.stepIndex or 1
+    if PK.guides and PK.guides[g.id] then
+        local garder = self.chapitresDe[g.id]
+        self.chapitresDe[g.id] = nil
+        self:UnregisterGuide(g.id)
+        self.chapitresDe[g.id] = garder
+    end
+    if suivie and liste[1] then
+        local cid, n = self:ChapitreContenant(g.id, type(etape) == "number" and etape or 1)
+        PK.char.guideId, PK.char.stepIndex = cid, n
+        if enCours and PK.LoadGuide then pcall(PK.LoadGuide, PK, cid, n) end
+    end
+    return true
 end
 
---- Dans TaverneRoutes : chaque route TaverneTrace mène à la partie suivante qui convient au personnage connecté.
---- Une route qui a déjà sa suite (chaîne de séances) la garde. La suite choisie : la partie juste après la fin de la
---- route, ouverte à la race du personnage ; pour la liaison, celle de sa race d'abord ; puis l'ordre de TaverneRoutes
---- (même race et même classe d'abord, voir TT:Ordonner). Sans partie suivante enregistrée, la route reste la dernière.
+--- Chapitre qui contient l'étape n d'une route (pour charger une route à la bonne étape)
+function TT:ChapitreContenant(baseId, n)
+    local l = (self.chapitresDe or {})[baseId]
+    for _, c in ipairs(l or {}) do
+        if n >= c.i and n <= c.j then return c.id, n - c.i + 1 end
+    end
+    if l and l[1] then return l[1].id, 1 end
+end
+
+--- Dans TaverneRoutes : le dernier chapitre d'une route mène au chapitre d'une autre route qui commence là où il finit,
+--- ouvert à la race du personnage (un humain passe de « 5-12 Forêt d'Elwynn » à « 14-15 Marche de l'Ouest » de la route
+--- d'un nain). En cas d'égalité, l'ordre de TaverneRoutes : même race et même classe d'abord (TT:Ordonner).
 function TT:Enchainer()
     local PK = _G.TaverneRoutes
     if not (PK and PK.guides and PK.guideOrder) then return end
     local race = UnitRace and select(2, UnitRace("player"))
-    local candidates = {}
+    local chapitres = {}
     for _, id in ipairs(PK.guideOrder) do
         local g = PK.guides[id]
-        if type(id) == "string" and id:find("^trace%-") and g and g.kind ~= "partie" then
-            local debut, fin = P.PartieDe(g)
-            if debut then candidates[#candidates + 1] = { id = id, g = g, debut = debut, fin = fin } end
+        if type(id) == "string" and id:find("^trace%-") and g and g.chapitre and g.kind ~= "partie" then
+            chapitres[#chapitres + 1] = { id = id, g = g }
         end
     end
-    local function suite(c)
-        for rang = c.fin + 1, #P.BORNES do
-            local choix, repli
-            for _, d in ipairs(candidates) do
-                if d.id ~= c.id and d.debut == rang and (not race or Dans(RacesDe(d.g), race) or #RacesDe(d.g) == 0) then
-                    local premiere
-                    for _, st in ipairs(d.g.steps or {}) do if st.map then premiere = st.map break end end
-                    if rang ~= 2 or not race or premiere == P.LIAISON[race] then choix = choix or d.id end
-                    repli = repli or d.id
+    local function ouvert(g)
+        local r = g.racesFixees or g.races
+        return not race or not r or #r == 0 or Dans(r, race)
+    end
+    for _, c in ipairs(chapitres) do
+        local g = c.g
+        if g.chapitre.dernier and (g.nextAuto or not (g.next and PK.guides[g.next])) then
+            local fin, meilleur, ecart = g.maxLevel or 1, nil, nil
+            for _, d in ipairs(chapitres) do
+                local h = d.g
+                if h.chapitre.base ~= g.chapitre.base and ouvert(h) and (h.minLevel or 1) > (g.minLevel or 1)
+                    and (h.minLevel or 1) >= fin - 2 and (h.minLevel or 1) <= fin + 3 then
+                    local e = math.abs((h.minLevel or 1) - fin)
+                    if not ecart or e < ecart then meilleur, ecart = d.id, e end
                 end
             end
-            if choix or repli then return choix or repli end
-        end
-    end
-    for _, c in ipairs(candidates) do
-        local g = c.g
-        if g.nextAuto or not (g.next and PK.guides[g.next]) then
-            local s = suite(c)
-            g.next, g.nextAuto = s, s and true or nil
+            g.next, g.nextAuto = meilleur, meilleur and true or nil
         end
     end
 end
 
---- À l'arrêt d'un enregistrement et au démarrage : quelle partie
-function TT:AnnoncerPartie(g)
-    local debut, fin, p1, p2 = P.PartieDe(g)
-    if not debut then return end
-    local texte = fin > debut and ("parties %d-%d (%s → %s)"):format(debut, fin, p1.nom, p2.nom) or ("partie %d (%s)"):format(debut, p1.nom)
-    self:Print(("Route rangée en %s du guide %s, sur 6."):format(texte, Faction(g)))
+--- Chemin du personnage : les chapitres dans l'ordre où TaverneRoutes les jouera (le plus bas ouvert à sa race, puis
+--- les suites)
+function P.Chemin(guides, ordre, race)
+    local depart
+    for _, id in ipairs(ordre or {}) do
+        local g = guides[id]
+        if type(id) == "string" and id:find("^trace%-") and g and g.chapitre and g.kind ~= "partie" then
+            local r = g.racesFixees or g.races
+            if not race or not r or Dans(r, race) then
+                if not depart or (g.minLevel or 1) < (depart.minLevel or 1) then depart = g end
+            end
+        end
+    end
+    local chemin, vu, g = {}, {}, depart
+    while g and not vu[g.id] and #chemin < 300 do
+        vu[g.id] = true
+        chemin[#chemin + 1] = g
+        g = g.next and guides[g.next]
+    end
+    return chemin
 end
+
+---------------------------------------------------------------------------
+-- Annonces, couverture et feuille de route
+---------------------------------------------------------------------------
 
 function TT:AnnoncerPartieEnCours()
-    local faction = UnitFactionGroup and UnitFactionGroup("player")
-    local carte = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
-    local k, part = P.PartiePour(faction, carte, UnitLevel and UnitLevel("player"))
-    if not k then return end
-    local fin = part.capitale and (", jusqu'à " .. part.capitale) or ""
-    self:Print(("Tu enregistres la partie %d du guide %s : %s, niveaux %d à %d%s."):format(k, faction, part.nom, part.min, part.max, fin))
+    local niveau = UnitLevel and UnitLevel("player") or 1
+    local t = P.TRANCHES[P.Tranche(niveau)]
+    self:Print(("Tranche %d-%d du guide. Les chapitres se découpent seuls à chaque changement de zone : joue, puis /trace stop en fin de séance."):format(t[1], t[2]))
 end
 
---- Couverture partie par partie : quelles parties ont au moins une route (et, pour départ et liaison, quelles races)
+function TT:AnnoncerPartie(g)
+    local ch = P.Chapitres(g)
+    if #ch == 0 then return end
+    local noms = {}
+    for k = 1, math.min(#ch, 8) do noms[#noms + 1] = ch[k].nom end
+    self:Print(("Route découpée en %d chapitre(s) : %s%s"):format(#ch, table.concat(noms, " · "), #ch > 8 and " …" or ""))
+end
+
+--- Couverture par tranche : une tranche est faite quand chacun de ses niveaux est joué par un chapitre de la faction
 function P.Couverture(routes, faction)
-    local plan = P.PLAN[faction or ""]
-    if not plan then return nil end
-    local faites = {}
+    local niveaux = {}
     for _, g in pairs(routes or {}) do
         if Faction(g) == faction then
-            local debut, fin = P.PartieDe(g)
-            if debut then for k = debut, fin do faites[k] = true end end
-        end
-    end
-    local n = 0
-    for k = 1, #plan do if faites[k] then n = n + 1 end end
-    return { faites = faites, n = n, total = #plan }
-end
-
----------------------------------------------------------------------------
--- Feuille de route : une ligne par partie, avec la meilleure route enregistrée pour le personnage connecté
----------------------------------------------------------------------------
-
-local NOMS_ZONES_DEPART_RACE = {
-    Human = "Forêt d'Elwynn", Dwarf = "Dun Morogh", Gnome = "Dun Morogh", NightElf = "Teldrassil",
-    Orc = "Durotar", Troll = "Durotar", Tauren = "Mulgore", Scourge = "Clairières de Tirisfal", Skyborne = "Île de Zéphras",
-}
-local NOMS_LIAISON = { [1436] = "Marche de l'Ouest", [1432] = "Loch Modan", [1439] = "Sombrivage", [1413] = "Les Tarides", [1421] = "Forêt des Pins argentés" }
-
---- Conseil pour une partie sans route
-function P.Conseil(k, race)
-    if k == 1 then return "à enregistrer : départ de " .. (NOMS_ZONES_DEPART_RACE[race or ""] or "ta zone de départ") end
-    if k == 2 then
-        local l = NOMS_LIAISON[P.LIAISON[race or ""] or 0]
-        return "à enregistrer : liaison " .. (l and ("par " .. l) or "de ta race")
-    end
-    return "à enregistrer, de préférence avec un chasseur (route la plus simple à adapter)"
-end
-
---- Lignes de la feuille de route : { rang, partie, route, etat = "toi" | "adaptee" | nil, conseil }
-function P.FeuilleDeRoute(routes, faction, race, classe)
-    local plan = P.PLAN[faction or ""]
-    if not plan then return {} end
-    local lignes = {}
-    for k, part in ipairs(plan) do
-        local meilleur, note
-        for _, g in pairs(routes or {}) do
-            local debut, fin = P.PartieDe(g)
-            if debut and Faction(g) == faction and debut <= k and k <= fin then
-                local races = RacesDe(g)
-                if not race or #races == 0 or Dans(races, race) then
-                    local premiere
-                    for _, st in ipairs(g.steps or {}) do if st.map then premiere = st.map break end end
-                    local n = (g.race == race and g.classe == classe) and 0 or (g.classe == classe) and 1 or (g.race == race) and 2 or 3
-                    if k == 2 and race and premiere ~= P.LIAISON[race] then n = n + 4 end -- la liaison de sa race d'abord
-                    local t = TT.DateRoute and TT.DateRoute(g) or 0
-                    if not meilleur or n < note or (n == note and t > (TT.DateRoute and TT.DateRoute(meilleur) or 0)) then
-                        meilleur, note = g, n
-                    end
-                end
+            for _, c in ipairs(P.Chapitres(g)) do
+                for l = c.debut, math.max(c.debut, c.fin - 1) do niveaux[l] = true end
             end
         end
-        lignes[#lignes + 1] = {
-            rang = k, partie = part, route = meilleur,
-            etat = meilleur and ((meilleur.race == race and meilleur.classe == classe) and "toi" or "adaptee") or nil,
-            conseil = not meilleur and P.Conseil(k, race) or nil,
-        }
+    end
+    local faites, n = {}, 0
+    for k, t in ipairs(P.TRANCHES) do
+        local tous = true
+        for l = t[1], t[2] - 1 do if not niveaux[l] then tous = false break end end
+        faites[k] = tous
+        if tous then n = n + 1 end
+    end
+    return { faites = faites, n = n, total = #P.TRANCHES, niveaux = niveaux }
+end
+
+-- noms des tranches (affichage de la couverture)
+P.PLAN = { Alliance = {}, Horde = {} }
+for _, f in ipairs({ "Alliance", "Horde" }) do
+    for _, t in ipairs(P.TRANCHES) do table.insert(P.PLAN[f], { nom = t[1] .. "-" .. t[2], min = t[1], max = t[2] }) end
+end
+
+--- Feuille de route du personnage connecté : les tranches, et dans chacune les chapitres de son chemin
+function P.FeuilleDeRoute(PK, race, classe)
+    local lignes = {}
+    for k, t in ipairs(P.TRANCHES) do lignes[k] = { tranche = t, chapitres = {} } end
+    if not (PK and PK.guides) then return lignes end
+    for _, g in ipairs(P.Chemin(PK.guides, PK.guideOrder, race)) do
+        local k = g.chapitre.tranche or P.Tranche(g.minLevel)
+        table.insert(lignes[k].chapitres, {
+            id = g.id, nom = g.chapitre.nom, guide = g,
+            etat = ((g.raceOrigine or g.race) == race and (g.classeOrigine or g.classe) == classe) and "toi" or "adaptee",
+        })
     end
     return lignes
 end
 
---- Charger la route d'une partie dans TaverneRoutes
-function TT:ChargerPartie(k)
-    local faction = UnitFactionGroup and UnitFactionGroup("player")
-    local race = UnitRace and select(2, UnitRace("player"))
-    local classe = UnitClass and select(2, UnitClass("player"))
-    local l = P.FeuilleDeRoute(self.db.routes, faction, race, classe)[tonumber(k) or 0]
-    if not l then self:Print("Partie inconnue : de 1 à 6.") return end
-    if not l.route then self:Print(("Partie %d : %s."):format(l.rang, l.conseil)) return end
-    self:LoadRoute(l.route.id)
+function TT:ChargerChapitre(id)
+    local PK = _G.TaverneRoutes
+    if not (PK and PK.LoadGuide and PK.guides and PK.guides[id]) then self:Print("Chapitre introuvable dans TaverneRoutes.") return end
+    local g = PK.guides[id]
+    local debut = 1
+    if g.adaptee and PK.FindResumeIndex then debut = PK:FindResumeIndex(g) or 1 end
+    if PK.char then PK.char.manualGuide = true end
+    PK:LoadGuide(id, debut)
+    self:Print("Chapitre chargé dans TaverneRoutes : " .. (g.name or id))
 end
 
---- /trace feuille : la feuille de route dans le chat (la fenêtre s'ouvre depuis « Mes routes »)
-function TT:FeuilleDansLeChat()
-    local faction = UnitFactionGroup and UnitFactionGroup("player")
+--- /trace partie <n> : le premier chapitre de la tranche n de ton chemin
+function TT:ChargerPartie(k)
     local race = UnitRace and select(2, UnitRace("player"))
     local classe = UnitClass and select(2, UnitClass("player"))
-    self:Print("Feuille de route " .. tostring(faction) .. " (/trace partie <n> pour charger) :")
-    for _, l in ipairs(P.FeuilleDeRoute(self.db.routes, faction, race, classe)) do
-        local p = l.partie
-        local t = l.route and ((l.route.name or l.route.id) .. (l.etat == "toi" and " — jouée par toi" or (" — jouée par " .. (TT.Personnage and TT.Personnage(l.route) or "un autre personnage"))))
-            or l.conseil
-        self:Print(("  %d. %s (%d-%d) : %s"):format(l.rang, p.nom, p.min, p.max, t))
+    local l = P.FeuilleDeRoute(_G.TaverneRoutes, race, classe)[tonumber(k) or 0]
+    if not l then self:Print("Tranche inconnue : de 1 (1-20) à 5 (50-60).") return end
+    if not l.chapitres[1] then
+        self:Print(("Tranche %d-%d : aucun chapitre enregistré pour ce personnage."):format(l.tranche[1], l.tranche[2]))
+        return
+    end
+    self:ChargerChapitre(l.chapitres[1].id)
+end
+
+function TT:FeuilleDansLeChat()
+    local race = UnitRace and select(2, UnitRace("player"))
+    local classe = UnitClass and select(2, UnitClass("player"))
+    self:Print("Feuille de route (/trace partie <n> charge la tranche n) :")
+    for k, l in ipairs(P.FeuilleDeRoute(_G.TaverneRoutes, race, classe)) do
+        local noms = {}
+        for _, c in ipairs(l.chapitres) do noms[#noms + 1] = c.nom end
+        self:Print(("  %d. %d-%d : %s"):format(k, l.tranche[1], l.tranche[2], #noms > 0 and table.concat(noms, " · ") or "à enregistrer"))
     end
 end
+
+--- Tranche de début et de fin d'une route
+function P.PartieDe(g)
+    local ch = P.Chapitres(g)
+    if #ch == 0 or not Faction(g) then return nil end
+    return ch[1].tranche, ch[#ch].tranche
+end
+function P.Prefixe() return "" end

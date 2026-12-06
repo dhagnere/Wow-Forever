@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.8.1"
+TT.version = "1.9.0"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /trace diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -353,7 +353,10 @@ local function NomCarte(map)
     return ok and info and info.name or nil
 end
 
+TT.NomCarte = NomCarte
+
 -- Zones traversées, dans l'ordre (d'après la carte de chaque étape)
+
 function TT.ZonesRoute(g)
     if type(g.zones) == "table" and #g.zones > 0 then return g.zones end
     local zones, vu = {}, {}
@@ -388,9 +391,7 @@ function TT.NomAuto(g)
     local a, b = g.minLevel, g.maxLevel
     local niv = (a and b and a ~= b) and (a .. "-" .. b) or tostring(a or b or "?")
     local partie = g.partie == "depart" and " · départ" or g.partie == "suite" and " · suite" or ""
-    -- rang dans le plan du guide (Parties.lua) : « Partie 3 · Les Carmines → Bois de la Pénombre · 20-27 »
-    local prefixe = TT.Parties and TT.Parties.Prefixe and TT.Parties.Prefixe(g) or ""
-    return prefixe .. lieu .. " · " .. niv .. partie
+    return lieu .. " · " .. niv .. partie
 end
 
 --- Personnage qui a joué la route : « Nain Chaman »
@@ -535,14 +536,21 @@ end
 function TT:RegisterGuide(guide)
     local PK = _G.TaverneRoutes
     if not (PK and PK.RegisterGuide) then return false end
-    -- la route de sa race, ou sa copie adaptée à la classe du personnage connecté (Adaptation.lua)
-    if self.Adaptation then guide = self.Adaptation.PourPersonnage(guide, PK) end
-    -- une partie d'une chaîne (départ, suites) reste chargeable, mais c'est la chaîne entière que TaverneRoutes propose
-    if self.db.grouper ~= false and type(guide.id) == "string" and not guide.groupe and guide ~= self.db.routes[guide.id] then
+    -- une séance d'une chaîne (départ, suites) reste chargeable, mais c'est la chaîne entière que TaverneRoutes propose
+    local partie = false
+    if self.db.grouper ~= false and type(guide.id) == "string" and not guide.groupe then
         local r0 = self.db.routes[guide.id]
         local routes = self.db.routes
-        if r0 and ((r0.suiteDe and routes[r0.suiteDe]) or (r0.next and routes[r0.next])) then guide.kind = "partie" end
+        if r0 and ((r0.suiteDe and routes[r0.suiteDe]) or (r0.next and routes[r0.next])) then partie = true end
     end
+    -- chapitres (Parties.lua) : TaverneRoutes reçoit un chapitre par zone traversée, à la place de la route entière
+    if not partie and self.db.chapitres ~= false and self.EnregistrerChapitres and type(guide.id) == "string"
+        and guide.id:find("^trace%-") then
+        return self:EnregistrerChapitres(guide)
+    end
+    -- la route de sa race, ou sa copie adaptée à la classe du personnage connecté (Adaptation.lua)
+    if self.Adaptation then guide = self.Adaptation.PourPersonnage(guide, PK) end
+    if partie then guide.kind = "partie" end
     local ok, err = pcall(PK.RegisterGuide, PK, guide)
     if ok and PK.currentGuide and PK.currentGuide.id == guide.id then PK.currentGuide = guide end
     if not ok then
@@ -648,6 +656,11 @@ end
 function TT:UnregisterGuide(id)
     local PK = _G.TaverneRoutes
     if not PK then return end
+    local ch = self.chapitresDe and self.chapitresDe[id]
+    if ch then
+        self.chapitresDe[id] = nil
+        for _, c in ipairs(ch) do self:UnregisterGuide(c.id) end
+    end
     if PK.guides then PK.guides[id] = nil end
     if PK.guideOrder then
         for i = #PK.guideOrder, 1, -1 do
@@ -1014,6 +1027,11 @@ function TT:LoadRoute(id)
             id = c.id
         end
     end
+    -- chapitres : celui qui contient l'étape visée
+    if self.chapitresDe and self.chapitresDe[id] then
+        local cid, n = self:ChapitreContenant(id, debut)
+        if cid then id, debut = cid, n end
+    end
     -- copie adaptée à une autre classe : ses étapes ne tombent plus aux mêmes rangs, la reprise de TaverneRoutes décide
     local reg = PK.guides and PK.guides[id]
     if reg and reg.adaptee and PK.FindResumeIndex then debut = PK:FindResumeIndex(reg) or debut end
@@ -1221,7 +1239,8 @@ local function helpLines()
         "/trace vider — effacer toutes les routes et leurs journaux (puis /trace vider confirmer)",
         "/trace classes [n°] — ce que la route donne aux autres classes et aux autres races (quêtes ajoutées / retirées)",
         "/trace couverture [alliance|horde] — races, niveaux et classes couverts par tes routes, et quoi enregistrer ensuite",
-        "/trace feuille — feuille de route : les six parties du guide et la meilleure route pour ce personnage ; /trace partie <n> la charge",
+        "/trace feuille — feuille de route : les cinq tranches du guide et leurs chapitres pour ce personnage ; /trace partie <n> charge la tranche n",
+        "/trace chapitres oui|non — TaverneRoutes reçoit un chapitre par zone (par défaut) ou la route entière",
         "/trace quetes — quêtes de classe de Forever apprises en jeu (absentes de la base de TaverneRoutes)",
         "/trace grouper oui|non — lire une route en plusieurs parties d'un seul tenant dans TaverneRoutes",
         "/trace rassembler 1 2 3 — rassembler plusieurs routes d'un même personnage en une seule (ou les cocher dans « Mes routes »)",
@@ -1300,6 +1319,11 @@ SlashCmdList.TAVERNETRACE = function(input)
         if TT.OuvrirFeuille then TT:OuvrirFeuille() else TT:FeuilleDansLeChat() end
     elseif cmd == "partie" then
         TT:ChargerPartie(arg)
+    elseif cmd == "chapitres" then
+        local a = (arg or ""):lower()
+        if a == "non" or a == "off" then TT.db.chapitres = false elseif a == "oui" or a == "on" then TT.db.chapitres = nil end
+        TT:RechainerEtNommer()
+        TT:Print(TT.db.chapitres == false and "TaverneRoutes reçoit les routes entières." or "TaverneRoutes reçoit un chapitre par zone traversée.")
     elseif cmd == "grouper" then
         if arg == "non" or arg == "off" then TT.db.grouper = false else TT.db.grouper = nil end
         TT:ReproposerTout()
