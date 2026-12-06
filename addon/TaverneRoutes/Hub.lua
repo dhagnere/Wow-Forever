@@ -800,7 +800,7 @@ local function buildSettingsBody(p)
     -- habillage des fenêtres (appliqué au rechargement)
     p.skinBtns = {}
     for i, sk in ipairs(S.SKINS) do
-        local b = S.Button(p, sk.label(), 170, function() run("habillage " .. sk.id); p:Refresh() end)
+        local b = S.Button(p, sk.label(), 128, function() run("habillage " .. sk.id); p:Refresh() end)
         if i == 1 then b:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -(y + 16)) else b:SetPoint("LEFT", p.skinBtns[i - 1], "RIGHT", 4, 0) end
         b.skinId = sk.id
         p.skinBtns[i] = b
@@ -887,7 +887,7 @@ local function buildSettingsBody(p)
         for _, sl in ipairs(self.sliders) do sl.box:Refresh() end
         self.role:SetLabel(LF("Rôle : %s", L(PK.ROLE_FR[PK:GetMyRole()] or "?")))
         local mark = S.Mark
-        local wantSkin = (PK.db.ui.skin == "moderne") and "moderne" or "journal"
+        local wantSkin = (PK.db.ui.skin == "moderne" or PK.db.ui.skin == "journal") and PK.db.ui.skin or "pro"
         for _, b in ipairs(self.skinBtns) do mark(b, b.skinId == wantSkin) end
         self.skinReload:SetShown(wantSkin ~= S.SkinId())
         local style = PK:GetArrowStyle().id

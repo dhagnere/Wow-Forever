@@ -217,8 +217,9 @@ function PK:LayoutCommand(cmd, arg, silent)
         end
         self.db.arrow.style = arg
     elseif cmd == "habillage" or cmd == "skin" then
-        if arg ~= "journal" and arg ~= "moderne" then
-            self:Print(L("Habillages : journal (style WoW), moderne (plat)."))
+        if arg == "epure" or arg == "épuré" then arg = "pro" end
+        if arg ~= "journal" and arg ~= "moderne" and arg ~= "pro" then
+            self:Print(L("Habillages : pro (épuré, noir transparent), journal (style WoW), moderne (plat)."))
             return true
         end
         self.db.ui.skin = arg

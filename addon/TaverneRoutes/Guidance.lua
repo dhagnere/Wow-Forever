@@ -169,17 +169,25 @@ function PK:BuildStepView(step, index)
         act("hearth", "hearth", npc and LF("Lier la pierre de foyer : %s", npc) or L("Lier la pierre de foyer"))
     elseif step.hearth then
         act("hearth", "hearth", L("Utiliser la pierre de foyer"))
-    elseif step.turnin and step.accept then
-        act("turnin", "turnin", npc and LF("Rendre et reprendre : %s", npc) or L("Rendre et reprendre : PNJ"))
-    elseif step.turnin then
-        act("turnin", "turnin", npc and LF("Rendre à %s", npc) or L("Rendre à ce PNJ"))
-    elseif step.accept then
-        n = #step.accept
-        if n > 1 then
-            act("accept", "accept", npc and LF("Prendre %d quêtes chez %s", n, npc) or LF("Prendre %d quêtes chez ce PNJ", n))
+    elseif step.turnin or step.accept then
+        -- une ligne par quête, nommée comme dans l'onglet Quêtes (1.6.0) : « Rendre : Menace intérieure »,
+        -- « Prendre : Kobolds… » ; le PNJ passe sur la ligne du lieu (v.npc)
+        local function liste(x) return type(x) == "table" and x or (x and { x } or {}) end
+        local rendre, prendre = liste(step.turnin), liste(step.accept)
+        v.lignes = {}
+        for _, q in ipairs(rendre) do v.lignes[#v.lignes + 1] = { kind = "turnin", icon = ICON.turnin, text = LF("Rendre : %s", self:GetQuestName(q)) } end
+        for _, q in ipairs(prendre) do v.lignes[#v.lignes + 1] = { kind = "accept", icon = ICON.accept, text = LF("Prendre : %s", self:GetQuestName(q)) } end
+        v.npc = npc
+        local premier = #rendre > 0 and "turnin" or "accept"
+        if #v.lignes == 0 then
+            act(premier, premier, npc and LF("Parler à %s", npc) or L("Parler à ce PNJ"))
         else
-            act("accept", "accept", npc and LF("Prendre chez %s", npc) or L("Prendre chez ce PNJ"))
+            local textes = {}
+            for _, l in ipairs(v.lignes) do textes[#textes + 1] = l.text end
+            act(premier, premier, table.concat(textes, " · "))
+            if #v.lignes == 1 then v.lignes = nil end
         end
+        n = #prendre
     elseif step.block and step.dungeon then
         act("fight", "group", LF("Donjon : %s", self:DungeonName(step.dungeon)))
     elseif step.complete then

@@ -329,24 +329,40 @@ local function fillStep(step, index, compact)
     local v = PK:BuildStepView(step, index)
     local w = inner()
     local col = KIND_COLOR[v.kind or "go"] or C.gold
+    if S.Pro() and col == C.gold then col = C.accent end
     local y = 0
 
     -- carte
     local hero = frame.hero
     hero.stripe:SetColorTexture(col[1], col[2], col[3], 1)
     setIcon(hero.icon, v.icon or PK.ICONS.go)
-    frame.action:SetTextColor(col[1], col[2], col[3])
+    local titre = S.Pro() and C.text or col
+    frame.action:SetTextColor(titre[1], titre[2], titre[3])
     frame.action:SetWidth(w - 50)
-    frame.action:SetText(v.actionText or v.action or "")
+    if v.lignes then
+        -- rendre puis prendre chez le même PNJ : une ligne par quête, chacune avec son icône
+        local t = {}
+        for _, l in ipairs(v.lignes) do t[#t + 1] = "|T" .. l.icon .. ":16|t " .. l.text end
+        frame.action:SetText(table.concat(t, "\n"))
+        hero.icon:Hide()
+        frame.action:SetPoint("TOPLEFT", 14, -9)
+        frame.action:SetWidth(w - 24)
+    else
+        hero.icon:Show()
+        frame.action:SetPoint("TOPLEFT", 40, -9)
+        frame.action:SetText(v.actionText or v.action or "")
+    end
     local ah = frame.action:GetStringHeight()
     local hh = 9 + math.max(ah, 20)
+    local gauche = v.lignes and 14 or 40
     if v.whereZone then
         local dist = v.dist and string.format("  ·  %d m", math.floor(v.dist)) or ""
         local zone = (v.whereZone ~= "" and (v.whereZone .. "  ") or "")
-        frame.where:SetText(string.format("%s%.0f, %.0f%s", zone, v.whereX, v.whereY, dist))
+        local qui = v.npc and (v.npc .. "  ·  ") or ""
+        frame.where:SetText(string.format("%s%s%.0f, %.0f%s", qui, zone, v.whereX, v.whereY, dist))
         frame.where:ClearAllPoints()
-        frame.where:SetPoint("TOPLEFT", hero, "TOPLEFT", 40, -(hh + 2))
-        frame.where:SetWidth(w - 50)
+        frame.where:SetPoint("TOPLEFT", hero, "TOPLEFT", gauche, -(hh + 2))
+        frame.where:SetWidth(w - gauche - 10)
         frame.where:Show()
         hh = hh + 2 + frame.where:GetStringHeight()
     else
@@ -468,6 +484,8 @@ local function emptyState(title, msg, btnText, btnCmd)
     local hero = frame.hero
     hero.stripe:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 1)
     setIcon(hero.icon, PK.ICONS.map)
+    hero.icon:Show()
+    frame.action:SetPoint("TOPLEFT", 40, -9)
     frame.action:SetTextColor(C.text[1], C.text[2], C.text[3])
     frame.action:SetWidth(w - 50)
     frame.action:SetText(title)

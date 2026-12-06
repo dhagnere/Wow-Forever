@@ -2,7 +2,7 @@
 local ADDON, PK = ...
 TaverneRoutes = PK -- global, pour le debug (/dump TaverneRoutes) et les packs de guides externes
 
-PK.version = "1.5.6"
+PK.version = "1.6.0"
 PK.guides = {}
 PK.guideOrder = {}
 
@@ -281,7 +281,7 @@ local function helpSections()
             L("/tr trackerbg    - fond du suivi : toujours visible / seulement au survol"),
             L("/tr trackerwidth 300 - largeur du suivi quand il est détaché"),
             L("/tr font         - police moderne (Arial Narrow) ou classique (Friz)"),
-            L("/tr habillage journal|moderne - style des fenêtres (journal WoW ou plat), après /reload"),
+            L("/tr habillage pro|journal|moderne - style des fenêtres (épuré, journal WoW ou plat), après /reload"),
             L("/tr minimap      - afficher / masquer le bouton de la minimap"),
             L("/tr lock         - verrouiller / déverrouiller les fenêtres"),
             L("/tr resetlayout  - remettre tailles et positions par défaut"),

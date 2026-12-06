@@ -21,6 +21,7 @@ S.BG_THEMES = {
 
 function S.BgTheme()
     local want = PK.db and PK.db.ui and PK.db.ui.bgColor
+    if not want and S.Pro and S.Pro() then want = "noir" end
     if not want and S.Journal and S.Journal() then want = "cuir" end
     for _, t in ipairs(S.BG_THEMES) do if t.id == want then return t end end
     return S.BG_THEMES[1]
@@ -29,6 +30,7 @@ end
 -- opacité des fonds choisie (0 = transparent, 1 = opaque)
 function S.BgAlpha()
     local a = PK.db and PK.db.ui and PK.db.ui.bgAlpha
+    if type(a) ~= "number" and S.Pro and S.Pro() then return 0.78 end -- épuré : verre noir transparent
     return type(a) == "number" and math.max(0, math.min(1, a)) or 1
 end
 
@@ -55,14 +57,31 @@ local C = S.C
 -- Habillage : « journal » (style officiel WoW : pierre, bordures dorées, police Friz, boutons Blizzard)
 -- ou « moderne » (panneaux plats). Choisi au chargement ; un changement demande /reload.
 S.SKINS = {
+    { id = "pro", label = function() return PK.L("Épuré (noir transparent)") end },
     { id = "journal", label = function() return PK.L("Journal (style WoW)") end },
     { id = "moderne", label = function() return PK.L("Moderne (plat)") end },
 }
+-- « pro » (1.6.0, par défaut) : verre noir transparent, filets neutres, police Inter (OFL), sans ornement d'enseigne
 function S.SkinId()
     local want = PK.db and PK.db.ui and PK.db.ui.skin
-    return want == "moderne" and "moderne" or "journal"
+    if want == "moderne" or want == "journal" then return want end
+    return "pro"
 end
 function S.Journal() return S.SkinId() == "journal" end
+function S.Pro() return S.SkinId() == "pro" end
+
+local PRO = {
+    bg      = { 0.02, 0.02, 0.025, 0.78 },
+    head    = { 0, 0, 0, 0.30 },
+    card    = { 1, 1, 1, 0.045 },
+    hover   = { 1, 1, 1, 0.07 },
+    border  = { 1, 1, 1, 0.10 },
+    text    = { 0.93, 0.94, 0.96 },
+    muted   = { 0.66, 0.68, 0.73 },
+    faint   = { 0.48, 0.50, 0.55 },
+    accent  = { 0.96, 0.73, 0.32 },
+    gold    = { 0.98, 0.95, 0.88 },
+}
 
 local JOURNAL = {
     bg      = { 0.015, 0.015, 0.02, 0.90 },
@@ -86,8 +105,9 @@ S.PARCHMENT = "Interface\\QuestFrame\\QuestBG"
 function S.ApplySkin()
     if S.applied then return end
     S.applied = true
-    if not S.Journal() then return end
-    for k, v in pairs(JOURNAL) do
+    local palette = (S.Pro() and PRO) or (S.Journal() and JOURNAL) or nil
+    if not palette then return end
+    for k, v in pairs(palette) do
         local c = C[k]
         if c then for i = 1, 4 do c[i] = v[i] end end
     end
@@ -99,6 +119,8 @@ function S.Color(c, text) return S.Hex(c) .. tostring(text) .. "|r" end
 -- Polices : Arial Narrow (moderne, compacte) ou Friz (classique), taille de base réglable
 S.FONT_MODERN = "Fonts\\ARIALN.TTF"
 S.FONT_CLASSIC = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
+S.FONT_PRO = "Interface\\AddOns\\TaverneRoutes\\Media\\Inter-Regular.ttf"
+S.FONT_PRO_BOLD = "Interface\\AddOns\\TaverneRoutes\\Media\\Inter-SemiBold.ttf"
 local fonts = {}
 local SIZES = { title = 3, body = 0, small = -2, tiny = -3, big = 5, label = -3 }
 for key in pairs(SIZES) do fonts[key] = CreateFont and CreateFont("TaverneRoutesFont_" .. key) end
@@ -111,6 +133,7 @@ function S.FontFile(kind)
     local db = PK.db and PK.db.ui
     if db and db.font == "classic" then return S.FONT_CLASSIC end
     if db and db.font == "modern" then return S.FONT_MODERN end
+    if S.Pro() then return (kind and TITLE_KINDS[kind]) and S.FONT_PRO_BOLD or S.FONT_PRO end
     if S.Journal() and (kind == nil or TITLE_KINDS[kind]) then return S.FONT_CLASSIC end
     return S.FONT_MODERN
 end
@@ -120,10 +143,13 @@ function S.ApplyFonts()
     for key, delta in pairs(SIZES) do
         local f = fonts[key]
         local file = S.FontFile(key)
-        -- Arial Narrow est plus petit à taille égale : +1
-        local bump = file == S.FONT_MODERN and 1 or 0
+        -- Arial Narrow est plus petit à taille égale : +1 ; Inter plus grand : -1
+        local bump = (file == S.FONT_MODERN and 1) or ((file == S.FONT_PRO or file == S.FONT_PRO_BOLD) and -1) or 0
         if f and f.SetFont then
-            f:SetFont(file, base + delta + bump, "")
+            pcall(f.SetFont, f, file, base + delta + bump, "")
+            if file ~= S.FONT_MODERN and not f:GetFont() then
+                f:SetFont(S.FONT_MODERN, base + delta + 1, "") -- police absente (fichier manquant) : Arial Narrow
+            end
             f:SetShadowOffset(1, -1)
             f:SetShadowColor(0, 0, 0, 0.9)
             f:SetJustifyH("LEFT")                      -- CreateFont centre par défaut

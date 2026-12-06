@@ -138,4 +138,32 @@ return table.concat(out, "|")`);
       "false,true",
     ]);
   });
+
+  it("sépare rendre et prendre, une ligne par quête nommée comme dans l'onglet Quêtes, le PNJ à part", () => {
+    const r = executer(`
+C_Timer = { After = function() end }
+CreateFrame = function() return { RegisterEvent = function() end, SetScript = function() end } end
+local vide = function() return nil end
+PK = setmetatable({ L = function(s) return s end, LF = function(f, ...) return string.format(f, ...) end, On = function() end, db = {} },
+  { __index = function(t, k) if type(k) == "string" and k:match("^[A-Z]") then return vide end end })
+UnitLevel = function() return 3 end
+GetItemCooldown = function() return 0, 0 end
+`, `assert(load(${JSON.stringify(lire("Guidance.lua"))}, "Guidance.lua", "t", _ENV))("TaverneRoutes", PK)`, `
+local noms = { [33] = "Menace intérieure", [7] = "Kobolds au travail", [783] = "Une menace" }
+function PK:GetQuestName(q) return noms[q] or ("#" .. q) end
+function PK:IsStepApplicable() return true end
+PK.currentGuide = { steps = {} }
+local a = PK:BuildStepView({ turnin = { 33 }, accept = { 7 }, npc = "Maréchal McBride", at = { 49, 42 }, map = 1429 }, 1)
+local b = PK:BuildStepView({ turnin = { 33 }, npc = "Maréchal McBride" }, 1)
+local lignes = {}
+for _, l in ipairs(a.lignes or {}) do lignes[#lignes + 1] = l.kind .. "=" .. l.text end
+return table.concat(lignes, ";") .. "|" .. tostring(a.npc) .. "|" .. a.actionText .. "|" .. b.actionText .. "|" .. tostring(b.lignes)`);
+    expect(r.split("|")).toEqual([
+      "turnin=Rendre : Menace intérieure;accept=Prendre : Kobolds au travail",
+      "Maréchal McBride",
+      "Rendre : Menace intérieure · Prendre : Kobolds au travail",
+      "Rendre : Menace intérieure",
+      "nil",
+    ]);
+  });
 });

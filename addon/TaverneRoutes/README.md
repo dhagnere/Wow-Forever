@@ -538,6 +538,17 @@ elle a été écrite : « Conseil de la route : le loup élite patrouille au nor
 les autres classes et races. `/tr notes non` masque ces conseils, `/tr notes oui` les rend.
 
 
+## Habillage épuré et étapes détaillées (1.6.0)
+
+- **Habillage « pro »**, par défaut : verre noir transparent, filets neutres, pastilles rondes à la place des losanges
+  d'enseigne, police Inter (SIL Open Font License, `Media/Inter-Regular.ttf`, `Media/Inter-SemiBold.ttf`,
+  licence dans `Media/OFL-Inter.txt`). `/tr habillage journal` ou `moderne` rend les anciens styles (après `/reload`) ;
+  l'opacité se règle toujours dans les options. Une police absente retombe sur Arial Narrow. Les fichiers de police
+  ajoutés ne sont vus qu'après un redémarrage complet du jeu.
+- **Rendre et prendre séparés** : une ligne par quête, nommée comme dans l'onglet Quêtes (« Rendre : Menace
+  intérieure », « Prendre : Kobolds au travail »), chacune avec son icône ; le PNJ passe sur la ligne du lieu
+  (« Maréchal McBride · Forêt d'Elwynn 49, 42 · 42 m »). Une seule quête : « Rendre : … » ou « Prendre : … ».
+
 ## Icône de la classe jouée (1.5.6)
 
 TaverneRoutes reconnaît la classe et la race du personnage à la connexion, et TaverneTrace lui fournit la route

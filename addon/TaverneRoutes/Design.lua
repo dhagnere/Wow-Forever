@@ -10,7 +10,17 @@ S.DIAMOND = MEDIA .. "diamant.tga"
 S.ORNAMENT = MEDIA .. "ornement.tga"
 S.SEAL = MEDIA .. "sceau.tga"
 
+-- Habillage épuré (S.Pro, 1.6.0) : mêmes composants, sans ornement d'enseigne : verre noir transparent, filets
+-- neutres, pastilles rondes au lieu des losanges, titres en Inter semi-gras.
+local function pro() return S.Pro and S.Pro() end
+S.DOT = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask"
+local NEUTRE = { 1, 1, 1, 0.10 }
+
 local function displayFont(fs, size, flags)
+    if pro() then
+        pcall(fs.SetFont, fs, S.FONT_PRO_BOLD, math.max(10, (size or 18) - 4), flags or "")
+        if fs:GetFont() then return end
+    end
     local ok = pcall(fs.SetFont, fs, "Fonts\\MORPHEUS.TTF", size, flags or "")
     if not ok then fs:SetFont("Fonts\\FRIZQT__.TTF", size, flags or "") end
 end
@@ -28,14 +38,21 @@ end
 
 function S.Diamond(parent, size, color, layer)
     local t = parent:CreateTexture(nil, layer or "ARTWORK")
-    t:SetTexture(S.DIAMOND)
-    t:SetSize(size or 10, size or 10)
+    if pro() then
+        t:SetTexture(S.DOT)
+        local d = math.max(4, math.floor((size or 10) * 0.7))
+        t:SetSize(d, d)
+    else
+        t:SetTexture(S.DIAMOND)
+        t:SetSize(size or 10, size or 10)
+    end
     if color then t:SetVertexColor(color[1], color[2], color[3], color[4] or 1) end
     return t
 end
 
 function S.Hairline(parent, color, layer)
-    local t = S.Rect(parent, color or { C.accent[1], C.accent[2], C.accent[3], 0.25 }, layer or "ARTWORK")
+    if pro() and color and color[1] == C.accent[1] and color[2] == C.accent[2] then color = { 1, 1, 1, 0.08 } end
+    local t = S.Rect(parent, color or (pro() and { 1, 1, 1, 0.08 }) or { C.accent[1], C.accent[2], C.accent[3], 0.25 }, layer or "ARTWORK")
     t:SetHeight(1)
     return t
 end
@@ -59,13 +76,14 @@ function S.Skin(f, bg, border, kind)
     f.pkKind = kind
     local b = bg or C.bg
     local e = border or { C.accent[1], C.accent[2], C.accent[3], 0.32 }
+    if pro() and e[1] == C.accent[1] and e[2] == C.accent[2] then e = NEUTRE end
     f:SetBackdrop({
         bgFile = S.WHITE, edgeFile = S.WHITE, edgeSize = 1,
         insets = { left = 1, right = 1, top = 1, bottom = 1 },
     })
     f:SetBackdropColor(b[1], b[2], b[3], b[4] or 0.9)
     f:SetBackdropBorderColor(e[1], e[2], e[3], e[4] or 0.32)
-    if kind == "window" then cornerDiamonds(f) end
+    if kind == "window" and not pro() then cornerDiamonds(f) end
 end
 
 function S.Panel(name, parent, w, h)
@@ -107,14 +125,18 @@ function S.Button(parent, text, w, onClick, primary, tip)
     b.pkPrimary = primary
     local bg = primary and { 0.30, 0.22, 0.07, 0.92 } or { 0, 0, 0, 0.30 }
     local border = primary and { C.accent[1], C.accent[2], C.accent[3], 0.90 } or { C.accent[1], C.accent[2], C.accent[3], 0.22 }
+    if pro() then
+        bg = primary and { 1, 1, 1, 0.14 } or { 1, 1, 1, 0.04 }
+        border = primary and { 1, 1, 1, 0.22 } or { 1, 1, 1, 0.10 }
+    end
     S.Skin(b, bg, border)
-    b.baseText = primary and { 1, 0.95, 0.85 } or C.text
+    b.baseText = (primary and not pro()) and { 1, 0.95, 0.85 } or C.text
     b.text = S.Text(b, "small", b.baseText)
     b.text:SetPoint("CENTER")
     b.text:SetJustifyH("CENTER")
     b.text:SetWordWrap(false)
     b.text:SetText(text)
-    b.hl = S.Rect(b, { C.accent[1], C.accent[2], C.accent[3], 0.12 }, "ARTWORK")
+    b.hl = S.Rect(b, pro() and { 1, 1, 1, 0.08 } or { C.accent[1], C.accent[2], C.accent[3], 0.12 }, "ARTWORK")
     b.hl:SetAllPoints()
     b.hl:Hide()
     b:SetScript("OnClick", onClick)
@@ -205,6 +227,10 @@ function S.Divider(parent)
     f.right:SetPoint("RIGHT")
     f.diamond = S.Diamond(f, 7, C.accent)
     f.diamond:SetPoint("CENTER")
+    if pro() then
+        f.diamond:Hide()
+        f.left:SetPoint("RIGHT", f, "CENTER", 0, 0); f.right:SetPoint("LEFT", f, "CENTER", 0, 0)
+    end
     return f
 end
 
@@ -229,7 +255,7 @@ function S.Ornament(parent, width, height)
     local t = parent:CreateTexture(nil, "ARTWORK")
     t:SetTexture(S.ORNAMENT)
     t:SetSize(width or 110, height or 14)
-    t:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 0.55)
+    t:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], pro() and 0 or 0.55)
     return t
 end
 
@@ -244,7 +270,7 @@ if baseBar then
         local baseSet = f.SetProgress
         function f:SetProgress(frac, col, ...)
             baseSet(self, frac, col, ...)
-            self.head:SetShown((frac or 0) > 0)
+            self.head:SetShown((frac or 0) > 0 and not pro())
             if col then self.head:SetVertexColor(col[1], col[2], col[3], 1) end
             self.head:ClearAllPoints()
             self.head:SetPoint("RIGHT", self.fill, "RIGHT", 0, 0)
@@ -320,7 +346,7 @@ function S.PillBar(parent, tabs, onSelect, h)
         local b = CreateFrame("Button", nil, bar)
         b:SetHeight(h)
         b.key = t.key
-        b.bg = S.Rect(b, { C.accent[1], C.accent[2], C.accent[3], 0.22 }, "ARTWORK")
+        b.bg = S.Rect(b, pro() and { 1, 1, 1, 0.10 } or { C.accent[1], C.accent[2], C.accent[3], 0.22 }, "ARTWORK")
         b.bg:SetAllPoints()
         b.bg:Hide()
         b.text = S.Text(b, "small", C.muted)
