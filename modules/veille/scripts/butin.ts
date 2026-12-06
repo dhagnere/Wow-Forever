@@ -101,7 +101,7 @@ lancer("base:butin", async () => {
     return res;
   }
 
-  const { positions, tuilesLues, verifierExploration } = await preparerPositions(sql, version, EN ? "enUS" : "frFR");
+  const { positions, tuilesLues, verifierExploration, exploration } = await preparerPositions(sql, version, EN ? "enUS" : "frFR");
 
   // --- Sources par objet.
   type Sources = { m: [number, number, number][]; o: [number, number][]; v: number[]; q: number[]; a?: [number, number, number] };
@@ -176,7 +176,7 @@ lancer("base:butin", async () => {
   // Positions des seules entités citées : moins de calculs, et des tuiles de carte lues au besoin.
   const posCreatures = await positions("creature", "creature_spawn_entry", citeesCreatures);
   const posDecor = await positions("gameobject", "gameobject_spawn_entry", citeesDecor);
-  console.log(`${tuilesLues()} tuiles d'exploration lues pour départager les zones voisines.`);
+  { const e = exploration(); console.log(`${tuilesLues()} tuiles d'exploration lues pour départager les zones voisines (${e.depot} du dépôt, ${e.telechargees} de wago.tools).`); }
   verifierExploration();
   const fiche = (id: number, nom: string, pos?: { z: Record<string, [number, number][]>; d?: [string, string | null] }) => ({ n: nom, ...(pos && Object.keys(pos.z).length ? { z: pos.z } : {}), ...(pos?.d ? { d: pos.d } : {}) });
   const donnees = {

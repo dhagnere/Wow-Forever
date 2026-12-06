@@ -6,6 +6,7 @@ import { CARTES_JEU } from "@/content/cartes-jeu";
 import { ECRANS } from "@/config/ecrans";
 import { fichierBrutGarde, tableCsv } from "../objets/wago";
 import { decoderBlp } from "../objets/blp";
+import { lireReserve, masqueDepuisBrut, masqueDepuisImageDirecte, type Masque } from "./_exploration";
 
 /**
  * Outils communs aux scripts qui lisent les bases libres de l'Azeroth d'origine (CMaNGOS classic-db, AzerothCore) :
@@ -130,18 +131,25 @@ export async function preparerPositions(sql: string, version: string, locale: "f
   }
   const tuileOverlay = new Map<string, number>();
   for (const t of lireCsv(tuilesOverlayCsv)) if (t.LayerIndex === "0") tuileOverlay.set(`${t.WorldMapOverlayID}/${t.RowIndex}/${t.ColIndex}`, Number(t.FileDataID));
-  const tuilesDecodees = new Map<number, Promise<{ largeur: number; hauteur: number; pixels: Buffer } | null>>();
+  const tuilesDecodees = new Map<number, Promise<Masque | null>>();
+  // Tuiles gardées dans le dépôt (exploration.json.gz) d'abord ; wago.tools seulement pour celles qui manquent.
+  const reserve = lireReserve().tuiles;
+  let tuilesReserve = 0, tuilesTelechargees = 0;
   /** Première raison d'échec d'une tuile, donnée dans le message d'arrêt. */
   let raisonEchec = "";
   const lireTuile = (fichier: number, v: string) => fichierBrutGarde(fichier, v)
     .then((b) => {
-      if (b.subarray(0, 4).toString("ascii") === "BLP2") return decoderBlp(b);
+      if (b.subarray(0, 4).toString("ascii") === "BLP2") { tuilesTelechargees++; return masqueDepuisImageDirecte(decoderBlp(b)); }
       raisonEchec ||= `fichier ${fichier} (${v}) : pas une image BLP2 (« ${b.subarray(0, 24).toString("utf8").replace(/[^\x20-\x7e]/g, "?")} »)`;
       return null;
     })
     .catch((e) => { raisonEchec ||= `fichier ${fichier} (${v}) : ${e instanceof Error ? e.message : String(e)}`; return null; });
   let tuilesReussies = 0;
   const tuile = (fichier: number) => {
+    if (!tuilesDecodees.has(fichier) && reserve[fichier]) {
+      tuilesReserve++; tuilesReussies++;
+      tuilesDecodees.set(fichier, Promise.resolve(masqueDepuisBrut(reserve[fichier])));
+    }
     if (!tuilesDecodees.has(fichier)) {
       tuilesDecodees.set(fichier, lireTuile(fichier, versionExploration)
         .then((img) => img ?? (repli && repli !== versionExploration ? lireTuile(fichier, repli) : null))
@@ -159,7 +167,7 @@ export async function preparerPositions(sql: string, version: string, locale: "f
       if (!img) continue;
       const tx = Math.min(img.largeur - 1, Math.floor(((lx % 256) / 256) * img.largeur));
       const ty = Math.min(img.hauteur - 1, Math.floor(((ly % 256) / 256) * img.hauteur));
-      if (img.pixels[(ty * img.largeur + tx) * 4 + 3] > 40) return true;
+      if (img.opaque(tx, ty)) return true;
     }
     return false;
   };
@@ -292,7 +300,7 @@ export async function preparerPositions(sql: string, version: string, locale: "f
     positions: positions as (table: string, spawnTable: string, garder: Set<number>, preferences?: Map<number, Set<string>>) => Promise<Map<number, Position>>,
     tuilesLues: () => tuilesDecodees.size,
     /** Tuiles réellement décodées, points litigieux et points départagés ; lève une erreur si l'exploration n'a pas servi. */
-    exploration: () => ({ tuiles: tuilesReussies, ...litiges, versionExploration }),
+    exploration: () => ({ tuiles: tuilesReussies, depot: tuilesReserve, telechargees: tuilesTelechargees, ...litiges, versionExploration }),
     verifierExploration,
   };
 }
