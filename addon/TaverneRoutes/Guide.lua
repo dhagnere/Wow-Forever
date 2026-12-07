@@ -314,6 +314,68 @@ PK.TRAJETS_VOYAGE = {
     },
 }
 
+-- Portes des trajets à pied (1.6.7) : la flèche y mène tant qu'on n'est pas dans la région de l'étape. Positions
+-- relevées en jeu (Forgefer : entrée du tram notée par TaverneTrace à deux reprises ; Hurlevent : quartier des Nains),
+-- puis remplacées par celles que l'addon note lui-même en entrant dans le tram (`TaverneRoutesDB.portesTram`).
+PK.CARTE_TRAM = 369
+PK.PORTES_VOYAGE = {
+    Alliance = {
+        ["khaz>elwynn"] = { map = 1455, x = 67.9, y = 42.8, nom = "Tram des profondeurs (Forgefer)" },
+        ["elwynn>khaz"] = { map = 1453, x = 69.0, y = 31.0, nom = "Tram des profondeurs (Hurlevent)" },
+    },
+}
+
+-- Porte vers laquelle diriger la flèche pour rejoindre `versCarte` depuis l'endroit où l'on est ; nil si inutile
+function PK:PorteDeVoyage(versCarte)
+    local REG = self.REGIONS_VOYAGE
+    local ici = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    local depart, arrivee = ici and REG[ici], versCarte and REG[versCarte]
+    if not (depart and arrivee) or depart == arrivee then return nil end
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    local porte = (self.PORTES_VOYAGE[faction or ""] or {})[depart .. ">" .. arrivee]
+    if not porte then return nil end
+    local apprise = self.db and self.db.portesTram and self.db.portesTram[porte.map]
+    if apprise then return { map = porte.map, x = apprise[1], y = apprise[2], nom = porte.nom } end
+    return porte
+end
+
+-- Carte où mène l'étape : la sienne, ou pour la dernière étape d'un chapitre, la première du chapitre suivant
+function PK:CarteDeDestination(step, index)
+    local map = step and step.map
+    if not map and step and self.PositionEtape then map = self:PositionEtape(step) end
+    if map then return map end
+    local g = self.currentGuide
+    if not (g and g.chapitre and g.next and g.steps and index) then return nil end
+    for k = index + 1, #g.steps do
+        if self:IsStepApplicable(g.steps[k]) then return nil end
+    end
+    local suite = self.guides and self.guides[g.next]
+    for _, s in ipairs(suite and suite.steps or {}) do
+        if s.map and self:IsStepApplicable(s) then return s.map end
+    end
+end
+
+-- Entrée du tram apprise en jeu : la dernière position notée en ville avant d'entrer dans le tram
+local derniereVille
+function PK:NoterPorteTram()
+    local ici = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    if ici == 1453 or ici == 1455 then
+        local pos = C_Map.GetPlayerMapPosition and C_Map.GetPlayerMapPosition(ici, "player")
+        if pos and pos.x and pos.x > 0 then derniereVille = { ici, pos.x * 100, pos.y * 100 } end
+    elseif ici == self.CARTE_TRAM and derniereVille and self.db then
+        self.db.portesTram = self.db.portesTram or {}
+        self.db.portesTram[derniereVille[1]] = { math.floor(derniereVille[2] * 10 + 0.5) / 10, math.floor(derniereVille[3] * 10 + 0.5) / 10 }
+        derniereVille = nil
+    end
+end
+if C_Timer and C_Timer.NewTicker then
+    C_Timer.NewTicker(1, function() pcall(PK.NoterPorteTram, PK) end)
+end
+PK:On("ZONE_CHANGED_NEW_AREA", function()
+    pcall(PK.NoterPorteTram, PK)
+    if PK.UpdateArrowTarget then pcall(PK.UpdateArrowTarget, PK) end
+end)
+
 -- Région où la pierre de foyer ramène, et son nom de lieu
 function PK:RegionFoyer()
     local nom = GetBindLocation and GetBindLocation()

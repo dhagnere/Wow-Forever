@@ -310,6 +310,15 @@ function PK:UpdateArrowTarget()
         target = { map = map, x = x, y = y, cont = cont, wx = wx, wy = wy, label = label }
         if sec then for k, v in pairs(sec) do target[k] = v end end
         if arrow then arrow.label:SetText("|cffffd100" .. label .. "|r" .. ligneSecteur(target)) end
+    elseif step and not self.finished and self.PorteDeVoyage and self.CarteDeDestination
+        and self:PorteDeVoyage(self:CarteDeDestination(step, self.char and self.char.stepIndex)) then
+        -- autre région : la flèche va d'abord à la porte du trajet (entrée du tram), Guide.lua
+        local porte = self:PorteDeVoyage(self:CarteDeDestination(step, self.char and self.char.stepIndex))
+        local x, y = porte.x / 100, porte.y / 100
+        local cont, wx, wy = worldPos(porte.map, x, y)
+        local label = L(porte.nom)
+        target = { map = porte.map, x = x, y = y, cont = cont, wx = wx, wy = wy, label = label }
+        if arrow then arrow.label:SetText("|cffffd100" .. label .. "|r") end
     elseif step and not self.finished and self:PositionEtape(step) then
         local map, px, py = self:PositionEtape(step)
         local x, y = px / 100, py / 100

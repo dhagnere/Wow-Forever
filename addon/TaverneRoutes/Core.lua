@@ -2,7 +2,7 @@
 local ADDON, PK = ...
 TaverneRoutes = PK -- global, pour le debug (/dump TaverneRoutes) et les packs de guides externes
 
-PK.version = "1.6.6"
+PK.version = "1.6.7"
 PK.guides = {}
 PK.guideOrder = {}
 

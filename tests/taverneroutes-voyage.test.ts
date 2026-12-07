@@ -18,11 +18,13 @@ function executer(code: string): string {
 }
 
 const monde = `
-PK = { char = {} }
+PK = { char = {}, db = {} }
+function PK:On() end
 local L = function(s) return s end
 local LF = function(f, ...) return string.format(f, ...) end
 ICI, FOYER, CD, FACTION = 1426, "Hurlevent", 0, "Alliance"
-C_Map = { GetBestMapForUnit = function() return ICI end }
+POS = { x = 0.5, y = 0.5 }
+C_Map = { GetBestMapForUnit = function() return ICI end, GetPlayerMapPosition = function() return POS end }
 GetBindLocation = function() return FOYER end
 UnitFactionGroup = function() return FACTION end
 function PK:GetHearthCooldown() return CD end
@@ -60,5 +62,23 @@ return table.concat(out, "|")`);
       "Pour « 13 Marche de l'Ouest I » : pierre de foyer prête (Auberge de la Tour), utilise-la. Sinon : prends le zeppelin pour Fossoyeuse à la tour des zeppelins devant Orgrimmar.",
       "Pour « 13 Marche de l'Ouest I » : prends le zeppelin pour Fossoyeuse à la tour des zeppelins devant Orgrimmar.",
     ]);
+  });
+
+  it("dirige la flèche vers l'entrée du tram et apprend sa position en jeu", () => {
+    const r = executer(`${monde}
+function PK:IsStepApplicable() return true end
+PK.guides = { suite = SUITE }
+PK.currentGuide = { chapitre = { nom = "12 Dun Morogh" }, next = "suite", steps = { { level = 12 } } }
+local function porte(m) local p = PK:PorteDeVoyage(m) return p and (p.map .. ":" .. p.x .. "," .. p.y) or "nil" end
+local out = { tostring(PK:CarteDeDestination(PK.currentGuide.steps[1], 1)) }
+out[#out + 1] = porte(PK:CarteDeDestination(PK.currentGuide.steps[1], 1))
+ICI = 1455; POS = { x = 0.676, y = 0.431 }; PK:NoterPorteTram()
+ICI = 369; PK:NoterPorteTram()
+ICI = 1455
+out[#out + 1] = porte(1436)
+ICI = 1453; out[#out + 1] = porte(1436)
+out[#out + 1] = porte(1426)
+return table.concat(out, "|")`);
+    expect(r.split("|")).toEqual(["1436", "1455:67.9,42.8", "1455:67.6,43.1", "nil", "1453:69.0,31.0"]);
   });
 });
