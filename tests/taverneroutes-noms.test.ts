@@ -170,4 +170,32 @@ return table.concat(lignes, ";") .. "|" .. tostring(a.npc) .. "|" .. a.actionTex
       "false,true,false,false", // rouge tant qu'à faire : rendue en vert, la quête à prendre encore en rouge
     ]);
   });
+
+  it("rappelle les objectifs d'une quête à rendre pas finie, avec leur décompte", () => {
+    const r = executer(`
+C_Timer = { After = function() end }
+CreateFrame = function() return { RegisterEvent = function() end, SetScript = function() end } end
+local vide = function() return nil end
+PK = setmetatable({ L = function(s) return s end, LF = function(f, ...) return string.format(f, ...) end, On = function() end, db = {} },
+  { __index = function(t, k) if type(k) == "string" and k:match("^[A-Z]") then return vide end end })
+UnitLevel = function() return 12 end
+GetItemCooldown = function() return 0, 0 end
+`, `assert(load(${JSON.stringify(lire("Guidance.lua"))}, "Guidance.lua", "t", _ENV))("TaverneRoutes", PK)`, `
+function PK:GetQuestName() return "Le ragoût de la marche de l'Ouest" end
+function PK:IsStepApplicable() return true end
+function PK:IsInLog() return true end
+function PK:IsObjectivesDone() return false end
+function PK:IsTurnedIn() return false end
+function PK:GetObjectives() return { { text = "Viande de condor : 3/8", done = false }, { text = "Œuf de busard : 5/5", done = true } } end
+function PK:PendingObjective() return 38, { 1436, 42, 11 } end
+PK.currentGuide = { steps = {} }
+local v = PK:BuildStepView({ turnin = { 38 }, npc = "Salma Saldean", at = { 56, 31 }, map = 1436 }, 1)
+local it = v.questItems[1]
+local objs = {}
+for _, o in ipairs(it.objs) do objs[#objs + 1] = o.text .. "=" .. o.have .. "/" .. o.need end
+local alerte = ""
+for _, a in ipairs(v.alertItems) do if a.text:find("pas finis") then alerte = a.text end end
+return table.concat({ it.state, it.have .. "/" .. it.need, table.concat(objs, ";"), alerte:match("Reste : .*$") or "" }, "|")`);
+    expect(r.split("|")).toEqual(["À finir", "8/13", "Viande de condor=3/8;Œuf de busard=5/5", "Reste : 5 Viande de condor."]);
+  });
 });

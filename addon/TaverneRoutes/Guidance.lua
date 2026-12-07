@@ -303,6 +303,17 @@ function PK:BuildStepView(step, index)
     if pq then
         local t = LF("Objectifs de « %s » pas finis : fais-les d'abord (%.0f, %.0f), la flèche t'y emmène.",
             self:GetQuestName(pq), parea[2], parea[3])
+        -- décompte de ce qui reste (« reste : 5 Viande de condor, 2 Œuf de busard »)
+        local reste = {}
+        for _, obj in ipairs(self:GetObjectives(pq) or {}) do
+            local label, have, need = (obj.text or ""):match("^(.-)%s*:%s*(%d+)%s*/%s*(%d+)%s*$")
+            if not obj.done and have and tonumber(need) > tonumber(have) then
+                reste[#reste + 1] = string.format("%d %s", tonumber(need) - tonumber(have), label)
+            elseif not obj.done and not have and obj.text then
+                reste[#reste + 1] = obj.text
+            end
+        end
+        if #reste > 0 then t = t .. " " .. LF("Reste : %s.", table.concat(reste, ", ")) end
         alert(icon("warn", 14) .. " |cffffd100" .. t .. "|r", "warn", t)
     end
     -- quête prise pour un donjon : rappeler qu'il faut un groupe (le joueur peut être seul avec l'option forcée)
@@ -355,10 +366,33 @@ function PK:BuildStepView(step, index)
     local function state(done, todoWord, doneWord)
         return done and ("|cff40ff40" .. LF("%s :", doneWord) .. "|r ") or ("|cffffd100" .. LF("%s :", todoWord) .. "|r ")
     end
+    -- objectifs du journal d'une quête, avec leur décompte (« 3/8 Viande de condor »)
+    local function remplirObjectifs(it, objs)
+        it.objs = it.objs or {}
+        local th, tn = 0, 0
+        for _, obj in ipairs(objs) do
+            local label, have, need = (obj.text or ""):match("^(.-)%s*:%s*(%d+)%s*/%s*(%d+)%s*$")
+            it.objs[#it.objs + 1] = { text = label or obj.text, have = tonumber(have), need = tonumber(need), done = obj.done }
+            if have then th, tn = th + math.min(tonumber(have), tonumber(need)), tn + tonumber(need) end
+        end
+        if tn > 0 then it.have, it.need = th, tn end
+    end
     for _, q in ipairs(step.turnin or {}) do
         local done = self:IsTurnedIn(q)
-        quest(check(done) .. state(done, L("À rendre"), L("Rendue")) .. (done and C_DIM or C_TODO) .. self:GetQuestName(q) .. "|r")
-        qitem({ q = q, done = done, state = done and L("Rendue") or L("À rendre"), name = self:GetQuestName(q), kind = "turnin" })
+        -- 1.6.8 : quête à rendre dont les objectifs ne sont pas finis : « À finir » et les objectifs avec leur décompte
+        local afinir = not done and self:IsInLog(q) and not self:IsObjectivesDone(q)
+        local objs = afinir and (self:GetObjectives(q) or {}) or {}
+        local etat = done and L("Rendue") or (afinir and L("À finir") or L("À rendre"))
+        quest(check(done) .. state(done, afinir and L("À finir") or L("À rendre"), L("Rendue")) .. (done and C_DIM or C_TODO) .. self:GetQuestName(q) .. "|r")
+        local it = qitem({ q = q, done = done, state = etat, name = self:GetQuestName(q), kind = "turnin", subs = {} })
+        if afinir then
+            remplirObjectifs(it, objs)
+            for _, obj in ipairs(objs) do quest("      " .. formatObjective(obj.text, obj.done)) end
+            for _, how in ipairs(self.HowLines and self:HowLines(q) or {}) do
+                quest("      |cff8f9ac8" .. how .. "|r")
+                it.subs[#it.subs + 1] = how
+            end
+        end
     end
     for _, q in ipairs(step.accept or {}) do
         local done = self:IsAccepted(q)
@@ -375,13 +409,7 @@ function PK:BuildStepView(step, index)
         local objs = (not done) and (self:GetObjectives(q) or {}) or {}
         local it = qitem({ q = q, done = done, state = done and L("Finie") or L("À faire"), name = self:GetQuestName(q), kind = "complete",
                            objs = {}, subs = {} })
-        local th, tn = 0, 0
-        for _, obj in ipairs(objs) do
-            local label, have, need = (obj.text or ""):match("^(.-)%s*:%s*(%d+)%s*/%s*(%d+)%s*$")
-            it.objs[#it.objs + 1] = { text = label or obj.text, have = tonumber(have), need = tonumber(need), done = obj.done }
-            if have then th, tn = th + math.min(tonumber(have), tonumber(need)), tn + tonumber(need) end
-        end
-        if tn > 0 then it.have, it.need = th, tn end
+        remplirObjectifs(it, objs)
         if #objs == 1 then
             -- un seul objectif : décompte sur la même ligne que la quête
             local have, need = (objs[1].text or ""):match("(%d+)%s*/%s*(%d+)%s*$")
