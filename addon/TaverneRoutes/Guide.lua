@@ -316,6 +316,91 @@ PK.TRAJETS_VOYAGE = {
     },
 }
 
+-- Vols (1.6.11, demande de Jobwow du 07/12/2026) : quand le personnage connaît un point de vol de la région
+-- d'arrivée (Thelsamar, Forgefer…) et un de la région où il est (Hurlevent, Colline des sentinelles…), le vol passe
+-- avant le tram, le bateau ou le zeppelin. Points de vol connus appris à l'ouverture de la carte des vols
+-- (`volsConnus` de la sauvegarde du personnage), position des maîtres de vol notée là où l'on parle au maître
+-- (`TaverneRoutesDB.maitresVol`), sinon la position ci-dessous.
+PK.VOLS_DESTINATION = {
+    [1432] = { "Thelsamar", "Forgefer", "Ironforge" },
+    [1426] = { "Forgefer", "Ironforge" }, [1455] = { "Forgefer", "Ironforge" },
+    [1437] = { "Port de Menethil", "Menethil Harbor", "Forgefer", "Ironforge" },
+    [1453] = { "Hurlevent", "Stormwind" }, [1429] = { "Hurlevent", "Stormwind" },
+    [1436] = { "Colline des sentinelles", "Sentinel Hill", "Hurlevent", "Stormwind" },
+}
+PK.VOLS_DEPART = {
+    elwynn = { "Hurlevent", "Stormwind", "Colline des sentinelles", "Sentinel Hill" },
+    khaz = { "Forgefer", "Ironforge", "Thelsamar", "Port de Menethil", "Menethil Harbor" },
+}
+PK.MAITRES_VOL = {
+    ["Hurlevent"] = { 1453, 66.3, 62.1 }, ["Stormwind"] = { 1453, 66.3, 62.1 },
+    ["Forgefer"] = { 1455, 55.5, 47.7 }, ["Ironforge"] = { 1455, 55.5, 47.7 },
+    ["Thelsamar"] = { 1432, 33.9, 50.9 },
+    ["Colline des sentinelles"] = { 1436, 56.6, 52.6 }, ["Sentinel Hill"] = { 1436, 56.6, 52.6 },
+}
+local function nomCourt(n) return type(n) == "string" and (n:match("^([^,]+)") or n) or nil end
+PK.NomPointDeVol = nomCourt
+
+-- Vol connu de la région `depuis` (celle du joueur par défaut) vers `versCarte` : { de, vers, map, x, y }
+function PK:VolVers(versCarte, depuis, carteDepart)
+    local REG = self.REGIONS_VOYAGE
+    -- carteDepart : carte où l'on partira (false : inconnue, sans préférence ; nil : celle du joueur)
+    local ici = carteDepart
+    if ici == nil then ici = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player") end
+    if ici == false then ici = nil end
+    depuis = depuis or (ici and REG[ici])
+    local arrivee = versCarte and REG[versCarte]
+    if not (depuis and arrivee) or depuis == arrivee then return nil end
+    local connus = self.char and self.char.volsConnus or {}
+    local vers
+    for _, n in ipairs(self.VOLS_DESTINATION[versCarte] or {}) do
+        if connus[n] then vers = n break end
+    end
+    if not vers then return nil end
+    local appris = self.db and self.db.maitresVol or {}
+    local choix
+    for _, n in ipairs(self.VOLS_DEPART[depuis] or {}) do
+        local p = connus[n] and (appris[n] or self.MAITRES_VOL[n])
+        if p and (not choix or (p[1] == ici and choix.map ~= ici)) then
+            choix = { de = n, vers = vers, map = p[1], x = p[2], y = p[3] }
+        end
+    end
+    return choix
+end
+
+-- Texte du vol, à la place du trajet
+function PK:TexteVol(vol)
+    return LF("prends le vol pour %s chez le maître de vol de %s", vol.vers, vol.de)
+end
+
+-- Points de vol connus et position du maître : notés à l'ouverture de la carte des vols
+PK:On("TAXIMAP_OPENED", function()
+    if not PK.char then return end
+    PK.char.volsConnus = PK.char.volsConnus or {}
+    local actuel
+    local carteVols = GetTaxiMapID and GetTaxiMapID()
+    if C_TaxiMap and C_TaxiMap.GetAllTaxiNodes and carteVols then
+        for _, n in ipairs(C_TaxiMap.GetAllTaxiNodes(carteVols) or {}) do
+            local c = nomCourt(n.name)
+            if c then PK.char.volsConnus[c] = true; if n.state == 0 then actuel = c end end
+        end
+    elseif NumTaxiNodes and TaxiNodeName then
+        for i = 1, NumTaxiNodes() do
+            local c = nomCourt(TaxiNodeName(i))
+            if c then
+                PK.char.volsConnus[c] = true
+                if TaxiNodeGetType and TaxiNodeGetType(i) == "CURRENT" then actuel = c end
+            end
+        end
+    end
+    local ici = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    local pos = ici and C_Map.GetPlayerMapPosition and C_Map.GetPlayerMapPosition(ici, "player")
+    if actuel and pos and pos.x and PK.db then
+        PK.db.maitresVol = PK.db.maitresVol or {}
+        PK.db.maitresVol[actuel] = { ici, math.floor(pos.x * 1000 + 0.5) / 10, math.floor(pos.y * 1000 + 0.5) / 10 }
+    end
+end)
+
 -- Portes des trajets à pied (1.6.7) : la flèche y mène tant qu'on n'est pas dans la région de l'étape. Positions
 -- relevées en jeu (Forgefer : entrée du tram notée par TaverneTrace à deux reprises ; Hurlevent : quartier des Nains),
 -- puis remplacées par celles que l'addon note lui-même en entrant dans le tram (`TaverneRoutesDB.portesTram`).
@@ -333,6 +418,8 @@ function PK:PorteDeVoyage(versCarte)
     local ici = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
     local depart, arrivee = ici and REG[ici], versCarte and REG[versCarte]
     if not (depart and arrivee) or depart == arrivee then return nil end
+    local vol = self:VolVers(versCarte)
+    if vol then return { map = vol.map, x = vol.x, y = vol.y, nom = LF("Maître de vol de %s (vol pour %s)", vol.de, vol.vers), vol = true } end
     local faction = UnitFactionGroup and UnitFactionGroup("player")
     local porte = (self.PORTES_VOYAGE[faction or ""] or {})[depart .. ">" .. arrivee]
     if not porte then return nil end
@@ -400,6 +487,8 @@ function PK:TrajetVers(versCarte)
     local ici = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
     local depart, arrivee = ici and REG[ici], versCarte and REG[versCarte]
     if not (depart and arrivee) or depart == arrivee then return nil end
+    local vol = self:VolVers(versCarte, depart, ici)
+    if vol then return self:TexteVol(vol) end
     local faction = UnitFactionGroup and UnitFactionGroup("player")
     local t = (self.TRAJETS_VOYAGE[faction or ""] or {})[depart .. ">" .. arrivee]
     return t and L(t)
@@ -415,6 +504,8 @@ function PK:ConseilFoyer(step, index)
     if not (arrivee and foyer) or foyer == arrivee then return r end
     local faction = UnitFactionGroup and UnitFactionGroup("player")
     local trajet = (self.TRAJETS_VOYAGE[faction or ""] or {})[foyer .. ">" .. arrivee]
+    local vol = self:VolVers(vers, foyer, (self.char and self.char.foyerCarte) or false)
+    if vol then trajet = self:TexteVol(vol) end
     if trajet then
         r.conseil = lieuRoute and LF("Ta pierre te ramène à %s, pas à %s : utilise-la, puis %s.", lieuJoueur, lieuRoute, L(trajet))
             or LF("Ta pierre te ramène à %s : utilise-la, puis %s.", lieuJoueur, L(trajet))
@@ -463,8 +554,11 @@ function PK:ConseilVoyage(suite, step)
     local faction = UnitFactionGroup and UnitFactionGroup("player")
     local trajet = (self.TRAJETS_VOYAGE[faction or ""] or {})[depart .. ">" .. arrivee]
     trajet = trajet and L(trajet)
-    local nom = L((suite.chapitre and suite.chapitre.nom) or suite.name or suite.id or "?")
     local foyer, lieu = self:RegionFoyer()
+    -- vol connu depuis l'endroit où l'on sera (là où la pierre ramène si elle sert, sinon ici)
+    local vol = self:VolVers(versCarte, depart, ici)
+    if vol then trajet = self:TexteVol(vol) end
+    local nom = L((suite.chapitre and suite.chapitre.nom) or suite.name or suite.id or "?")
     if foyer == arrivee then
         local cd = self:GetHearthCooldown()
         if cd <= 0 then

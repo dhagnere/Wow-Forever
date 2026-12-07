@@ -102,4 +102,33 @@ return table.concat(out, "|")`);
       "prends le tram des profondeurs à Hurlevent (quartier des Nains) pour Forgefer",
     ]);
   });
+
+  it("prend le vol quand le personnage connaît les points de vol, plutôt que le tram", () => {
+    const r = executer(`${monde}
+function PK:IsStepApplicable() return true end
+local out = {}
+ICI = 1453
+out[#out + 1] = tostring(PK:TrajetVers(1432))
+PK.char.volsConnus = { Hurlevent = true, Forgefer = true }
+out[#out + 1] = tostring(PK:TrajetVers(1432))
+PK.char.volsConnus.Thelsamar = true
+out[#out + 1] = tostring(PK:TrajetVers(1432))
+local p = PK:PorteDeVoyage(1432)
+out[#out + 1] = p.map .. ":" .. p.x .. "," .. p.y .. ":" .. p.nom
+ICI = 1436; PK.char.volsConnus["Colline des sentinelles"] = true
+p = PK:PorteDeVoyage(1432)
+out[#out + 1] = p.map .. ":" .. p.nom
+local foyer = { hearth = true, map = 1436, text = "Pierre de foyer vers Auberge de la Fortebière" }
+PK.currentGuide = { steps = { foyer, { map = 1432, accept = { 1 } } } }
+out[#out + 1] = tostring(PK:ConseilFoyer(foyer, 1).conseil)
+return table.concat(out, "|")`);
+    expect(r.split("|")).toEqual([
+      "prends le tram des profondeurs à Hurlevent (quartier des Nains) pour Forgefer",
+      "prends le vol pour Forgefer chez le maître de vol de Hurlevent",
+      "prends le vol pour Thelsamar chez le maître de vol de Hurlevent",
+      "1453:66.3,62.1:Maître de vol de Hurlevent (vol pour Thelsamar)",
+      "1436:Maître de vol de Colline des sentinelles (vol pour Thelsamar)",
+      "Ta pierre te ramène à Hurlevent, pas à Auberge de la Fortebière : utilise-la, puis prends le vol pour Thelsamar chez le maître de vol de Hurlevent.",
+    ]);
+  });
 });

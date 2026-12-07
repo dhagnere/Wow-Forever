@@ -318,6 +318,11 @@ function PK:UpdateArrowTarget()
         local cont, wx, wy = worldPos(porte.map, x, y)
         local label = L(porte.nom)
         target = { map = porte.map, x = x, y = y, cont = cont, wx = wx, wy = wy, label = label }
+        -- vraie destination (l'étape) : le conseil de vol chez le maître vise l'étape, pas la porte
+        local dm, dx, dy = self:PositionEtape(step)
+        local vers = self:CarteDeDestination(step, self.char and self.char.stepIndex)
+        if dm ~= vers then dm, dx, dy = vers, 50, 50 end
+        if dm then target.destCont, target.destWx, target.destWy = worldPos(dm, dx / 100, dy / 100) end
         if arrow then arrow.label:SetText("|cffffd100" .. label .. "|r") end
     elseif step and not self.finished and self:PositionEtape(step) then
         local map, px, py = self:PositionEtape(step)

@@ -105,6 +105,7 @@ end
 
 function PK:SuggestedFlight()
     local t = self:GetTarget()
+    if t and t.destCont and t.destWx then t = { cont = t.destCont, wx = t.destWx, wy = t.destWy } end -- flèche sur un maître de vol (Guide.lua)
     if not (t and t.cont and t.wx) then return nil end
     local here
     local best, bestD
