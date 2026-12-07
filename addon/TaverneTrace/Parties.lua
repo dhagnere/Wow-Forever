@@ -293,6 +293,7 @@ function P.Nettoyer(g)
         end
     end
     local pris, rendus, steps, retirees = {}, {}, {}, 0
+    local noteEnAttente
     for i, st in ipairs(g.steps or {}) do
         local rxp = st.source == "rxp"
         local avait = st.accept or st.turnin or st.complete
@@ -310,6 +311,8 @@ function P.Nettoyer(g)
         local garde
         if avait then garde = (#t + #a + #c > 0) or (not rxp and AutreContenu(st))
         else garde = not rxp end
+        -- étape retirée par TT.CorrigerVoyages (faux « Embarquer », noté là où l'on attendait chez un marchand)
+        if st.retire and not avait then garde = false end
         if garde then
             local cp = CopieEtape(st)
             cp.turnin = (#t > 0) and t or nil
@@ -317,9 +320,13 @@ function P.Nettoyer(g)
             cp.complete = (#c > 0) and c or nil
             if not cp.complete then cp.obj = nil end
             cp._orig = i
+            -- remarque écrite à une étape retirée : reportée sur la suivante gardée
+            if noteEnAttente and not cp.note then cp.note = noteEnAttente end
+            noteEnAttente = nil
             steps[#steps + 1] = cp
         else
             retirees = retirees + 1
+            if st.retire and st.note then noteEnAttente = st.note end
         end
     end
     local n = {}

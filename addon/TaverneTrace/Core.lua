@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.10.1"
+TT.version = "1.10.2"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /trace diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -541,6 +541,7 @@ end
 function TT:RegisterGuide(guide)
     local PK = _G.TaverneRoutes
     if not (PK and PK.RegisterGuide) then return false end
+    pcall(TT.CorrigerVoyages, guide)
     -- une séance d'une chaîne (départ, suites) reste chargeable, mais c'est la chaîne entière que TaverneRoutes propose
     local partie = false
     if self.db.grouper ~= false and type(guide.id) == "string" and not guide.groupe then
@@ -1596,6 +1597,12 @@ local function SuivreFoyer()
     suivi.lieuFoyer = lieu or suivi.lieuFoyer
 end
 
+-- Tram des profondeurs (carte 369, entre Hurlevent et Forgefer) : une étape « Prendre le tram » à l'entrée côté départ,
+-- notée en sortant du tram, avec la ville d'arrivée (1.10.2 ; avant, « Embarquer pour Tram des profondeurs (bateau ou
+-- zeppelin) » ou « Embarquer pour Hurlevent, au quai de Hurlevent »)
+local TRAM = 369
+TT.TRAM = TRAM
+
 -- Changement de continent sans pierre, sans téléportation ni donjon : bateau ou zeppelin.
 -- L'étape se place à l'embarcadère, là où le joueur a attendu.
 local function SuivreContinent()
@@ -1603,6 +1610,27 @@ local function SuivreContinent()
     local y, x, _, instance = UnitPosition("player")
     if not instance then return end
     local t = GetTime and GetTime() or 0
+    if instance ~= TRAM then
+        local map, px, py = Position("player")
+        if map then suivi.dehors = { map = map, x = px, y = py, zone = NomZone() } end
+    end
+    -- entrée dans le tram : on retient d'où l'on part ; sortie : l'étape, avec la ville d'arrivée
+    if instance == TRAM and suivi.instance and suivi.instance ~= TRAM then
+        suivi.tram = suivi.dehors
+        suivi.instance = instance
+        return
+    end
+    if suivi.instance == TRAM and instance ~= TRAM then
+        suivi.instance = instance
+        local d = suivi.tram
+        suivi.tram, suivi.quai = nil, nil
+        if d and TT.recording and TT.rec and TT.db.voyages ~= false then
+            local arrivee = NomZone()
+            addStep({ map = d.map, at = { d.x, d.y }, voyage = "tram",
+                text = ("Prendre le tram des profondeurs pour %s, à %s"):format(tostring(arrivee or "l'autre ville"), tostring(d.zone or "l'entrée du tram")) })
+        end
+        return
+    end
     -- immobilité : au moins 8 s au même endroit, hors vol et hors combat
     if y and x then
         local d = suivi.dernier
@@ -1630,6 +1658,43 @@ local function SuivreContinent()
         text = arrivee and ("Embarquer pour " .. arrivee .. " (bateau ou zeppelin), au quai de " .. tostring(quai.zone or "départ"))
             or "Embarquer (bateau ou zeppelin)" })
     suivi.quai = nil
+end
+
+-- Routes déjà enregistrées : étapes de voyage mal nommées par les versions d'avant (tram pris pour un bateau,
+-- arrivée égale au départ). Corrigées une fois, dans la route elle-même ; rend le nombre d'étapes corrigées.
+local AUTRE_VILLE = { ["Forgefer"] = "Hurlevent", ["Hurlevent"] = "Forgefer", ["Ironforge"] = "Stormwind", ["Stormwind"] = "Ironforge" }
+function TT.CorrigerVoyages(g)
+    local n = 0
+    local steps = g and g.steps
+    if type(steps) ~= "table" then return n end
+    for i, s in ipairs(steps) do
+        local t = type(s) == "table" and s.text
+        local arr, dep
+        if type(t) == "string" then arr, dep = t:match("^Embarquer pour (.-) %(bateau ou zeppelin%), au quai de (.+)$") end
+        if arr then
+            local tram = arr:find("Tram des profondeurs", 1, true) or arr:find("Deeprun Tram", 1, true)
+            if tram or (arr == dep and AUTRE_VILLE[dep]) then
+                -- le point noté est l'endroit où l'on attendait 8 s avant d'entrer dans le tram (07/12/2026 : un
+                -- marchand de flèches du chasseur à Hurlevent 59, 69) : l'étape sort des chapitres, l'étape de quête
+                -- suivante guide jusqu'au tram
+                s.text = ("Prendre le tram des profondeurs pour %s, à %s"):format(AUTRE_VILLE[dep] or "l'autre ville", dep)
+                s.voyage, s.retire = "tram", true
+                n = n + 1
+            elseif arr == dep then
+                -- destination : la première carte suivante qui n'est plus celle du quai
+                local dest
+                for j = i + 1, math.min(#steps, i + 20) do
+                    local m = type(steps[j]) == "table" and steps[j].map
+                    if m and m ~= s.map then dest = TT.NomCarte and TT.NomCarte(m) or nil break end
+                end
+                if dest and dest ~= dep then
+                    s.text = ("Embarquer pour %s (bateau ou zeppelin), au quai de %s"):format(dest, dep)
+                    n = n + 1
+                end
+            end
+        end
+    end
+    return n
 end
 
 local function SortLance(unite, sort)
