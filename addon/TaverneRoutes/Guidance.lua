@@ -146,6 +146,47 @@ local function formatObjective(text, done)
     return string.format("%s%d/%d|r  %s%s|r", col, have, need, done and C_DONE or C_TODO, label)
 end
 
+-- Quêtes du journal prévues plus loin dont les cibles sont près des objectifs en cours (1.6.9) : à faire ensemble,
+-- pour éviter un aller-retour. Rend une liste { q, cible } (deux au plus).
+PK.DISTANCE_VOISINS = 12 -- en % de la carte
+function PK:ObjectifsVoisins(step, index, pq)
+    local S = self.Secteurs
+    local g = self.currentGuide
+    if not (type(S) == "table" and S.Candidats and g and g.steps and index) then return {} end
+    local function liste(x) return type(x) == "table" and x or (x and { x } or {}) end
+    local siens, ref = {}, {}
+    for _, q in ipairs(liste(step.complete)) do siens[q] = true; ref[#ref + 1] = q end
+    for _, q in ipairs(liste(step.turnin)) do siens[q] = true end
+    if pq then siens[pq] = true; ref[#ref + 1] = pq end
+    if #ref == 0 then return {} end
+    local ok, mes = pcall(S.Candidats, ref)
+    if not (ok and mes) then return {} end
+    local out, vus = {}, {}
+    for k = index + 1, math.min(#g.steps, index + 20) do
+        local s = g.steps[k]
+        for _, q in ipairs(liste(s.complete)) do
+            if not siens[q] and not vus[q] and self:IsInLog(q) and not self:IsObjectivesDone(q) then
+                vus[q] = true
+                local ok2, eux = pcall(S.Candidats, { q })
+                local meilleur, cible
+                for _, a in ipairs(ok2 and eux or {}) do
+                    for _, b in ipairs(mes) do
+                        if a.map and a.map == b.map and a.x and b.x then
+                            local d = math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
+                            if not meilleur or d < meilleur then meilleur, cible = d, a.nom end
+                        end
+                    end
+                end
+                if meilleur and meilleur <= self.DISTANCE_VOISINS then
+                    out[#out + 1] = { q = q, cible = cible and L(cible) }
+                    if #out >= 2 then return out end
+                end
+            end
+        end
+    end
+    return out
+end
+
 function PK:BuildStepView(step, index)
     -- chaînes (chat, tests) + données structurées (fenêtre) : alertItems, questItems
     local v = { alerts = {}, quests = {}, footer = {}, alertItems = {}, questItems = {}, upcoming = {} }
@@ -315,6 +356,14 @@ function PK:BuildStepView(step, index)
         end
         if #reste > 0 then t = t .. " " .. LF("Reste : %s.", table.concat(reste, ", ")) end
         alert(icon("warn", 14) .. " |cffffd100" .. t .. "|r", "warn", t)
+    end
+    -- quêtes déjà prises plus loin dans la route, dont les cibles sont à côté : à faire dans la foulée
+    if (pq or step.complete) and self.ObjectifsVoisins then
+        for _, vo in ipairs(self:ObjectifsVoisins(step, index, pq)) do
+            local t = vo.cible and LF("Fais aussi « %s » au passage : ses cibles (%s) sont à côté des tiennes.", self:GetQuestName(vo.q), vo.cible)
+                or LF("Fais aussi « %s » au passage : ses cibles sont à côté des tiennes.", self:GetQuestName(vo.q))
+            alert(icon("go", 14) .. " |cff80c0ff" .. t .. "|r", "info", t)
+        end
     end
     -- quête prise pour un donjon : rappeler qu'il faut un groupe (le joueur peut être seul avec l'option forcée)
     if step.dungeon and not step.block and (step.accept or step.complete) and not (self.currentGuide and self.currentGuide.kind == "dungeon")

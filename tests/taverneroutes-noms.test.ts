@@ -198,4 +198,33 @@ for _, a in ipairs(v.alertItems) do if a.text:find("pas finis") then alerte = a.
 return table.concat({ it.state, it.have .. "/" .. it.need, table.concat(objs, ";"), alerte:match("Reste : .*$") or "" }, "|")`);
     expect(r.split("|")).toEqual(["À finir", "8/13", "Viande de condor=3/8;Œuf de busard=5/5", "Reste : 5 Viande de condor."]);
   });
+
+  it("propose de faire au passage une quête prise plus loin dont les cibles sont à côté", () => {
+    const r = executer(`
+C_Timer = { After = function() end }
+CreateFrame = function() return { RegisterEvent = function() end, SetScript = function() end } end
+local vide = function() return nil end
+PK = setmetatable({ L = function(s) return s end, LF = function(f, ...) return string.format(f, ...) end, On = function() end, db = {} },
+  { __index = function(t, k) if type(k) == "string" and k:match("^[A-Z]") then return vide end end })
+UnitLevel = function() return 12 end
+GetItemCooldown = function() return 0, 0 end
+`, `assert(load(${JSON.stringify(lire("Guidance.lua"))}, "Guidance.lua", "t", _ENV))("TaverneRoutes", PK)`, `
+local noms = { [38] = "Le ragoût de la marche de l'Ouest", [12] = "La milice du peuple", [102] = "Les loups loin" }
+function PK:GetQuestName(q) return noms[q] or ("#" .. q) end
+function PK:IsStepApplicable() return true end
+function PK:IsInLog() return true end
+function PK:IsObjectivesDone() return false end
+function PK:IsTurnedIn() return false end
+function PK:GetObjectives() return { { text = "Viande de condor : 3/8", done = false } } end
+function PK:PendingObjective() return 38, { 1436, 42, 11 } end
+local SECTEURS = { [38] = { { map = 1436, x = 42, y = 11, nom = "Condor des collines" } },
+  [12] = { { map = 1436, x = 47, y = 15, nom = "Bandit Défias" } }, [102] = { { map = 1436, x = 70, y = 70, nom = "Loup" } } }
+PK.Secteurs = { Candidats = function(qs) local out = {} for _, q in ipairs(qs) do for _, s in ipairs(SECTEURS[q] or {}) do out[#out + 1] = s end end return #out > 0 and out or nil end }
+PK.currentGuide = { steps = { { turnin = { 38 } }, { accept = { 7 } }, { complete = { 102 } }, { complete = { 12 } } } }
+local v = PK:BuildStepView(PK.currentGuide.steps[1], 1)
+local t = {}
+for _, a in ipairs(v.alertItems) do if a.text:find("au passage") then t[#t + 1] = a.text end end
+return table.concat(t, "|")`);
+    expect(r).toBe("Fais aussi « La milice du peuple » au passage : ses cibles (Bandit Défias) sont à côté des tiennes.");
+  });
 });
