@@ -2,7 +2,7 @@
 local ADDON, PK = ...
 TaverneRoutes = PK -- global, pour le debug (/dump TaverneRoutes) et les packs de guides externes
 
-PK.version = "1.6.0"
+PK.version = "1.6.1"
 PK.guides = {}
 PK.guideOrder = {}
 
@@ -157,6 +157,8 @@ PK:On("PLAYER_LOGIN", function()
     for i, fn in ipairs(PK.initCallbacks) do PK:Safe("init " .. i, fn) end
     if PK.MissingAPI then PK.db.missingAPI = { version = PK.version, build = GetBuildInfo and select(2, GetBuildInfo()), list = PK:MissingAPI() } end
     PK:Safe("guide", PK.SelectGuideOnLogin, PK)
+    -- TaverneTrace repropose ses routes juste après (classe et race connues) : on vérifie alors le guide suivi
+    if C_Timer and C_Timer.After then C_Timer.After(2, function() PK:Safe("verif", PK.VerifierGuideSuivi, PK) end) end
     PK:Print(LF("v%s%s chargé. Tape |cffffff00/tr|r pour l'aide.", PK.version, PK.flavor and (" (" .. PK.flavor .. ")") or ""))
     PK:ShowVersionNotes()
     -- WoW Forever : données issues de la bêta, prévenir à chaque connexion jusqu'à la mise à jour de lancement
@@ -227,6 +229,7 @@ local function helpSections()
             L("/tr boutons - boutons d'action de l'étape (objet, cible, butin de quête, foyer) ; cible, butin, reset"),
             L("Manette ou raccourcis : Échap > Raccourcis > AddOns > TaverneRoutes (étape suivante, équiper l'objet proposé…)"),
             L("/tr route [n|auto] - suivre la route d'une autre race de ta faction (seul ou en groupe)"),
+            L("/tr routes jouees|toutes - détection automatique : routes jouées seulement, ou tous les guides"),
             L("/tr stats        - temps et XP par étape du guide actuel"),
         } },
         { title = helpTitle("Se repérer"), lines = {
@@ -451,6 +454,16 @@ SlashCmdList.TAVERNEROUTES = function(input)
         else PK.db.titresChapitre = PK.db.titresChapitre == false and nil or false end
         PK:Print(PK.db.titresChapitre == false and L("Titres de chapitre masqués (/tr titres oui pour les revoir).")
             or L("Titres de chapitre affichés au début de chaque chapitre."))
+    elseif cmd == "routes" then
+        -- détection automatique : routes jouées seulement (par défaut) ou tous les guides (1.6.1)
+        local a = (arg or ""):lower()
+        if a == "toutes" or a == "tous" or a == "all" then PK.db.routesJouees = false
+        elseif a == "jouees" or a == "jouées" or a == "played" then PK.db.routesJouees = nil
+        else PK.db.routesJouees = (PK.db.routesJouees == false) and nil or false end
+        PK:Print(PK:RoutesJoueesSeules() and L("Détection automatique : routes jouées seulement (/tr routes toutes pour tous les guides).")
+            or L("Détection automatique : tous les guides, intégrés compris (/tr routes jouees pour revenir aux routes jouées)."))
+        PK.char.manualGuide = nil
+        PK:Safe("detect", PK.AutoSelectGuide, PK)
     elseif cmd == "icone" or cmd == "icône" then
         -- icône de la classe jouée en tête de la fenêtre (1.5.6)
         local a = (arg or ""):lower()

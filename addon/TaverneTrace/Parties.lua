@@ -494,8 +494,19 @@ function TT:EnregistrerChapitres(g, kind)
     end
     if suivie and liste[1] then
         local cid, n = self:ChapitreContenant(g.id, type(etape) == "number" and etape or 1)
-        PK.char.guideId, PK.char.stepIndex = cid, n
-        if enCours and PK.LoadGuide then pcall(PK.LoadGuide, PK, cid, n) end
+        -- jamais vers un chapitre réservé à d'autres races (07/12/2026 : un démoniste humain de niveau 3 se retrouvait
+        -- sur « 12-13 Forêt d'Elwynn (Nain/Gnome) ») : TaverneRoutes cherche alors lui-même la bonne route jouée
+        local c = PK.guides and PK.guides[cid]
+        local raceJouee = UnitRace and select(2, UnitRace("player"))
+        local ouvert = not (c and c.races and raceJouee)
+        if not ouvert then for _, r in ipairs(c.races) do if r == raceJouee then ouvert = true end end end
+        if ouvert then
+            PK.char.guideId, PK.char.stepIndex = cid, n
+            if enCours and PK.LoadGuide then pcall(PK.LoadGuide, PK, cid, n) end
+        else
+            PK.char.guideId, PK.char.stepIndex, PK.char.manualGuide = nil, 1, nil
+            if PK.AutoSelectGuide then pcall(PK.AutoSelectGuide, PK, true) end
+        end
     end
     return true
 end

@@ -340,7 +340,38 @@ end
 ---------------------------------------------------------------------------
 -- Chargement et progression
 ---------------------------------------------------------------------------
+-- Routes jouées seulement (1.6.1, par défaut) : la détection automatique ne propose que les routes enregistrées en jeu
+-- avec TaverneTrace (identifiants « trace-… », chapitres compris, copies adaptées à la classe et à la race) ; les guides
+-- intégrés, ceux rebâtis depuis la fenêtre du guide suivi (« classe-… ») et les autres restent au choix du joueur.
+-- /tr routes toutes rend l'ancienne détection.
+function PK:RoutesJoueesSeules() return not (self.db and self.db.routesJouees == false) end
+function PK:EstRouteJouee(g)
+    return g and type(g.id) == "string" and g.id:find("^trace%-") ~= nil and g.id ~= "trace-proposition" or false
+end
+
+-- écart entre le niveau du joueur et la tranche d'une route (0 dans la tranche)
+local function ecartNiveau(g, lvl)
+    if g.minLevel and lvl < g.minLevel then return g.minLevel - lvl end
+    if g.maxLevel and lvl > g.maxLevel then return lvl - g.maxLevel end
+    return 0
+end
+PK.EcartNiveau = ecartNiveau
+
+-- Une route jouée convient-elle à ce personnage ? Race stricte (un chapitre réservé à d'autres races n'est jamais
+-- choisi d'office, même s'il est dans la chaîne), faction, niveau à un près en dessous et deux près au-dessus.
+function PK:RouteJoueeConvient(g)
+    if not self:EstRouteJouee(g) or g.kind then return false end
+    local faction = UnitFactionGroup("player")
+    if g.faction and g.faction ~= faction then return false end
+    if g.races and not matches(g.races, playerRace()) then return false end
+    local lvl = UnitLevel("player") or 1
+    if g.minLevel and lvl < g.minLevel - 1 then return false end
+    if g.maxLevel and lvl > g.maxLevel + 2 then return false end
+    return true
+end
+
 local function guideFits(g)
+    if PK:RoutesJoueesSeules() then return PK:RouteJoueeConvient(g) end
     if g.kind then return false end -- guides de donjon et de campement : seulement au choix du joueur
     local faction = UnitFactionGroup("player")
     if g.faction and g.faction ~= faction then return false end
@@ -380,6 +411,23 @@ end
 -- Route complète de la race du joueur : son guide de départ, puis les guides suivants
 function PK:GetRaceChain()
     local chain, faction, race = {}, UnitFactionGroup("player"), playerRace()
+    if self:RoutesJoueesSeules() then
+        -- chaîne des routes jouées : du chapitre le plus bas ouvert à sa race, de suite en suite
+        local start
+        for _, id in ipairs(self.guideOrder) do
+            local g = self.guides[id]
+            if self:EstRouteJouee(g) and not g.kind and (not g.faction or g.faction == faction) and (not g.races or matches(g.races, race))
+                and (not start or (g.minLevel or 1) < (self.guides[start].minLevel or 1)) then start = id end
+        end
+        local id, seen = start, {}
+        while id and self.guides[id] and not seen[id] do
+            local g = self.guides[id]
+            if g.races and not matches(g.races, race) then break end
+            chain[#chain + 1] = id; seen[id] = true
+            id = g.next
+        end
+        return chain
+    end
     local start
     -- route commune choisie pour le groupe
     local chosen = self.char and self.char.groupRoute and self.guides[self.char.groupRoute]
@@ -401,6 +449,7 @@ end
 -- Le guide fait-il partie de la route de ce personnage (race et faction) ?
 function PK:GuideMatchesCharacter(g)
     if not g then return false end
+    if self:RoutesJoueesSeules() then return self:RouteJoueeConvient(g) end
     if g.faction and g.faction ~= UnitFactionGroup("player") then return false end
     if self:InRouteChain(g.id) then return true end -- route de ta race, ou route commune choisie
     if g.races and not matches(g.races, playerRace()) then return false end
@@ -408,7 +457,43 @@ function PK:GuideMatchesCharacter(g)
 end
 
 -- Détection automatique : race, classe et niveau -> bon guide, à la bonne étape
+-- Routes jouées : la meilleure pour ce personnage. Celle dont la tranche contient son niveau (sinon la plus proche), à
+-- égalité celle jouée par sa race et sa classe (ordre de TaverneTrace), et jamais une route qu'il a déjà finie quand une
+-- suite existe.
+function PK:MeilleureRouteJouee()
+    local lvl = UnitLevel("player") or 1
+    local meilleur, meilleurEcart
+    for _, id in ipairs(self.guideOrder) do
+        local g = self.guides[id]
+        if self:RouteJoueeConvient(g) then
+            local index = self:FindResumeIndex(g)
+            if index <= #g.steps or not g.next then
+                local e = ecartNiveau(g, lvl)
+                if not meilleur or e < meilleurEcart then meilleur, meilleurEcart = id, e end
+            end
+        end
+    end
+    return meilleur
+end
+
 function PK:AutoSelectGuide(silent)
+    if self:RoutesJoueesSeules() then
+        local id = self:MeilleureRouteJouee()
+        if id then
+            local g = self.guides[id]
+            self.char.manualGuide = nil
+            self:LoadGuide(id, "auto")
+            if not silent then
+                self:Print(LF("Personnage détecté : %s %s, niveau %d. Route jouée « %s » chargée.",
+                    UnitRace("player") or playerRace(), UnitClass("player") or playerClass(), UnitLevel("player"), L(g.name or g.id)))
+            end
+            return true
+        end
+        self.currentGuide, self.char.guideId = nil, nil
+        self:Print(L("Aucune route jouée pour ce personnage (race, faction et niveau). Enregistre-la avec /trace, ou /tr routes toutes pour les guides intégrés."))
+        self:UpdateUI()
+        return false
+    end
     local order, seen = {}, {}
     for _, id in ipairs(self:GetRaceChain()) do order[#order + 1] = id; seen[id] = true end
     for _, id in ipairs(self.guideOrder) do if not seen[id] then order[#order + 1] = id end end
@@ -442,6 +527,16 @@ end
 function PK:InRouteChain(id)
     for _, x in ipairs(self:GetRaceChain()) do if x == id then return true end end
     return false
+end
+
+-- Après que TaverneTrace a reproposé ses routes (connexion) : le guide suivi est-il toujours une route jouée qui
+-- convient (race, niveau) ? Sinon, détection automatique. Un guide choisi à la main n'est jamais remplacé.
+function PK:VerifierGuideSuivi()
+    if not self:RoutesJoueesSeules() or self.char.manualGuide then return end
+    local g = self.currentGuide or (self.char.guideId and self.guides[self.char.guideId])
+    if g and self:RouteJoueeConvient(g) then return end
+    if g then self:Print(LF("« %s » ne convient pas à ce personnage : recherche de sa route jouée.", L(g.name or g.id))) end
+    self:AutoSelectGuide()
 end
 
 function PK:SelectGuideOnLogin()

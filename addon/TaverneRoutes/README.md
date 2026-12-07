@@ -538,6 +538,16 @@ elle a été écrite : « Conseil de la route : le loup élite patrouille au nor
 les autres classes et races. `/tr notes non` masque ces conseils, `/tr notes oui` les rend.
 
 
+## Détection automatique : routes jouées seulement (1.6.1)
+
+À la connexion, TaverneRoutes ne choisit plus d'office que parmi les routes enregistrées en jeu avec TaverneTrace
+(chapitres et copies adaptées à la classe et à la race compris) : la race doit être celle du personnage (un chapitre
+réservé aux nains et gnomes n'est jamais donné à un humain), et la tranche de niveaux la plus proche du sien est
+retenue. Le guide suivi est revérifié deux secondes après la connexion, une fois les routes de TaverneTrace
+reproposées ; un guide choisi à la main (`/tr load`) est toujours respecté. Sans route jouée pour le personnage,
+rien n'est chargé et l'addon le dit. `/tr routes toutes` rend l'ancienne détection (guides intégrés compris),
+`/tr routes jouees` revient aux routes jouées.
+
 ## Habillage épuré et étapes détaillées (1.6.0)
 
 - **Habillage « pro »**, par défaut : verre noir transparent, filets neutres, pastilles rondes à la place des losanges
