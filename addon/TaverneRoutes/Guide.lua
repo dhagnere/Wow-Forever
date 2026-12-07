@@ -275,6 +275,8 @@ function PK:IsStepDone(step, index)
     if not self:IsOwnStep(step) and self:IsCompanionStep(step) then
         return self:CompanionPassed(step, index)
     end
+    -- achat propre à la classe : assez dans les sacs, rien à acheter (Trainer.lua)
+    if step.achat and self.AchatInutile and self:AchatInutile(step) then return true end
     if step.manual then
         -- maître de classe : déjà vu au niveau demandé sans rien de nouveau à apprendre
         return self.TrainerStepDone and self:TrainerStepDone(step) or false

@@ -261,6 +261,21 @@ function PK:BuildStepView(step, index)
         local t = LF("Conseil de la route : %s", step.note)
         alert(icon("note", 14) .. " |cffe8c890" .. t .. "|r", "note", t)
     end
+    -- achats propres à la classe : réserve basse à l'étape d'achat, ou marchand bientôt sur la route (Trainer.lua)
+    if step.achat and self.ReserveAchat then
+        local reste, seuil, nom = self:ReserveAchat(step)
+        if reste and reste < seuil then
+            local t = LF("Il te reste %d %s : achète-en ici.", reste, nom)
+            alert(icon("warn", 14) .. " |cffffd100" .. t .. "|r", "warn", t)
+        end
+    elseif index and self.ProchainAchat then
+        local i, s, reste, nom = self:ProchainAchat(index + 1, 25)
+        if i then
+            local t = s.npc and LF("Il te reste %d %s : %s est sur ta route (étape %d).", reste, nom, L(s.npc), i)
+                or LF("Il te reste %d %s : le marchand est sur ta route (étape %d).", reste, nom, i)
+            alert(icon("note", 14) .. " |cffe8c890" .. t .. "|r", "info", t)
+        end
+    end
     -- dernière étape d'un chapitre du guide de 1 à 60 : où mène la suite
     local g = self.currentGuide
     if g and g.chapitre and g.next and index and g.steps then

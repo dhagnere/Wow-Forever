@@ -94,11 +94,71 @@ local function checkAmmo()
     if not id then return end -- pas encore de munitions équipées
     if count < 200 and GetTime() - lastAmmoWarn > 300 then
         lastAmmoWarn = GetTime()
-        PK:Alert(LF("Munitions : plus que %d ! Rachète flèches ou balles au prochain marchand.", count))
+        local i = PK.ProchainAchat and PK:ProchainAchat(PK.char and PK.char.stepIndex or 1, 60)
+        if i then
+            PK:Alert(LF("Munitions : plus que %d ! Le guide passe chez ton marchand à l'étape %d.", count, i))
+        else
+            PK:Alert(LF("Munitions : plus que %d ! Rachète flèches ou balles au prochain marchand.", count))
+        end
     end
 end
 PK:On("BAG_UPDATE", function() C_Timer.After(1, checkAmmo) end)
 PK.CheckAmmo = checkAmmo
+
+---------------------------------------------------------------------------
+-- Achats propres à la classe (1.6.5) : étapes `achat` notées par TaverneTrace (munitions du chasseur, composants
+-- de sorts, fioles du voleur). Une étape d'achat est passée d'office quand les sacs en ont assez ; sinon elle dit
+-- combien il en reste, et les étapes qui la précèdent préviennent que le marchand est sur la route.
+---------------------------------------------------------------------------
+PK.SEUILS_ACHAT = { munitions = 400, composants = 3, poisons = 5 }
+
+-- Réserve dans les sacs pour une étape d'achat : quantité (la plus basse des objets achetés), seuil, nom de l'objet
+function PK:ReserveAchat(step)
+    if not (step and step.achat) then return nil end
+    local seuil = self.SEUILS_ACHAT[step.achat] or 3
+    local compter = GetItemCount or function() return 0 end
+    if step.achat == "munitions" then
+        local n
+        if GetInventoryItemID and GetInventoryItemID("player", 0) and GetInventoryItemCount then
+            n = GetInventoryItemCount("player", 0) or 0 -- munitions équipées : toutes celles du même type dans les sacs
+        end
+        if not n then
+            n = 0
+            for _, id in ipairs(step.objets or {}) do n = n + (compter(id) or 0) end
+        end
+        local quoi = type(step.text) == "string" and step.text:find("balles") and L("balles") or L("flèches")
+        return n, seuil, quoi
+    end
+    local min, nom
+    for _, id in ipairs(step.objets or {}) do
+        local c = compter(id) or 0
+        if not min or c < min then min, nom = c, (GetItemInfo and GetItemInfo(id)) end
+    end
+    if not min then return nil end
+    if not nom and #(step.objets or {}) == 1 and type(step.text) == "string" then
+        nom = step.text:match(": achète (.-) chez ") -- objet pas encore dans le cache du jeu
+    end
+    return min, seuil, nom or L("composants")
+end
+
+-- Assez en réserve : l'étape d'achat n'a plus lieu d'être
+function PK:AchatInutile(step)
+    local n, seuil = self:ReserveAchat(step)
+    return n ~= nil and n >= seuil
+end
+
+-- Prochaine étape d'achat de la route où la réserve est basse (dans les `portee` étapes suivantes)
+function PK:ProchainAchat(depuis, portee)
+    local g = self.currentGuide
+    if not (g and g.steps and depuis) then return nil end
+    for i = depuis, math.min(#g.steps, depuis + (portee or 25)) do
+        local s = g.steps[i]
+        if s.achat and not (self.char and self.char.skipped and self.char.skipped[i]) and self:IsOwnStep(s) then
+            local n, seuil, nom = self:ReserveAchat(s)
+            if n and n < seuil then return i, s, n, nom end
+        end
+    end
+end
 
 ---------------------------------------------------------------------------
 -- Étapes « Maître de classe » : passées toutes seules quand il n'y a plus rien à apprendre
