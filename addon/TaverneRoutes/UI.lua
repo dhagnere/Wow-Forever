@@ -11,8 +11,9 @@ local MAX_UPCOMING = 3
 local frame
 
 local KIND_COLOR = { deathskip = C.danger, accept = C.gold, turnin = C.gold, fight = C.warn, hearth = C.accent, go = C.accent, level = C.info }
--- PNJ et quêtes à rendre ou prendre (1.6.3) : rouge tant que c'est à faire, vert une fois fait
-local A_FAIRE, FAIT = { 1, 0.33, 0.33 }, { 0.36, 0.93, 0.45 }
+-- Actions (prendre, faire, rendre) : orange tant qu'à faire, vert une fois faites ; PNJ, objet ou créature visés :
+-- toujours en rouge, pour les repérer d'un coup d'œil (1.6.4)
+local A_FAIRE, FAIT, CIBLE = { 1, 0.62, 0.16 }, { 0.36, 0.93, 0.45 }, { 1, 0.3, 0.3 }
 local function hexa(c) return string.format("|cff%02x%02x%02x", c[1] * 255, c[2] * 255, c[3] * 255) end
 local ALERT_COLOR = { danger = C.danger, warn = C.warn, info = C.info, group = C.group, ok = C.success, talent = C.accent, note = C.accent }
 local ALERT_ICON = { danger = "skull", warn = "warn", info = "group", group = "group", ok = "ok", talent = "level", note = "note" }
@@ -362,7 +363,8 @@ local function fillStep(step, index, compact)
     if v.whereZone then
         local dist = v.dist and string.format("  ·  %d m", math.floor(v.dist)) or ""
         local zone = (v.whereZone ~= "" and (v.whereZone .. "  ") or "")
-        local qui = v.npc and (hexa(v.fait and FAIT or A_FAIRE) .. v.npc .. "|r  ·  ") or ""
+        local nomCible = v.npc or v.cible
+        local qui = nomCible and (hexa(CIBLE) .. nomCible .. "|r  ·  ") or ""
         frame.where:SetText(string.format("%s%s%.0f, %.0f%s", qui, zone, v.whereX, v.whereY, dist))
         frame.where:ClearAllPoints()
         frame.where:SetPoint("TOPLEFT", hero, "TOPLEFT", gauche, -(hh + 2))

@@ -207,6 +207,15 @@ function PK:BuildStepView(step, index)
         else
             act("fight", "fight", LF("%s (+%d)", self:GetQuestName(qs[1]), #qs - 1))
         end
+        -- 1.6.4 : « faire » en orange tant que les objectifs ne sont pas finis, en vert ensuite
+        if #qs > 0 then
+            v.fait = true
+            for _, q in ipairs(qs) do
+                if step.obj and self.IsObjectiveDone then
+                    if not self:IsObjectiveDone(q, step.obj) then v.fait = false end
+                elseif not (self.IsObjectivesDone and self:IsObjectivesDone(q)) then v.fait = false end
+            end
+        end
     elseif step.level then
         act("level", "level", LF("Monter niveau %d", step.level))
     elseif step.at then
@@ -216,8 +225,9 @@ function PK:BuildStepView(step, index)
     end
 
     -- 2. où (une étape « faire » sans point prend le secteur de son objectif : PositionEtape d'Arrow.lua)
-    local pmap, px, py
-    if self.PositionEtape then pmap, px, py = self:PositionEtape(step) end
+    local pmap, px, py, _, cible
+    if self.PositionEtape then pmap, px, py, _, cible = self:PositionEtape(step) end
+    v.cible = cible -- objet ou créature visé par une étape « faire » (affiché en rouge sur la ligne du lieu)
     if not px and step.at then pmap, px, py = step.map or (self.currentGuide and self.currentGuide.map), step.at[1], step.at[2] end
     if px then
         local map = pmap

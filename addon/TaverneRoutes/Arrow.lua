@@ -256,12 +256,17 @@ end
 -- secteurs). Rend map, x, y (0..100), et vrai quand la position vient d'un secteur.
 function PK:PositionEtape(step)
     if not step then return nil end
-    if step.at then return step.map or (self.currentGuide and self.currentGuide.map), step.at[1], step.at[2], false end
+    -- 5e valeur : nom de l'objet ou de la créature visé, quand un secteur le donne
+    local nom
     if step.complete and self.Secteurs and self.Secteurs.Candidats then
         local qs = type(step.complete) == "table" and step.complete or { step.complete }
         local ok, c = pcall(self.Secteurs.Candidats, qs)
-        if ok and c and c[1] and c[1].map then return c[1].map, c[1].x, c[1].y, true end
+        if ok and c and c[1] then
+            nom = c[1].nom and self.L and self.L(c[1].nom) or c[1].nom
+            if not step.at and c[1].map then return c[1].map, c[1].x, c[1].y, true, nom end
+        end
     end
+    if step.at then return step.map or (self.currentGuide and self.currentGuide.map), step.at[1], step.at[2], false, nom end
     return nil
 end
 
