@@ -41,4 +41,27 @@ return n .. "|" .. g.steps[1].text .. "|" .. g.steps[2].text .. "|" .. g.steps[3
       "nil",
     ]);
   });
+
+  it("note l'achat de munitions du chasseur, une fois par marchand, et rien pour les autres classes", () => {
+    const debut = core.indexOf("local MUNITIONS");
+    const blocM = core.slice(debut, core.indexOf("TT.NoterMunitions = NoterMunitions"));
+    const r = executer(`TT = { recording = true, rec = {} }
+local ETAPES = {}
+local function addStep(s) ETAPES[#ETAPES + 1] = s end
+local function Position() return 1453, 59, 69 end
+local function NpcName() return "Frederick Stover" end
+local suivi = { quai = { map = 1453 } }
+CLASSE = "HUNTER"
+UnitClass = function() return "Chasseur", CLASSE end
+GetTime = function() return 100 end
+GetMerchantItemLink = function(i) return "lien" .. i end
+GetItemInfoInstant = function(l) if l == "lien1" then return 2512, "", "", "", 0, 6, 2 end return 117, "", "", "", 0, 0, 0 end
+${blocM}
+NoterMunitions(1); NoterMunitions(1); NoterMunitions(2)
+local quai = tostring(suivi.quai)
+CLASSE = "WARLOCK"; suivi.munitions = nil
+NoterMunitions(1)
+return #ETAPES .. "|" .. ETAPES[1].text .. "|" .. ETAPES[1].class .. "|" .. quai`);
+    expect(r.split("|")).toEqual(["1", "Chasseur : achète des flèches chez Frederick Stover", "HUNTER", "nil"]);
+  });
 });

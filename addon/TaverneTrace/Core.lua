@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.10.2"
+TT.version = "1.10.3"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /trace diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -1571,6 +1571,33 @@ local function NoterVol(slot)
     suivi.vol = { nom = dest, map = map }
 end
 if hooksecurefunc and TakeTaxiNode then hooksecurefunc("TakeTaxiNode", NoterVol) end
+
+-- Munitions du chasseur (1.10.3) : un achat de flèches, de balles ou d'un carquois chez un marchand devient une étape
+-- « Chasseur : achète tes munitions chez … », réservée au chasseur (`class`), donc retirée des copies des autres
+-- classes par l'adaptation. Une seule étape par visite chez le marchand. L'arrêt chez le marchand ne compte plus
+-- comme une attente sur un quai (07/12/2026 : faux « Embarquer » noté chez un marchand de flèches de Hurlevent).
+local MUNITIONS = { [6] = true, [11] = true } -- classes d'objet : projectile, carquois et giberne
+local function NoterMunitions(index)
+    if not (TT.recording and TT.rec) then return end
+    local _, classe = UnitClass("player")
+    if classe ~= "HUNTER" then return end
+    local lien = GetMerchantItemLink and GetMerchantItemLink(index)
+    if not lien then return end
+    local ok, _, _, _, _, _, classeObjet, sousClasse = pcall(GetItemInfoInstant, lien)
+    if not (ok and MUNITIONS[classeObjet]) then return end
+    local npc = NpcName()
+    local t = GetTime and GetTime() or 0
+    local d = suivi.munitions
+    suivi.quai = nil
+    if d and d.npc == npc and t - d.t < 300 then return end
+    suivi.munitions = { npc = npc, t = t }
+    local quoi = (classeObjet == 11 and "un carquois") or (sousClasse == 3 and "des balles") or "des flèches"
+    local map, x, y = Position("player")
+    addStep({ map = map, at = map and { x, y } or nil, npc = npc, class = "HUNTER", achat = "munitions",
+        text = ("Chasseur : achète %s chez %s"):format(quoi, tostring(npc or "le marchand")) })
+end
+TT.NoterMunitions = NoterMunitions
+if hooksecurefunc and BuyMerchantItem then hooksecurefunc("BuyMerchantItem", function(i) pcall(NoterMunitions, i) end) end
 
 -- Maître de classe : une visite par niveau
 local function NoterMaitre()
