@@ -42,26 +42,41 @@ return n .. "|" .. g.steps[1].text .. "|" .. g.steps[2].text .. "|" .. g.steps[3
     ]);
   });
 
-  it("note l'achat de munitions du chasseur, une fois par marchand, et rien pour les autres classes", () => {
+  it("note les achats propres à une classe : munitions du chasseur, composants, fioles du voleur", () => {
     const debut = core.indexOf("local MUNITIONS");
-    const blocM = core.slice(debut, core.indexOf("TT.NoterMunitions = NoterMunitions"));
-    const r = executer(`TT = { recording = true, rec = {} }
+    const blocM = core.slice(debut, core.indexOf("TT.NoterAchatClasse = NoterAchatClasse"));
+    const r = executer(`TT = { recording = true, rec = {}, db = {} }
 local ETAPES = {}
 local function addStep(s) ETAPES[#ETAPES + 1] = s end
 local function Position() return 1453, 59, 69 end
-local function NpcName() return "Frederick Stover" end
+local PNJ = "Frederick Stover"
+local function NpcName() return PNJ end
 local suivi = { quai = { map = 1453 } }
-CLASSE = "HUNTER"
-UnitClass = function() return "Chasseur", CLASSE end
+CLASSE, NOMCLASSE = "HUNTER", "Chasseur"
+UnitClass = function() return NOMCLASSE, CLASSE end
 GetTime = function() return 100 end
+local OBJETS = {
+  [1] = { 2512, "Flèche brute", 6, 2 }, [2] = { 117, "Viande", 0, 0 }, [3] = { 17020, "Poudre des arcanes", 15, 1 },
+  [4] = { 17031, "Rune de téléportation", 15, 1 }, [5] = { 3371, "Fiole vide", 7, 11 }, [6] = { 17032, "Rune des portails", 5, 0 },
+}
 GetMerchantItemLink = function(i) return "lien" .. i end
-GetItemInfoInstant = function(l) if l == "lien1" then return 2512, "", "", "", 0, 6, 2 end return 117, "", "", "", 0, 0, 0 end
+GetMerchantItemInfo = function(i) return OBJETS[i][2] end
+GetItemInfoInstant = function(l) local o = OBJETS[tonumber(l:sub(5))] return o[1], "", "", "", 0, o[3], o[4] end
 ${blocM}
-NoterMunitions(1); NoterMunitions(1); NoterMunitions(2)
+NoterAchatClasse(1); NoterAchatClasse(1); NoterAchatClasse(2)
 local quai = tostring(suivi.quai)
-CLASSE = "WARLOCK"; suivi.munitions = nil
-NoterMunitions(1)
-return #ETAPES .. "|" .. ETAPES[1].text .. "|" .. ETAPES[1].class .. "|" .. quai`);
-    expect(r.split("|")).toEqual(["1", "Chasseur : achète des flèches chez Frederick Stover", "HUNTER", "nil"]);
+CLASSE, NOMCLASSE, PNJ = "MAGE", "Mage", "Larimaine Purdue"
+NoterAchatClasse(1); NoterAchatClasse(3); NoterAchatClasse(4); NoterAchatClasse(3); NoterAchatClasse(6); NoterAchatClasse(5)
+CLASSE, NOMCLASSE, PNJ = "ROGUE", "Voleur", "Rhonda"
+NoterAchatClasse(5)
+local out = { #ETAPES, quai }
+for _, e in ipairs(ETAPES) do out[#out + 1] = e.class .. ":" .. e.text end
+return table.concat(out, "|")`);
+    expect(r.split("|")).toEqual([
+      "3", "nil",
+      "HUNTER:Chasseur : achète des flèches chez Frederick Stover",
+      "MAGE:Mage : achète Poudre des arcanes, Rune de téléportation, Rune des portails chez Larimaine Purdue",
+      "ROGUE:Voleur : achète Fiole vide chez Rhonda",
+    ]);
   });
 });

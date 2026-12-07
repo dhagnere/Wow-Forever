@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.10.3"
+TT.version = "1.10.4"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /trace diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -1572,32 +1572,70 @@ local function NoterVol(slot)
 end
 if hooksecurefunc and TakeTaxiNode then hooksecurefunc("TakeTaxiNode", NoterVol) end
 
--- Munitions du chasseur (1.10.3) : un achat de flèches, de balles ou d'un carquois chez un marchand devient une étape
--- « Chasseur : achète tes munitions chez … », réservée au chasseur (`class`), donc retirée des copies des autres
--- classes par l'adaptation. Une seule étape par visite chez le marchand. L'arrêt chez le marchand ne compte plus
--- comme une attente sur un quai (07/12/2026 : faux « Embarquer » noté chez un marchand de flèches de Hurlevent).
+-- Achats propres à une classe (1.10.3, élargi en 1.10.4) : un achat chez un marchand pendant un enregistrement devient
+-- une étape réservée à la classe jouée (`class`), donc retirée des copies des autres classes par l'adaptation.
+--   * chasseur : flèches, balles, carquois et gibernes (classes d'objet 6 et 11) ;
+--   * toutes classes : composants de sorts (classe d'objet 5, ou divers / réactif 15-1 : Poudre des arcanes, Rune de
+--     téléportation, Ankh, Bougie sacrée, Symbole de divinité, Pierre infernale, Poudre aveuglante…) ;
+--   * voleur : fioles des poisons (`FIOLES_VOLEUR`, rangées dans les produits d'artisanat, d'où la liste).
+-- Une étape par marchand et par sorte d'achat : les objets achetés pendant la même visite s'ajoutent à son texte
+-- (« Mage : achète Poudre des arcanes, Rune de téléportation chez … »). L'arrêt chez le marchand ne compte pas comme
+-- une attente sur un quai (07/12/2026 : faux « Embarquer » noté chez un marchand de flèches de Hurlevent).
 local MUNITIONS = { [6] = true, [11] = true } -- classes d'objet : projectile, carquois et giberne
-local function NoterMunitions(index)
+local FIOLES_VOLEUR = { [3371] = true, [3372] = true, [8925] = true, [18256] = true } -- fiole vide, plombée, de cristal, imprégnée
+local function SorteAchat(classe, id, classeObjet, sousClasse)
+    if classe == "HUNTER" and MUNITIONS[classeObjet] then return "munitions" end
+    if classeObjet == 5 or (classeObjet == 15 and sousClasse == 1) then return "composants" end
+    if classe == "ROGUE" and FIOLES_VOLEUR[id] then return "poisons" end
+end
+TT.SorteAchat = SorteAchat
+local function ListeObjets(noms)
+    if #noms <= 3 then return table.concat(noms, ", ") end
+    return table.concat(noms, ", ", 1, 3) .. "…"
+end
+local function NoterAchatClasse(index)
     if not (TT.recording and TT.rec) then return end
-    local _, classe = UnitClass("player")
-    if classe ~= "HUNTER" then return end
+    local nomClasse, classe = UnitClass("player")
     local lien = GetMerchantItemLink and GetMerchantItemLink(index)
-    if not lien then return end
-    local ok, _, _, _, _, _, classeObjet, sousClasse = pcall(GetItemInfoInstant, lien)
-    if not (ok and MUNITIONS[classeObjet]) then return end
+    if not (lien and classe) then return end
+    local ok, id, _, _, _, _, classeObjet, sousClasse = pcall(GetItemInfoInstant, lien)
+    if not ok then return end
+    local sorte = SorteAchat(classe, id, classeObjet, sousClasse)
+    if not sorte then return end
+    local nomObjet = GetMerchantItemInfo and GetMerchantItemInfo(index) or (lien:match("%[(.-)%]")) or "?"
     local npc = NpcName()
     local t = GetTime and GetTime() or 0
-    local d = suivi.munitions
     suivi.quai = nil
-    if d and d.npc == npc and t - d.t < 300 then return end
-    suivi.munitions = { npc = npc, t = t }
-    local quoi = (classeObjet == 11 and "un carquois") or (sousClasse == 3 and "des balles") or "des flèches"
+    suivi.achats = suivi.achats or {}
+    local cle = sorte .. "|" .. tostring(npc)
+    local d = suivi.achats[cle]
+    local chez = tostring(npc or "le marchand")
+    if d and t - d.t < 300 then
+        d.t = t
+        if sorte == "munitions" or d.vus[nomObjet] then return end
+        d.vus[nomObjet] = true
+        d.noms[#d.noms + 1] = nomObjet
+        d.step.objets = d.step.objets or {}
+        d.step.objets[#d.step.objets + 1] = id
+        d.step.text = ("%s : achète %s chez %s"):format(nomClasse, ListeObjets(d.noms), chez)
+        TT.db.current = TT.rec
+        return
+    end
+    local texte
+    if sorte == "munitions" then
+        local quoi = (classeObjet == 11 and "un carquois") or (sousClasse == 3 and "des balles") or "des flèches"
+        texte = ("Chasseur : achète %s chez %s"):format(quoi, chez)
+    else
+        texte = ("%s : achète %s chez %s"):format(nomClasse, nomObjet, chez)
+    end
     local map, x, y = Position("player")
-    addStep({ map = map, at = map and { x, y } or nil, npc = npc, class = "HUNTER", achat = "munitions",
-        text = ("Chasseur : achète %s chez %s"):format(quoi, tostring(npc or "le marchand")) })
+    local step = { map = map, at = map and { x, y } or nil, npc = npc, class = classe, achat = sorte,
+        objets = { id }, text = texte }
+    suivi.achats[cle] = { t = t, step = step, noms = { nomObjet }, vus = { [nomObjet] = true } }
+    addStep(step)
 end
-TT.NoterMunitions = NoterMunitions
-if hooksecurefunc and BuyMerchantItem then hooksecurefunc("BuyMerchantItem", function(i) pcall(NoterMunitions, i) end) end
+TT.NoterAchatClasse = NoterAchatClasse
+if hooksecurefunc and BuyMerchantItem then hooksecurefunc("BuyMerchantItem", function(i) pcall(NoterAchatClasse, i) end) end
 
 -- Maître de classe : une visite par niveau
 local function NoterMaitre()
