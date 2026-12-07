@@ -294,6 +294,8 @@ PK.FOYERS_VOYAGE = {
     ["Orgrimmar"] = "kalimdor", ["La Croisée"] = "kalimdor", ["The Crossroads"] = "kalimdor",
     ["Fossoyeuse"] = "lordaeron", ["Undercity"] = "lordaeron", ["Brill"] = "lordaeron",
     ["Darnassus"] = "teldrassil", ["Dolanaar"] = "teldrassil", ["Auberdine"] = "sombrivage",
+    ["Auberge de la Fortebière"] = "khaz", ["Thunderbrew Distillery"] = "khaz",
+    ["Quartier commerçant"] = "elwynn", ["Trade District"] = "elwynn",
 }
 PK.TRAJETS_VOYAGE = {
     Alliance = {
@@ -374,6 +376,68 @@ end
 PK:On("ZONE_CHANGED_NEW_AREA", function()
     pcall(PK.NoterPorteTram, PK)
     if PK.UpdateArrowTarget then pcall(PK.UpdateArrowTarget, PK) end
+end)
+
+-- Étape « Utiliser la pierre de foyer » d'une route jouée par un autre personnage (1.6.10, 07/12/2026 : route d'un
+-- démoniste nain liée à l'Auberge de la Fortebière, suivie par un humain lié à Hurlevent) : la pierre du joueur ne va
+-- pas forcément au même endroit. Rend le texte de l'étape avec le lieu du joueur et, quand ce lieu n'est pas dans la
+-- région de l'étape suivante, le trajet à faire en arrivant (tram, zeppelin, bateau), sinon qu'il vaut mieux s'en passer.
+function PK:CarteSuivante(index)
+    local g = self.currentGuide
+    if not (g and g.steps and index) then return nil end
+    for k = index + 1, #g.steps do
+        local s = g.steps[k]
+        if s.map and self:IsStepApplicable(s) then return s.map end
+    end
+    local suite = g.next and self.guides and self.guides[g.next]
+    for _, s in ipairs(suite and suite.steps or {}) do
+        if s.map and self:IsStepApplicable(s) then return s.map end
+    end
+end
+-- Trajet (tram, zeppelin, bateau) depuis la région où l'on est jusqu'à `versCarte` ; nil si même région ou inconnu
+function PK:TrajetVers(versCarte)
+    local REG = self.REGIONS_VOYAGE
+    local ici = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    local depart, arrivee = ici and REG[ici], versCarte and REG[versCarte]
+    if not (depart and arrivee) or depart == arrivee then return nil end
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    local t = (self.TRAJETS_VOYAGE[faction or ""] or {})[depart .. ">" .. arrivee]
+    return t and L(t)
+end
+function PK:ConseilFoyer(step, index)
+    local lieuJoueur = GetBindLocation and GetBindLocation()
+    local lieuRoute = type(step.text) == "string" and step.text:match("^Pierre de foyer vers (.+)$")
+    local r = { texte = lieuJoueur and LF("Pierre de foyer vers %s", lieuJoueur) or (step.text and L(step.text)) }
+    if not lieuJoueur or (lieuRoute and lieuRoute == lieuJoueur) then return r end
+    local vers = self:CarteSuivante(index)
+    local arrivee = vers and self.REGIONS_VOYAGE[vers]
+    local foyer = self:RegionFoyer()
+    if not (arrivee and foyer) or foyer == arrivee then return r end
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    local trajet = (self.TRAJETS_VOYAGE[faction or ""] or {})[foyer .. ">" .. arrivee]
+    if trajet then
+        r.conseil = lieuRoute and LF("Ta pierre te ramène à %s, pas à %s : utilise-la, puis %s.", lieuJoueur, lieuRoute, L(trajet))
+            or LF("Ta pierre te ramène à %s : utilise-la, puis %s.", lieuJoueur, L(trajet))
+    else
+        r.conseil = LF("Ta pierre te ramène à %s, loin de l'étape suivante : rejoins-la sans elle.", lieuJoueur)
+        r.inutile = true
+    end
+    return r
+end
+
+-- Lieu de lien appris en utilisant la pierre : la carte d'arrivée, quelques secondes après le sort
+PK:On("UNIT_SPELLCAST_SUCCEEDED", function(_, unite, _, sort)
+    if unite ~= "player" or not sort then return end
+    local nom = GetSpellInfo and GetSpellInfo(sort)
+    if sort ~= 8690 and nom ~= "Pierre de foyer" and nom ~= "Hearthstone" then return end
+    if C_Timer and C_Timer.After then
+        C_Timer.After(4, function()
+            local carte = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+            if PK.char and carte and PK.REGIONS_VOYAGE[carte] then
+                PK.char.foyerCarte, PK.char.foyerNom = carte, GetBindLocation and GetBindLocation()
+            end
+        end)
+    end
 end)
 
 -- Région où la pierre de foyer ramène, et son nom de lieu

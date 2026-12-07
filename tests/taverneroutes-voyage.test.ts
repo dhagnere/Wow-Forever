@@ -81,4 +81,25 @@ out[#out + 1] = porte(1426)
 return table.concat(out, "|")`);
     expect(r.split("|")).toEqual(["1436", "1455:67.9,42.8", "1455:67.6,43.1", "nil", "1453:69.0,31.0"]);
   });
+
+  it("adapte l'étape de pierre de foyer au lieu de lien du joueur", () => {
+    const r = executer(`${monde}
+function PK:IsStepApplicable() return true end
+ICI = 1436
+local foyer = { hearth = true, map = 1436, at = { 56, 53 }, text = "Pierre de foyer vers Auberge de la Fortebière" }
+PK.currentGuide = { steps = { foyer, { map = 1426, accept = { 1 } } } }
+local function c() local x = PK:ConseilFoyer(foyer, 1) return x.texte .. " / " .. tostring(x.conseil) .. " / " .. tostring(x.inutile) end
+local out = {}
+FOYER = "Auberge de la Fortebière"; out[#out + 1] = c()
+FOYER = "Hurlevent"; out[#out + 1] = c()
+FOYER = "Fossoyeuse"; out[#out + 1] = c()
+ICI = 1453; out[#out + 1] = tostring(PK:TrajetVers(1426))
+return table.concat(out, "|")`);
+    expect(r.split("|")).toEqual([
+      "Pierre de foyer vers Auberge de la Fortebière / nil / nil",
+      "Pierre de foyer vers Hurlevent / Ta pierre te ramène à Hurlevent, pas à Auberge de la Fortebière : utilise-la, puis prends le tram des profondeurs à Hurlevent (quartier des Nains) pour Forgefer. / nil",
+      "Pierre de foyer vers Fossoyeuse / Ta pierre te ramène à Fossoyeuse, loin de l'étape suivante : rejoins-la sans elle. / true",
+      "prends le tram des profondeurs à Hurlevent (quartier des Nains) pour Forgefer",
+    ]);
+  });
 });

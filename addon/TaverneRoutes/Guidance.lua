@@ -396,10 +396,21 @@ function PK:BuildStepView(step, index)
         alert(icon("group", 14) .. " |cffc080ff" .. t .. "|r", "group", t)
     end
     if step.hearth then
+        -- 1.6.10 : la pierre du joueur, pas celle de qui a joué la route (lieu, trajet à faire en arrivant)
+        local cf = self.ConseilFoyer and self:ConseilFoyer(step, index)
+        if cf and cf.texte then v.note = cf.texte end
         local cd = self:GetHearthCooldown()
-        if cd <= 0 then alert(icon("ok", 14) .. " " .. C_DONE .. L("Pierre de foyer prête") .. "|r", "ok", L("Pierre de foyer prête"))
+        if cf and cf.inutile then
+            alert(icon("warn", 14) .. " |cffffd100" .. cf.conseil .. "|r", "warn", cf.conseil)
+        elseif cd <= 0 then
+            alert(icon("ok", 14) .. " " .. C_DONE .. L("Pierre de foyer prête") .. "|r", "ok", L("Pierre de foyer prête"))
+            if cf and cf.conseil then alert(icon("map", 14) .. " |cffffd100" .. cf.conseil .. "|r", "warn", cf.conseil) end
         else
             local t = LF("Pierre de foyer dans %d min : fais la route à pied", math.ceil(cd / 60))
+            -- sans attendre la pierre : le trajet depuis la région où l'on est jusqu'à l'étape suivante
+            local vers = self.CarteSuivante and self:CarteSuivante(index)
+            local trajet = vers and self.TrajetVers and self:TrajetVers(vers)
+            if trajet then t = LF("Pierre de foyer dans %d min : sans attendre, %s.", math.ceil(cd / 60), trajet) end
             alert(icon("warn", 14) .. " |cffff4040" .. t .. "|r", "danger", t)
         end
     end
