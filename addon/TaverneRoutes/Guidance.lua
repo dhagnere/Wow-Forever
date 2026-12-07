@@ -278,16 +278,25 @@ function PK:BuildStepView(step, index)
     end
     -- dernière étape d'un chapitre du guide de 1 à 60 : où mène la suite
     local g = self.currentGuide
+    local suite
     if g and g.chapitre and g.next and index and g.steps then
         local derniere = true
         for k = index + 1, #g.steps do
             if self:IsStepApplicable(g.steps[k]) then derniere = false break end
         end
-        local suite = derniere and self.guides and self.guides[g.next]
+        suite = derniere and self.guides and self.guides[g.next]
         if suite then
             local t = LF("Chapitre suivant : %s", L((suite.chapitre and suite.chapitre.nom) or suite.name or g.next))
             alert(icon("ok", 14) .. " |cff66dd66" .. t .. "|r", "ok", t)
+            -- autre région : pierre de foyer ou trajet (tram, zeppelin, bateau) jusqu'au chapitre suivant
+            local v2 = self.ConseilVoyage and self:ConseilVoyage(suite, step)
+            if v2 then alert(icon("map", 14) .. " |cffffd100" .. v2 .. "|r", "warn", v2) end
         end
+    end
+    -- étape d'un chapitre dans une autre région que celle où l'on se trouve (arrivée, retour après un foyer)
+    if g and g.chapitre and not suite and step.map and self.ConseilVoyage then
+        local v3 = self:ConseilVoyage({ chapitre = g.chapitre, name = g.name, id = g.id, steps = { step } }, nil)
+        if v3 then alert(icon("map", 14) .. " |cffffd100" .. v3 .. "|r", "warn", v3) end
     end
     local pq, parea
     if self.PendingObjective then pq, parea = self:PendingObjective(step) end

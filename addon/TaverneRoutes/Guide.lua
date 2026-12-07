@@ -268,6 +268,90 @@ function PK:GetHearthCooldown()
     return math.max(0, start + duration - GetTime())
 end
 
+---------------------------------------------------------------------------
+-- Passage d'un chapitre au suivant (1.6.6, demande de Jobwow du 07/12/2026) : quand le chapitre suivant commence
+-- dans une autre région, la dernière étape dit comment y aller : la pierre de foyer si elle est liée dans la région
+-- d'arrivée (et dans combien de temps elle revient), sinon ou en attendant, le trajet (tram, zeppelin, bateau).
+---------------------------------------------------------------------------
+local function regions(liste)
+    local t = {}
+    for region, cartes in pairs(liste) do for _, c in ipairs(cartes) do t[c] = region end end
+    return t
+end
+PK.REGIONS_VOYAGE = regions({
+    khaz = { 1426, 1455, 1432, 1437, 1418, 1427 },                                -- Dun Morogh, Forgefer, Loch Modan, Paluns, Terres ingrates, Gorge des Vents brûlants
+    elwynn = { 1429, 1453, 1436, 1433, 1431, 1430, 1435, 1419, 1428, 1434 },      -- Elwynn, Hurlevent, Marche de l'Ouest, Carmines, Bois de la Pénombre…
+    lordaeron = { 1420, 1458, 1421, 1424, 1416, 1417 },                           -- Tirisfal, Fossoyeuse, Forêt des Pins-Argentés, Contreforts…
+    kalimdor = { 1411, 1454, 1413, 1412, 1456, 1441 },                            -- Durotar, Orgrimmar, Tarides, Mulgore, Pitons-du-Tonnerre, Mille pointes
+    teldrassil = { 1438, 1457 },                                                  -- Teldrassil, Darnassus
+    sombrivage = { 1439, 1440 },                                                  -- Sombrivage, Orneval
+})
+-- Lieux de lien de la pierre de foyer reconnus par leur nom (avant que le lien suivant ne note sa carte)
+PK.FOYERS_VOYAGE = {
+    ["Hurlevent"] = "elwynn", ["Stormwind"] = "elwynn", ["Comté-de-l'Or"] = "elwynn", ["Goldshire"] = "elwynn",
+    ["Colline des sentinelles"] = "elwynn", ["Sentinel Hill"] = "elwynn",
+    ["Forgefer"] = "khaz", ["Ironforge"] = "khaz", ["Kharanos"] = "khaz", ["Thelsamar"] = "khaz",
+    ["Orgrimmar"] = "kalimdor", ["La Croisée"] = "kalimdor", ["The Crossroads"] = "kalimdor",
+    ["Fossoyeuse"] = "lordaeron", ["Undercity"] = "lordaeron", ["Brill"] = "lordaeron",
+    ["Darnassus"] = "teldrassil", ["Dolanaar"] = "teldrassil", ["Auberdine"] = "sombrivage",
+}
+PK.TRAJETS_VOYAGE = {
+    Alliance = {
+        ["khaz>elwynn"] = "va à Forgefer et prends le tram des profondeurs pour Hurlevent",
+        ["elwynn>khaz"] = "prends le tram des profondeurs à Hurlevent (quartier des Nains) pour Forgefer",
+        ["khaz>sombrivage"] = "va au port de Menethil (Les Paluns) et prends le bateau pour Auberdine",
+        ["sombrivage>khaz"] = "prends le bateau pour le port de Menethil à Auberdine",
+        ["teldrassil>sombrivage"] = "prends le bateau pour Auberdine à Rut'theran, au pied de Teldrassil",
+        ["sombrivage>teldrassil"] = "prends le bateau pour Rut'theran à Auberdine",
+    },
+    Horde = {
+        ["kalimdor>lordaeron"] = "prends le zeppelin pour Fossoyeuse à la tour des zeppelins devant Orgrimmar",
+        ["lordaeron>kalimdor"] = "prends le zeppelin pour Orgrimmar à la tour des zeppelins de Tirisfal, près de Fossoyeuse",
+        ["kalimdor>elwynn"] = "prends le zeppelin pour Grom'gol à la tour des zeppelins devant Orgrimmar",
+        ["lordaeron>elwynn"] = "prends le zeppelin pour Grom'gol à la tour des zeppelins de Tirisfal",
+        ["elwynn>kalimdor"] = "prends le zeppelin pour Orgrimmar à Grom'gol",
+        ["elwynn>lordaeron"] = "prends le zeppelin pour Fossoyeuse à Grom'gol",
+    },
+}
+
+-- Région où la pierre de foyer ramène, et son nom de lieu
+function PK:RegionFoyer()
+    local nom = GetBindLocation and GetBindLocation()
+    local c = self.char and self.char.foyerCarte
+    if c and nom and self.char.foyerNom == nom and self.REGIONS_VOYAGE[c] then return self.REGIONS_VOYAGE[c], nom end
+    return nom and self.FOYERS_VOYAGE[nom], nom
+end
+
+-- Comment rejoindre le chapitre `suite` depuis l'étape en cours ; nil si on y va à pied (même région, région inconnue)
+function PK:ConseilVoyage(suite, step)
+    local versCarte
+    for _, s in ipairs(suite and suite.steps or {}) do
+        if s.map and (not self.IsStepApplicable or self:IsStepApplicable(s)) then versCarte = s.map break end
+    end
+    if not versCarte then return nil end
+    local REG = self.REGIONS_VOYAGE
+    local ici = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    local depart = (ici and REG[ici]) or (step and step.map and REG[step.map])
+    local arrivee = REG[versCarte]
+    if not (depart and arrivee) or depart == arrivee then return nil end
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    local trajet = (self.TRAJETS_VOYAGE[faction or ""] or {})[depart .. ">" .. arrivee]
+    trajet = trajet and L(trajet)
+    local nom = L((suite.chapitre and suite.chapitre.nom) or suite.name or suite.id or "?")
+    local foyer, lieu = self:RegionFoyer()
+    if foyer == arrivee then
+        local cd = self:GetHearthCooldown()
+        if cd <= 0 then
+            if trajet then return LF("Pour « %s » : pierre de foyer prête (%s), utilise-la. Sinon : %s.", nom, lieu, trajet) end
+            return LF("Pour « %s » : pierre de foyer prête (%s), utilise-la.", nom, lieu)
+        end
+        local min = math.ceil(cd / 60)
+        if trajet then return LF("Pour « %s » : ta pierre de foyer (%s) n'est pas prête (%d min). Sans attendre : %s.", nom, lieu, min, trajet) end
+        return LF("Pour « %s » : ta pierre de foyer (%s) sera prête dans %d min.", nom, lieu, min)
+    end
+    if trajet then return LF("Pour « %s » : %s.", nom, trajet) end
+end
+
 -- Renvoie true si toutes les conditions de l'étape sont remplies
 function PK:IsStepDone(step, index)
     if self.char.skipped[index] then return true end
@@ -751,6 +835,11 @@ PK:On("QUEST_TURNED_IN", function(_, questID)
 end)
 PK:On("PLAYER_LEVEL_UP", scheduleRefresh)
 PK:On("HEARTHSTONE_BOUND", function()
+    -- carte du lien : sert à savoir où la pierre ramène (ConseilVoyage)
+    local carte = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    C_Timer.After(0.5, function()
+        if PK.char then PK.char.foyerCarte, PK.char.foyerNom = carte, GetBindLocation and GetBindLocation() end
+    end)
     local step = PK:GetCurrentStep()
     if step and step.bind then
         PK.boundSteps[step] = true
