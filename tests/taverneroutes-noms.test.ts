@@ -155,15 +155,19 @@ function PK:IsStepApplicable() return true end
 PK.currentGuide = { steps = {} }
 local a = PK:BuildStepView({ turnin = { 33 }, accept = { 7 }, npc = "Maréchal McBride", at = { 49, 42 }, map = 1429 }, 1)
 local b = PK:BuildStepView({ turnin = { 33 }, npc = "Maréchal McBride" }, 1)
+function PK:IsTurnedIn(q) return q == 33 end
+local c = PK:BuildStepView({ turnin = { 33 }, accept = { 7 }, npc = "Maréchal McBride" }, 1)
+FAITS = tostring(a.fait) .. "," .. tostring(c.lignes[1].fait) .. "," .. tostring(c.lignes[2].fait) .. "," .. tostring(c.fait)
 local lignes = {}
 for _, l in ipairs(a.lignes or {}) do lignes[#lignes + 1] = l.kind .. "=" .. l.text end
-return table.concat(lignes, ";") .. "|" .. tostring(a.npc) .. "|" .. a.actionText .. "|" .. b.actionText .. "|" .. tostring(b.lignes)`);
+return table.concat(lignes, ";") .. "|" .. tostring(a.npc) .. "|" .. a.actionText .. "|" .. b.actionText .. "|" .. tostring(b.lignes) .. "|" .. FAITS`);
     expect(r.split("|")).toEqual([
       "turnin=Rendre : Menace intérieure;accept=Prendre : Kobolds au travail",
       "Maréchal McBride",
       "Rendre : Menace intérieure · Prendre : Kobolds au travail",
       "Rendre : Menace intérieure",
       "nil",
+      "false,true,false,false", // rouge tant qu'à faire : rendue en vert, la quête à prendre encore en rouge
     ]);
   });
 });

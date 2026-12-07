@@ -11,6 +11,9 @@ local MAX_UPCOMING = 3
 local frame
 
 local KIND_COLOR = { deathskip = C.danger, accept = C.gold, turnin = C.gold, fight = C.warn, hearth = C.accent, go = C.accent, level = C.info }
+-- PNJ et quêtes à rendre ou prendre (1.6.3) : rouge tant que c'est à faire, vert une fois fait
+local A_FAIRE, FAIT = { 1, 0.33, 0.33 }, { 0.36, 0.93, 0.45 }
+local function hexa(c) return string.format("|cff%02x%02x%02x", c[1] * 255, c[2] * 255, c[3] * 255) end
 local ALERT_COLOR = { danger = C.danger, warn = C.warn, info = C.info, group = C.group, ok = C.success, talent = C.accent, note = C.accent }
 local ALERT_ICON = { danger = "skull", warn = "warn", info = "group", group = "group", ok = "ok", talent = "level", note = "note" }
 
@@ -261,9 +264,9 @@ local function fillQuests(v, y, w, compact)
         for _, it in ipairs(v.questItems) do
             local r = frame.quests:Get()
             r.q = it.q
-            local dc = it.done and C.success or C.accent
+            local dc = it.done and FAIT or A_FAIRE
             r.check:SetTexture(S.DIAMOND)
-            r.check:SetVertexColor(dc[1], dc[2], dc[3], it.done and 1 or 0.7)
+            r.check:SetVertexColor(dc[1], dc[2], dc[3], 1)
             local stateText, stateCol
             if it.need and not it.done then
                 stateText = string.format("%d/%d", it.have, it.need)
@@ -277,7 +280,7 @@ local function fillQuests(v, y, w, compact)
             local sw = r.state:GetStringWidth() + 10
             r.name:SetWidth(w - 20 - sw)
             r.name:SetText(it.name or "")
-            local nc = it.done and C.faint or C.text
+            local nc = it.done and FAIT or C.text
             r.name:SetTextColor(nc[1], nc[2], nc[3])
             local h = math.max(r.name:GetStringHeight(), 15)
             -- barre d'avancement
@@ -337,12 +340,13 @@ local function fillStep(step, index, compact)
     hero.stripe:SetColorTexture(col[1], col[2], col[3], 1)
     setIcon(hero.icon, v.icon or PK.ICONS.go)
     local titre = S.Pro() and C.text or col
+    if v.lignes or v.fait ~= nil then titre = v.fait and FAIT or A_FAIRE end
     frame.action:SetTextColor(titre[1], titre[2], titre[3])
     frame.action:SetWidth(w - 50)
     if v.lignes then
         -- rendre puis prendre chez le même PNJ : une ligne par quête, chacune avec son icône
         local t = {}
-        for _, l in ipairs(v.lignes) do t[#t + 1] = "|T" .. l.icon .. ":16|t " .. l.text end
+        for _, l in ipairs(v.lignes) do t[#t + 1] = "|T" .. l.icon .. ":16|t " .. hexa(l.fait and FAIT or A_FAIRE) .. l.text .. "|r" end
         frame.action:SetText(table.concat(t, "\n"))
         hero.icon:Hide()
         frame.action:SetPoint("TOPLEFT", 14, -9)
@@ -358,7 +362,7 @@ local function fillStep(step, index, compact)
     if v.whereZone then
         local dist = v.dist and string.format("  ·  %d m", math.floor(v.dist)) or ""
         local zone = (v.whereZone ~= "" and (v.whereZone .. "  ") or "")
-        local qui = v.npc and (v.npc .. "  ·  ") or ""
+        local qui = v.npc and (hexa(v.fait and FAIT or A_FAIRE) .. v.npc .. "|r  ·  ") or ""
         frame.where:SetText(string.format("%s%s%.0f, %.0f%s", qui, zone, v.whereX, v.whereY, dist))
         frame.where:ClearAllPoints()
         frame.where:SetPoint("TOPLEFT", hero, "TOPLEFT", gauche, -(hh + 2))

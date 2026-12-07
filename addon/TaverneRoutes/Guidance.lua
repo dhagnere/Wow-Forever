@@ -175,9 +175,14 @@ function PK:BuildStepView(step, index)
         local function liste(x) return type(x) == "table" and x or (x and { x } or {}) end
         local rendre, prendre = liste(step.turnin), liste(step.accept)
         v.lignes = {}
-        for _, q in ipairs(rendre) do v.lignes[#v.lignes + 1] = { kind = "turnin", icon = ICON.turnin, text = LF("Rendre : %s", self:GetQuestName(q)) } end
-        for _, q in ipairs(prendre) do v.lignes[#v.lignes + 1] = { kind = "accept", icon = ICON.accept, text = LF("Prendre : %s", self:GetQuestName(q)) } end
+        -- fait (1.6.3) : rendue, ou prise (ou déjà rendue) ; la carte affiche en rouge ce qui reste, en vert ce qui est fait
+        local function rendue(q) return self.IsTurnedIn and self:IsTurnedIn(q) or false end
+        local function prise(q) return rendue(q) or (self.IsAccepted and self:IsAccepted(q)) or false end
+        for _, q in ipairs(rendre) do v.lignes[#v.lignes + 1] = { kind = "turnin", icon = ICON.turnin, text = LF("Rendre : %s", self:GetQuestName(q)), fait = rendue(q) } end
+        for _, q in ipairs(prendre) do v.lignes[#v.lignes + 1] = { kind = "accept", icon = ICON.accept, text = LF("Prendre : %s", self:GetQuestName(q)), fait = prise(q) } end
         v.npc = npc
+        v.fait = #v.lignes > 0
+        for _, l in ipairs(v.lignes) do if not l.fait then v.fait = false end end
         local premier = #rendre > 0 and "turnin" or "accept"
         if #v.lignes == 0 then
             act(premier, premier, npc and LF("Parler à %s", npc) or L("Parler à ce PNJ"))
