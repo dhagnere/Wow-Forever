@@ -81,4 +81,18 @@ PK.db.routesJouees = false
 PK:AutoSelectGuide(true) return PK.char.guideId`);
     expect(r).not.toMatch(/^trace-nain/);
   });
+
+  it("place une étape « faire » sans point sur le secteur de son objectif (Surena Caledon du démoniste)", () => {
+    const r = executer(`
+C_Timer = { After = function() end }
+CreateFrame = function() return { RegisterEvent = function() end, SetScript = function() end } end
+PK = { L = function(s) return s end, LF = function(f, ...) return string.format(f, ...) end, On = function() end, OnInit = function() end, db = {}, char = {} }
+PK.Secteurs = { Candidats = function(qs) if qs[1] == 1688 then return { { map = 1429, x = 71, y = 80.8 } } end end }
+`, `assert(load(${JSON.stringify(lire("Arrow.lua"))}, "Arrow.lua", "t", _ENV))("TaverneRoutes", PK)`, `
+local a = { PK:PositionEtape({ complete = { 1688 } }) }
+local b = { PK:PositionEtape({ at = { 40, 60 }, map = 1453 }) }
+local c = PK:PositionEtape({ complete = { 9999 } })
+return table.concat({ a[1], a[2], a[3], tostring(a[4]), b[1], b[2], tostring(b[4]), tostring(c) }, "|")`);
+    expect(r).toBe("1429|71|80.8|true|1453|40|false|nil");
+  });
 });

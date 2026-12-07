@@ -251,6 +251,20 @@ function PK:PendingObjective(step)
     end
 end
 
+-- Position d'une étape : son point, ou, pour une étape « faire » sans point (quête de classe ajoutée à la copie d'une
+-- route, 07/12/2026 : « Surena Caledon » du démoniste), le premier secteur connu de ses objectifs (Questie, base des
+-- secteurs). Rend map, x, y (0..100), et vrai quand la position vient d'un secteur.
+function PK:PositionEtape(step)
+    if not step then return nil end
+    if step.at then return step.map or (self.currentGuide and self.currentGuide.map), step.at[1], step.at[2], false end
+    if step.complete and self.Secteurs and self.Secteurs.Candidats then
+        local qs = type(step.complete) == "table" and step.complete or { step.complete }
+        local ok, c = pcall(self.Secteurs.Candidats, qs)
+        if ok and c and c[1] and c[1].map then return c[1].map, c[1].x, c[1].y, true end
+    end
+    return nil
+end
+
 -- secteur d'objectif visé (Secteurs.lua) : rend la cible { map, x, y en 0..1 } et le secteur, ou le point d'origine
 local function secteurPour(step, quetes, map, x, y)
     if not (PK.Secteurs and map and quetes) then return nil end
@@ -291,9 +305,9 @@ function PK:UpdateArrowTarget()
         target = { map = map, x = x, y = y, cont = cont, wx = wx, wy = wy, label = label }
         if sec then for k, v in pairs(sec) do target[k] = v end end
         if arrow then arrow.label:SetText("|cffffd100" .. label .. "|r" .. ligneSecteur(target)) end
-    elseif step and step.at and not self.finished then
-        local map = step.map or (self.currentGuide and self.currentGuide.map)
-        local x, y = step.at[1] / 100, step.at[2] / 100
+    elseif step and not self.finished and self:PositionEtape(step) then
+        local map, px, py = self:PositionEtape(step)
+        local x, y = px / 100, py / 100
         -- étape « faire » : le secteur de l'objectif restant le plus proche, au lieu du point unique du guide
         local sec
         if step.complete and not step.accept and not step.turnin then
@@ -303,7 +317,7 @@ function PK:UpdateArrowTarget()
         end
         local cont, wx, wy
         if map then cont, wx, wy = worldPos(map, x, y) end
-        local title = step.npc and L(step.npc) or string.format("%.1f, %.1f", step.at[1], step.at[2])
+        local title = step.npc and L(step.npc) or string.format("%.1f, %.1f", px, py)
         if self.BuildStepView and self.char then
             local ok, view = pcall(self.BuildStepView, self, step, self.char.stepIndex)
             if ok and view and (view.actionText or view.action) then title = view.actionText or view.action end

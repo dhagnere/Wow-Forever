@@ -2,7 +2,7 @@
 local ADDON, PK = ...
 TaverneRoutes = PK -- global, pour le debug (/dump TaverneRoutes) et les packs de guides externes
 
-PK.version = "1.6.1"
+PK.version = "1.6.2"
 PK.guides = {}
 PK.guideOrder = {}
 
@@ -150,6 +150,12 @@ PK:On("ADDON_LOADED", function(_, name)
     applyDefaults(TaverneRoutesCharDB, { stepIndex = 1, skipped = {}, reached = {} })
     PK.db = TaverneRoutesDB
     PK.char = TaverneRoutesCharDB
+    -- 1.6.2 : passage unique à l'habillage épuré, même quand l'ancien habillage et la police classique avaient été
+    -- enregistrés (07/12/2026 : la 1.6.0 gardait le journal doré) ; /tr habillage journal le rend
+    PK.db.ui = PK.db.ui or {}
+    if PK.db.ui.passePro ~= 1 then
+        PK.db.ui.skin, PK.db.ui.font, PK.db.ui.passePro = nil, nil, 1
+    end
     PK:ApplyLocale()
 end)
 

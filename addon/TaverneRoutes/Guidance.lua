@@ -210,14 +210,17 @@ function PK:BuildStepView(step, index)
         act("go", "go", L("À faire"))
     end
 
-    -- 2. où
-    if step.at then
-        local map = step.map or (self.currentGuide and self.currentGuide.map)
+    -- 2. où (une étape « faire » sans point prend le secteur de son objectif : PositionEtape d'Arrow.lua)
+    local pmap, px, py
+    if self.PositionEtape then pmap, px, py = self:PositionEtape(step) end
+    if not px and step.at then pmap, px, py = step.map or (self.currentGuide and self.currentGuide.map), step.at[1], step.at[2] end
+    if px then
+        local map = pmap
         local zone = (self.profMapNames and map and self.profMapNames[map] and L(self.profMapNames[map])) or ""
         local dist = self.GetTargetVector and self:GetTargetVector()
         v.where = string.format("%s %s%s%.0f, %.0f%s", icon("map", 13), zone, zone ~= "" and "  " or "",
-            step.at[1], step.at[2], dist and string.format("  ·  %d m", math.floor(dist)) or "")
-        v.whereZone, v.whereX, v.whereY, v.dist = zone, step.at[1], step.at[2], dist
+            px, py, dist and string.format("  ·  %d m", math.floor(dist)) or "")
+        v.whereZone, v.whereX, v.whereY, v.dist = zone, px, py, dist
     end
     v.note = step.text and L(step.text)
     if v.note and step.mapfix and PK.MapFixText then v.note = PK:MapFixText(step, v.note) end
