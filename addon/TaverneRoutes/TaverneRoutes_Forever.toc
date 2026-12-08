@@ -5,7 +5,7 @@
 ## Notes-deDE: Schritt-für-Schritt-Levelguide (1-60) für WoW Classic, Hardcore und WoW Forever — La Taverne Éternelle
 ## Notes-esES: Guía de subida de nivel paso a paso (1-60) para WoW Classic, Hardcore y WoW Forever — La Taverne Éternelle
 ## Author: La Taverne Éternelle
-## Version: 1.6.14
+## Version: 1.6.15
 ## Category: Quests
 ## Category-frFR: Quêtes
 ## X-Website: https://www.taverne-eternelle.fr/

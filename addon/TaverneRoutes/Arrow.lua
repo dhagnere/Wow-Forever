@@ -257,6 +257,7 @@ end
 -- plus loin), l'étape vise l'objet, au plus proche de son point d'apparition (Questie), et le nomme. Le point
 -- d'origine reste dans atOriginal ; une étape notée « cliquer » est déjà juste. Rend vrai quand l'étape a été corrigée.
 PK.DECOR_PORTEE = 10   -- % de la carte : au-delà, l'objet n'est pas celui de l'étape
+PK.DECOR_UNIQUE = 3    -- % : apparitions toutes dans ce carré, l'objet n'a qu'un endroit sur la carte
 function PK:CorrigerDecor(step)
     if type(step) ~= "table" or step._decor ~= nil then return false end
     local S = self.Secteurs
@@ -274,10 +275,21 @@ function PK:CorrigerDecor(step)
         if not (ok and objets) then choix = false return end
         local meilleur
         for _, o in ipairs(objets) do
+            -- objet présent à un seul endroit de la carte (une tortue échouée par quête) : c'est lui, à n'importe
+            -- quelle distance du point noté (08/12/2026 : « La tortue de mer échouée » notée 12 % plus au nord, là
+            -- où le furbolg ciblé avait été vu)
+            local x0, x1, y0, y1
+            for _, p in ipairs(o.points) do
+                if p.map == map then
+                    x0, x1 = math.min(x0 or p.x, p.x), math.max(x1 or p.x, p.x)
+                    y0, y1 = math.min(y0 or p.y, p.y), math.max(y1 or p.y, p.y)
+                end
+            end
+            local seul = x0 and (x1 - x0) <= self.DECOR_UNIQUE and (y1 - y0) <= self.DECOR_UNIQUE
             for _, p in ipairs(o.points) do
                 if p.map == map then
                     local d = math.sqrt((p.x - step.at[1]) ^ 2 + (p.y - step.at[2]) ^ 2)
-                    if d <= self.DECOR_PORTEE and (not meilleur or d < meilleur.d) then
+                    if (seul or d <= self.DECOR_PORTEE) and (not meilleur or d < meilleur.d) then
                         meilleur = { d = d, x = p.x, y = p.y, nom = o.nom }
                     end
                 end
