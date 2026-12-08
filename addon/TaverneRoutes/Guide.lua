@@ -223,8 +223,77 @@ function PK:IsOwnStep(step)
     if step.normal and self:IsHardcore() then return false end -- quête retirée en Hardcore (risque)
     if step.dungeon and not (self.DungeonStepAllowed and self:DungeonStepAllowed(step)) then return false end
     if step.deathskip and not (self.DeathSkipStepWorth and self:DeathSkipStepWorth(step)) then return false end
+    if self.EtapePecheSansMetier and self:EtapePecheSansMetier(step) then return false end -- quête de pêche, métier non appris
     return true
 end
+
+---------------------------------------------------------------------------
+-- Quêtes de pêche (1.6.12, 08/12/2026 : « La famille à la canne à pêche » proposée à un démoniste sans la Pêche) :
+-- une étape dont toutes les quêtes demandent la Pêche n'est pas proposée tant que le métier n'est pas appris.
+-- Quête de pêche : liste ci-dessous, compétence requise par Questie (356), ou objets demandés tous des poissons
+-- (liste ci-dessous, complétée par ce que l'on pêche : `TaverneRoutesDB.poissons`).
+---------------------------------------------------------------------------
+PK.SKILL_PECHE = 356
+PK.QUETES_PECHE = { [1141] = true } -- La famille à la canne à pêche (Sombrivage)
+PK.POISSONS = { [12238] = true }    -- Mérou de Sombrivage
+local NOMS_PECHE = { ["Pêche"] = true, ["Fishing"] = true, ["Angeln"] = true, ["Pesca"] = true }
+local pecheConnue, cachePeche = nil, {}
+function PK:APeche()
+    if pecheConnue ~= nil then return pecheConnue end
+    pecheConnue = false
+    if GetNumSkillLines and GetSkillLineInfo then
+        for i = 1, GetNumSkillLines() do
+            if NOMS_PECHE[GetSkillLineInfo(i) or ""] then pecheConnue = true break end
+        end
+    end
+    return pecheConnue
+end
+function PK:OublierPeche() pecheConnue, cachePeche = nil, {} end
+function PK:EstQuetePeche(q)
+    if cachePeche[q] ~= nil then return cachePeche[q] end
+    local oui = self.QUETES_PECHE[q] or (self.db and self.db.quetesPeche and self.db.quetesPeche[q]) or false
+    local S = self.Secteurs
+    if not oui and type(S) == "table" and S.ObjetsQuete then
+        local ok, ids, comp = pcall(S.ObjetsQuete, q)
+        if ok then
+            if type(comp) == "table" and comp[1] == self.SKILL_PECHE then
+                oui = true
+            elseif type(ids) == "table" and #ids > 0 then
+                local appris = self.db and self.db.poissons or {}
+                oui = true
+                for _, id in ipairs(ids) do
+                    if not (self.POISSONS[id] or appris[id]) then oui = false break end
+                end
+            end
+        end
+    end
+    cachePeche[q] = oui and true or false
+    return cachePeche[q]
+end
+function PK:EtapePecheSansMetier(step)
+    if not (step.accept or step.complete or step.turnin) or self:APeche() then return false end
+    local vu = false
+    for _, champ in ipairs({ "accept", "complete", "turnin" }) do
+        local x = step[champ]
+        for _, q in ipairs(type(x) == "table" and x or (x and { x } or {})) do
+            if not self:EstQuetePeche(q) then return false end
+            vu = true
+        end
+    end
+    return vu
+end
+PK:On("SKILL_LINES_CHANGED", function() PK:OublierPeche() end)
+-- poissons appris en pêchant
+PK:On("LOOT_OPENED", function()
+    if not (IsFishingLoot and IsFishingLoot() and PK.db) then return end
+    PK.db.poissons = PK.db.poissons or {}
+    for i = 1, (GetNumLootItems and GetNumLootItems() or 0) do
+        local lien = GetLootSlotLink and GetLootSlotLink(i)
+        local id = lien and tonumber(lien:match("item:(%d+)"))
+        if id and not PK.db.poissons[id] then PK.db.poissons[id] = true; cachePeche = {} end
+    end
+end)
+-- fin des quêtes de pêche
 
 -- Étape de classe d'un coéquipier (à accompagner) : renvoie le membre concerné
 function PK:IsCompanionStep(step)

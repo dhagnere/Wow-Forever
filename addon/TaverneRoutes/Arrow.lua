@@ -239,7 +239,8 @@ end
 -- Quête à rendre dans cette étape dont les objectifs ne sont pas finis (et dont on connaît la zone)
 function PK:PendingObjective(step)
     for _, q in ipairs(step.turnin or {}) do
-        if self:IsInLog(q) and not self:IsObjectivesDone(q) then
+        local peche = self.EstQuetePeche and not self:APeche() and self:EstQuetePeche(q) -- quête de pêche sans le métier
+        if self:IsInLog(q) and not self:IsObjectivesDone(q) and not peche then
             local area = self.questArea and self.questArea[q]
             -- sans zone dans le guide : le premier secteur connu de ses objectifs (Questie, base des secteurs)
             if not area and self.Secteurs then

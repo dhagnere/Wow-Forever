@@ -276,6 +276,20 @@ end
 -- Base intégrée
 -- ---------------------------------------------------------------------------
 
+--- Objets demandés par une quête et compétence requise, d'après Questie (1.6.12 : quêtes de pêche)
+function S.ObjetsQuete(questID)
+    local qz = S.Questie()
+    if not (qz and questID) then return nil end
+    local obj = Lire(qz.lib.Quest, questID, "objectives")
+    local ids = {}
+    if type(obj) == "table" then
+        for _, o in ipairs(obj[3] or {}) do
+            if type(o) == "table" and type(o[1]) == "number" then ids[#ids + 1] = o[1] end
+        end
+    end
+    return ids, Lire(qz.lib.Quest, questID, "requiredSkill")
+end
+
 function S.DepuisBase(questID)
     local b = questID and PK.questZones and PK.questZones[questID]
     if type(b) ~= "table" then return nil end
