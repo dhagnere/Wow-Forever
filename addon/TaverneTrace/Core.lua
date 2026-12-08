@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.10.6"
+TT.version = "1.10.7"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /trace diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -216,6 +216,39 @@ local function stepLabel(step)
     return step.text or "Étape"
 end
 
+-- Objectifs avancés sous l'eau (08/12/2026, épreuve du lion de mer du druide) : l'étape qui en sort reçoit d'office
+-- une note « Sous l'eau », que TaverneRoutes affiche comme conseil de la route. Sous l'eau : IsSubmerged, sinon la barre
+-- de souffle (MIRROR_TIMER_START « BREATH »).
+local sousEau = {} -- [quête] = { [rang de l'objectif] = { map, x, y, nom } }
+local souffle = false
+TT.SousEauVu = sousEau
+function TT.SousEau()
+    if IsSubmerged then
+        local ok, v = pcall(IsSubmerged)
+        if ok and v then return true end
+    end
+    return souffle
+end
+function TT.SouffleChange(actif) souffle = actif and true or false end
+
+local function NoteSousEau(step)
+    local q = type(step.complete) == "table" and step.complete[1]
+    local e = q and sousEau[q]
+    if not e then return end
+    local v = step.obj and e[step.obj]
+    if not v and not step.obj then local _, w = next(e); v = w end
+    if not v then return end
+    local ou = (v[2] and v[3]) and (" (%.1f, %.1f)"):format(v[2], v[3]) or ""
+    local texte = ("Sous l'eau : %s%s. Surveille ta barre de souffle."):format(v[4] or "l'objectif se fait ici", ou)
+    if not (step.note and step.note:find("Sous l'eau", 1, true)) then
+        step.note = step.note and (step.note .. " · " .. texte) or texte
+        step.noteAuto = true
+    end
+    if step.obj then e[step.obj] = nil else sousEau[q] = nil end
+    if sousEau[q] and not next(sousEau[q]) then sousEau[q] = nil end
+end
+TT.NoteSousEau = NoteSousEau
+
 local function addStep(step)
     local rec = TT.rec
     if not rec then return end
@@ -252,6 +285,7 @@ local function addStep(step)
         end
     end
 
+    pcall(NoteSousEau, step)
     rec.steps[#rec.steps + 1] = step
     rec.updated = time()
     TT.db.current = rec
@@ -1513,6 +1547,18 @@ local function SuivreJournal()
                 end
             end
         end
+        -- objectif avancé sous l'eau : noté pour la note automatique de son étape
+        if a and q.objs and TT.SousEau() then
+            for j, o in ipairs(q.objs) do
+                local ao = a.objs and a.objs[j]
+                if ao and (o.numFulfilled > ao.numFulfilled or (o.finished and not ao.finished)) then
+                    local map, x, y = Position("player")
+                    local nom = o.text and (o.text:match("^(.-)%s*:%s*%d+%s*/%s*%d+") or o.text) or nil
+                    sousEau[id] = sousEau[id] or {}
+                    sousEau[id][j] = { map, x, y, nom }
+                end
+            end
+        end
         -- un objectif a avancé : on note où
         if a and q.faits > a.faits then
             local map, x, y = Position("player")
@@ -1780,7 +1826,7 @@ end
 for _, event in ipairs({
     "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_LEVEL_UP", "PLAYER_ENTERING_WORLD",
     "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "QUEST_LOG_UPDATE", "UNIT_QUEST_LOG_CHANGED",
-    "TRAINER_SHOW", "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_CONTROL_GAINED",
+    "TRAINER_SHOW", "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_CONTROL_GAINED", "MIRROR_TIMER_START", "MIRROR_TIMER_STOP",
 }) do
     pcall(frame.RegisterEvent, frame, event)
 end
@@ -1825,6 +1871,11 @@ frame:SetScript("OnEvent", TT.Protege("Core", function(self, event, arg1, arg2, 
 
     if event == "PLAYER_ENTERING_WORLD" then
         journal = LireJournal()
+        return
+    end
+
+    if event == "MIRROR_TIMER_START" or event == "MIRROR_TIMER_STOP" then
+        if arg1 == "BREATH" then TT.SouffleChange(event == "MIRROR_TIMER_START") end
         return
     end
 

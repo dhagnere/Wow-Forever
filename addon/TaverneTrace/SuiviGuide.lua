@@ -730,7 +730,57 @@ local function Trouver(base, arg)
     return trouve
 end
 
-local AIDE = "/trace rxp lire | tout | liste | export [nom] | suivi | suivre | etapes | auto | oublier"
+local AIDE = "/trace rxp lire | tout | liste | export [nom] | suivi | suivre | etapes | auto | placer [oui|non] | oublier"
+
+-- Fenêtres du guide suivi placées comme sur l'interface de référence (Ahunt, 06/12/2026 : celle que lit l'analyse
+-- vidéo, config/analyse-video.ts), pour un personnage qui ne les a jamais déplacées (positions par défaut du guide :
+-- fenêtre à gauche, objet et cible au milieu de l'écran) ; 08/12/2026, nouveau druide. Le guide garde ensuite la position,
+-- qu'il enregistre lui-même à la déconnexion. Une fenêtre déjà déplacée à la main n'est jamais touchée.
+RXPX.POSITIONS = {
+    RXPFrame = { point = { "BOTTOMRIGHT", "BOTTOMRIGHT", -80, 155.5 }, taille = { 486, 134 }, defaut = { "LEFT", 0, 35 } },
+    activeItemFrame = { point = { "BOTTOM", "BOTTOM", 211, 169.5 }, defaut = { "CENTER", 0, 0 } },
+    activeTargetFrame = { point = { "BOTTOM", "BOTTOM", 616, 91.5 }, defaut = { "CENTER", 0, -50 }, defaut2 = { "CENTER", 0, 0 } },
+    arrowFrame = { point = { "TOP", "TOP", 0, -69 }, defaut = { "TOP", 0, 0 } },
+}
+
+local function ParDefaut(pos, conf)
+    local p = type(pos) == "table" and pos[1]
+    if type(p) ~= "table" then return true end -- jamais enregistrée : position par défaut du guide
+    for _, d in ipairs({ conf.defaut, conf.defaut2 }) do
+        if d and p[1] == d[1] and math.abs((tonumber(p[4]) or 0) - d[2]) < 1 and math.abs((tonumber(p[5]) or 0) - d[3]) < 1 then
+            return true
+        end
+    end
+    return false
+end
+
+--- Place les fenêtres restées à leur position par défaut ; rend le nombre de fenêtres placées (force : toutes).
+function RXPX.Placer(force)
+    local rxp = RXP()
+    local prof = rxp and rxp.settings and rxp.settings.profile
+    if not prof or (InCombatLockdown and InCombatLockdown()) then return 0 end
+    prof.framePositions = prof.framePositions or {}
+    prof.frameSizes = prof.frameSizes or {}
+    local n = 0
+    for nom, conf in pairs(RXPX.POSITIONS) do
+        local cadre = (rxp.enabledFrames and rxp.enabledFrames[nom]) or (nom == "RXPFrame" and (rxp.RXPFrame or rawget(_G, "RXPFrame"))) or nil
+        if cadre and cadre.ClearAllPoints and (force or ParDefaut(prof.framePositions[nom], conf)) then
+            local pt = conf.point
+            local ok = pcall(function()
+                cadre:ClearAllPoints()
+                cadre:SetPoint(pt[1], UIParent, pt[2], pt[3], pt[4])
+                if conf.taille and cadre.SetSize then cadre:SetSize(conf.taille[1], conf.taille[2]) end
+            end)
+            if ok then
+                prof.framePositions[nom] = { { pt[1], nil, pt[2], pt[3], pt[4] } }
+                if conf.taille then prof.frameSizes[nom] = { conf.taille[1], conf.taille[2] } end
+                if nom == "RXPFrame" and conf.taille then prof.frameHeight = conf.taille[2] end
+                n = n + 1
+            end
+        end
+    end
+    return n
+end
 
 function TT:RestedXP(arg)
     local base = Base()
@@ -801,6 +851,14 @@ function TT:RestedXP(arg)
     elseif cmd == "auto" then
         base.auto = not base.auto
         self:Print("Lecture automatique des guides de RXPGuides : " .. (base.auto and "en marche." or "arrêtée."))
+    elseif cmd == "placer" then
+        if reste == "non" then base.placer = false; self:Print("Fenêtres du guide suivi : plus placées d'office.")
+        elseif reste == "oui" then base.placer = nil; self:Print("Fenêtres du guide suivi : placées d'office pour un personnage qui ne les a jamais déplacées.")
+        else
+            local n = RXPX.Placer(true)
+            self:Print(n > 0 and ("Fenêtres du guide suivi placées comme sur l'interface de référence (%d)."):format(n)
+                or "Rien à placer : guide absent, ou en combat.")
+        end
     elseif cmd == "oublier" or cmd == "effacer" then
         base.guides = {}
         Enregistrer()
@@ -817,4 +875,13 @@ f:SetScript("OnEvent", function()
     C_Timer.After(2, function() pcall(Enregistrer) end)
     -- RXPGuides prépare ses guides après la connexion : on attend un peu avant de s'y accrocher
     C_Timer.After(5, function() pcall(RXPX.Accrocher) end)
+    -- nouveau personnage : fenêtres du guide suivi à leur place pour l'analyse vidéo
+    C_Timer.After(6, function()
+        local base = Base()
+        if base and base.placer == false then return end
+        local ok, n = pcall(RXPX.Placer)
+        if ok and n and n > 0 then
+            TT:Print(("Fenêtres du guide suivi placées comme sur ton interface de référence (%d). /trace rxp placer non pour ne plus le faire."):format(n))
+        end
+    end)
 end)
