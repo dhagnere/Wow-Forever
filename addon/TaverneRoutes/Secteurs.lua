@@ -290,6 +290,26 @@ function S.ObjetsQuete(questID)
     return ids, Lire(qz.lib.Quest, questID, "requiredSkill")
 end
 
+--- Quête prise (fin = false) ou rendue (fin = true) seulement sur un objet du décor (boîte, affiche, tonneau, corps),
+--- d'après Questie : { { nom, points = { { map, x, y } } } }, ou nil quand un PNJ s'en charge (1.6.14 : Bigobox 411)
+function S.DecorQuete(questID, fin)
+    local qz = S.Questie()
+    if not (qz and questID) then return nil end
+    local par = Lire(qz.lib.Quest, questID, fin and "finishedBy" or "startedBy")
+    if type(par) ~= "table" then return nil end
+    if type(par[1]) == "table" and #par[1] > 0 then return nil end
+    if type(par[2]) ~= "table" or #par[2] == 0 then return nil end
+    local out = {}
+    for _, id in ipairs(par[2]) do
+        if type(id) == "number" then
+            local pts = {}
+            PointsApparitions(qz, Lire(qz.lib.Object, id, "spawns"), 1, pts)
+            if #pts > 0 then out[#out + 1] = { nom = Lire(qz.lib.Object, id, "name"), points = pts } end
+        end
+    end
+    return #out > 0 and out or nil
+end
+
 function S.DepuisBase(questID)
     local b = questID and PK.questZones and PK.questZones[questID]
     if type(b) ~= "table" then return nil end

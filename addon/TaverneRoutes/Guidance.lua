@@ -190,6 +190,9 @@ end
 function PK:BuildStepView(step, index)
     -- chaînes (chat, tests) + données structurées (fenêtre) : alertItems, questItems
     local v = { alerts = {}, quests = {}, footer = {}, alertItems = {}, questItems = {}, upcoming = {} }
+    -- quêtes prises ou rendues sur un objet du décor (Arrow.lua) : tout le guide, pour la ligne « Ensuite » aussi
+    if self.CorrigerDecorGuide then pcall(self.CorrigerDecorGuide, self) end
+    if step._decor == nil and self.CorrigerDecor then pcall(self.CorrigerDecor, self, step) end
     local npc = step.npc and L(step.npc)
     local function alert(text, kind, plain)
         v.alerts[#v.alerts + 1] = text

@@ -252,11 +252,72 @@ function PK:PendingObjective(step)
     end
 end
 
+-- Quête prise ou rendue sur un objet du décor (1.6.14, 08/12/2026 : « Bigobox 411 », boîte posée sur la plage de
+-- Sombrivage) : quand l'enregistrement a noté à la place le PNJ que l'on avait en cible (Prophète Grisebrume, 2 %
+-- plus loin), l'étape vise l'objet, au plus proche de son point d'apparition (Questie), et le nomme. Le point
+-- d'origine reste dans atOriginal ; une étape notée « cliquer » est déjà juste. Rend vrai quand l'étape a été corrigée.
+PK.DECOR_PORTEE = 10   -- % de la carte : au-delà, l'objet n'est pas celui de l'étape
+function PK:CorrigerDecor(step)
+    if type(step) ~= "table" or step._decor ~= nil then return false end
+    local S = self.Secteurs
+    if not (type(S) == "table" and S.DecorQuete and S.Questie and S.Questie()) then return false end
+    step._decor = false
+    if step.action == "cliquer" or not step.at or not (step.turnin or step.accept) then return false end
+    local map = step.map or (self.currentGuide and self.currentGuide.map)
+    if not map then return false end
+    local function liste(x) return type(x) == "table" and x or (x and { x } or {}) end
+    local choix, n = nil, 0
+    local function examiner(q, fin)
+        if choix == false then return end
+        n = n + 1
+        local ok, objets = pcall(S.DecorQuete, q, fin)
+        if not (ok and objets) then choix = false return end
+        local meilleur
+        for _, o in ipairs(objets) do
+            for _, p in ipairs(o.points) do
+                if p.map == map then
+                    local d = math.sqrt((p.x - step.at[1]) ^ 2 + (p.y - step.at[2]) ^ 2)
+                    if d <= self.DECOR_PORTEE and (not meilleur or d < meilleur.d) then
+                        meilleur = { d = d, x = p.x, y = p.y, nom = o.nom }
+                    end
+                end
+            end
+        end
+        if not meilleur then choix = false return end
+        if not choix or meilleur.d < choix.d then choix = meilleur end
+    end
+    for _, q in ipairs(liste(step.turnin)) do examiner(q, true) end
+    for _, q in ipairs(liste(step.accept)) do examiner(q, false) end
+    -- toutes les quêtes de l'étape doivent se faire sur un objet : sinon le PNJ noté reste
+    if not choix or n == 0 then return false end
+    step.atOriginal = step.atOriginal or { step.at[1], step.at[2] }
+    step.npcOriginal = step.npcOriginal or step.npc
+    step.at = { math.floor(choix.x * 10 + 0.5) / 10, math.floor(choix.y * 10 + 0.5) / 10 }
+    if type(choix.nom) == "string" and choix.nom ~= "" then step.npc = choix.nom end
+    step.npcid, step.action, step._decor = nil, "cliquer", true
+    return true
+end
+
+-- Toutes les étapes du guide suivi, une fois Questie lisible.
+function PK:CorrigerDecorGuide(g)
+    g = g or self.currentGuide
+    if type(g) ~= "table" or g._decorFait then return 0 end
+    local S = self.Secteurs
+    if not (type(S) == "table" and S.Questie and S.Questie()) then return 0 end
+    local n = 0
+    for _, step in ipairs(g.steps or {}) do
+        if self:CorrigerDecor(step) then n = n + 1 end
+    end
+    g._decorFait = true
+    return n
+end
+
 -- Position d'une étape : son point, ou, pour une étape « faire » sans point (quête de classe ajoutée à la copie d'une
 -- route, 07/12/2026 : « Surena Caledon » du démoniste), le premier secteur connu de ses objectifs (Questie, base des
 -- secteurs). Rend map, x, y (0..100), et vrai quand la position vient d'un secteur.
 function PK:PositionEtape(step)
     if not step then return nil end
+    if step._decor == nil and self.CorrigerDecor then pcall(self.CorrigerDecor, self, step) end
     -- 5e valeur : nom de l'objet ou de la créature visé, quand un secteur le donne
     local nom
     if step.complete and self.Secteurs and self.Secteurs.Candidats then

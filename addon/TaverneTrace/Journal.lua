@@ -497,9 +497,34 @@ end
 -- PNJ : quêtes, discussions, marchands, maîtres, banque, courrier
 -- ---------------------------------------------------------------------------
 
+-- Nom affiché en haut de la fenêtre de quête (PNJ ou objet du décor : « Bigobox 411 »)
+local function NomCadreQuete()
+    for _, nom in ipairs({ "QuestFrameNpcNameText", "GossipFrameNpcNameText" }) do
+        local fs = rawget(_G, nom)
+        local cadre = fs and fs.GetParent and fs:GetParent()
+        if fs and fs.GetText and (not cadre or not cadre.IsShown or cadre:IsShown()) then
+            local ok, t = pcall(fs.GetText, fs)
+            if ok and type(t) == "string" and t ~= "" then return t end
+        end
+    end
+end
+TT.NomCadreQuete = NomCadreQuete
+
+-- La cible n'est l'interlocuteur que si la fenêtre de quête porte son nom, ou, sans nom lisible, si elle est à portée
+-- (08/12/2026 : Bigobox 411, boîte cliquée sur la plage, notée au nom du Prophète Grisebrume, ciblé à côté)
+local function CibleEnFace()
+    local cadre = NomCadreQuete()
+    if cadre then return cadre == UnitName("target") end
+    if CheckInteractDistance then
+        local ok, pres = pcall(CheckInteractDistance, "target", 3)
+        if ok then return pres and true or false end
+    end
+    return true
+end
+
 local function Pnj()
     for _, unite in ipairs({ "npc", "questnpc", "target" }) do
-        if UnitExists and UnitExists(unite) then
+        if UnitExists and UnitExists(unite) and (unite ~= "target" or CibleEnFace()) then
             local guid = UnitGUID(unite)
             local genre, id = Guid(guid)
             if id then return id, UnitName(unite), genre, unite end
@@ -523,6 +548,11 @@ function TT.ActionPnj()
     local u = recent.objetUtilise
     if u and now() - u.t <= 10 then
         return "objet", u.id, GetItemInfo and GetItemInfo(u.id) or nil
+    end
+    -- objet du décor sans unité « npc » : la fenêtre de quête donne au moins son nom (position : celle du joueur)
+    local cadre = NomCadreQuete()
+    if cadre and not (UnitExists and UnitExists("target") and UnitName("target") == cadre) then
+        return "cliquer", nil, cadre
     end
 end
 
