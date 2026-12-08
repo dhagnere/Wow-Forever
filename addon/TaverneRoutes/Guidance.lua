@@ -187,6 +187,53 @@ function PK:ObjectifsVoisins(step, index, pq)
     return out
 end
 
+-- Quêtes à prendre plus loin dans la route dont le donneur est là, à côté du joueur (1.6.16, 08/12/2026 : « La créature
+-- marine échouée » à Sombrivage 36, 71, prévue deux étapes plus loin, au retour du sud) : à prendre tout de suite, l'étape
+-- prévue se passera d'elle-même. Rend { { q, npc, k } } (deux au plus).
+PK.DISTANCE_PASSAGE = 3 -- en % de la carte
+function PK:PrisesAuPassage(index)
+    local g = self.currentGuide
+    if not (g and g.steps and index and C_Map and C_Map.GetBestMapForUnit) then return {} end
+    local map = C_Map.GetBestMapForUnit("player")
+    local p = map and C_Map.GetPlayerMapPosition and C_Map.GetPlayerMapPosition(map, "player")
+    if not p then return {} end
+    local px, py = p:GetXY()
+    if not px or (px == 0 and py == 0) then return {} end
+    px, py = px * 100, py * 100
+    local W = self.worldQuests or {}
+    local function pret(q)
+        local e = W[q]
+        if not e then return true end
+        for _, r in ipairs(e[5] or {}) do if not self:IsTurnedIn(r) then return false end end
+        local une = e[6] or {}
+        if #une > 0 then
+            local ok = false
+            for _, r in ipairs(une) do if self:IsTurnedIn(r) then ok = true break end end
+            if not ok then return false end
+        end
+        local lvl = UnitLevel and UnitLevel("player") or 1
+        return (e[2] or 1) <= lvl
+    end
+    local out, vus = {}, {}
+    for k = index + 1, math.min(#g.steps, index + 15) do
+        local s = g.steps[k]
+        if s.accept and s.at and (s.map or g.map) == map and (not self.IsOwnStep or self:IsOwnStep(s)) then
+            if s._decor == nil and self.CorrigerDecor then pcall(self.CorrigerDecor, self, s) end
+            local d = math.sqrt((s.at[1] - px) ^ 2 + (s.at[2] - py) ^ 2)
+            if d <= self.DISTANCE_PASSAGE then
+                for _, q in ipairs(type(s.accept) == "table" and s.accept or { s.accept }) do
+                    if not vus[q] and not self:IsAccepted(q) and pret(q) then
+                        vus[q] = true
+                        out[#out + 1] = { q = q, npc = s.npc and L(s.npc), k = k }
+                        if #out >= 2 then return out end
+                    end
+                end
+            end
+        end
+    end
+    return out
+end
+
 function PK:BuildStepView(step, index)
     -- chaînes (chat, tests) + données structurées (fenêtre) : alertItems, questItems
     local v = { alerts = {}, quests = {}, footer = {}, alertItems = {}, questItems = {}, upcoming = {} }
@@ -367,6 +414,26 @@ function PK:BuildStepView(step, index)
                 or LF("Fais aussi « %s » au passage : ses cibles sont à côté des tiennes.", self:GetQuestName(vo.q))
             alert(icon("go", 14) .. " |cff80c0ff" .. t .. "|r", "info", t)
         end
+    end
+    -- quête prévue plus loin, à prendre ici : son donneur est à côté du joueur
+    if self.PrisesAuPassage then
+        local actuelles = {}
+        for _, q in ipairs(type(step.accept) == "table" and step.accept or {}) do actuelles[q] = true end
+        local ok, liste = pcall(self.PrisesAuPassage, self, index)
+        for _, ap in ipairs(ok and liste or {}) do
+            if not actuelles[ap.q] then
+                local t = ap.npc and LF("Au passage : « %s » se prend ici (%s), prévue à l'étape %d. Prends-la maintenant.", self:GetQuestName(ap.q), ap.npc, ap.k)
+                    or LF("Au passage : « %s » se prend ici, prévue à l'étape %d. Prends-la maintenant.", self:GetQuestName(ap.q), ap.k)
+                alert(icon("go", 14) .. " |cff80c0ff" .. t .. "|r", "info", t)
+            end
+        end
+    end
+    -- sorts en attente sans maître de ta classe sur ce continent : après un niveau pair (3 min), à la dernière étape d'un
+    -- chapitre, à la première, et sur une pierre de foyer ou un voyage
+    if self.ConseilMaitre and (suite or index == 1 or step.hearth or step.kind == "voyage"
+        or (self.rappelMaitre and GetTime and GetTime() - self.rappelMaitre < 180)) then
+        local ok, cm = pcall(self.ConseilMaitre, self)
+        if ok and cm then alert(icon("warn", 14) .. " |cffffd100" .. cm .. "|r", "warn", cm) end
     end
     -- quête prise pour un donjon : rappeler qu'il faut un groupe (le joueur peut être seul avec l'option forcée)
     if step.dungeon and not step.block and (step.accept or step.complete) and not (self.currentGuide and self.currentGuide.kind == "dungeon")

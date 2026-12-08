@@ -146,6 +146,48 @@ return table.concat({ e.titre, tostring(e.prealable), e.donneur.nom, tostring(e.
   });
 });
 
+describe("TaverneTrace : maître de classe absent de la carte de la visite enregistrée", () => {
+  const donnees = [avecPK(addon("TaverneRoutes/World_Forever.lua")), avecPK(addon("TaverneRoutes/Data_Forever.lua"))];
+  // Un chasseur nain passe chez Dargh Trueaim au pavillon des pérégrins (Loch Modan, 1432), puis vole vers Forgefer
+  // (1455) : le Loch Modan n'a pas de maître démoniste, la visite passe à Forgefer, juste après l'arrivée.
+  const RETOUR = `
+ROUTE = { id = "trace-loch-1", name = "Loch Modan · 18-19", race = "Dwarf", classe = "HUNTER", faction = "Alliance",
+  minLevel = 18, maxLevel = 19, steps = {
+    { manual = true, text = "Rendre visite au pavillon", map = 1432, at = { 82.0, 62.0 } },
+    { manual = true, class = "HUNTER", npc = "Dargh Trueaim", map = 1432, at = { 82.4, 62.4 }, text = "Maître de classe (niveau 18) : apprends tes nouveaux sorts." },
+    { manual = true, text = "Prendre le vol pour Forgefer", map = 1432, at = { 33.9, 50.9 } },
+    { manual = true, text = "Arrivée à Forgefer", map = 1455, at = { 55.5, 47.7 } },
+    { manual = true, text = "Plus loin dans Forgefer", map = 1455, at = { 60.0, 40.0 } },
+  } }
+`;
+  it("déplace la visite à la première carte suivante qui a un maître de la classe jouée", () => {
+    const r = executer(JEU, ...donnees, ADAPTATION, RETOUR, `
+local g, b = TT.Adaptation.Adapter(ROUTE, "WARLOCK", PK)
+local out = {}
+for _, s in ipairs(g.steps) do
+  out[#out + 1] = (s.class == "WARLOCK" and ("maitre:" .. tostring(s.npc) .. "@" .. tostring(s.map)) or tostring(s.text))
+end
+return table.concat(out, "|") .. "§" .. tostring(b.maitresDeplaces)`);
+    const [etapes, deplaces] = r.split("§");
+    const l = etapes.split("|");
+    expect(deplaces).toBe("1");
+    expect(l[1]).toBe("Prendre le vol pour Forgefer");
+    expect(l[2]).toBe("Arrivée à Forgefer");
+    expect(l[3]).toMatch(/^maitre:.+@1455$/);
+    expect(l.length).toBe(5);
+  });
+
+  it("garde la visite sans maître quand aucune carte suivante n'en a", () => {
+    const r = executer(JEU, ...donnees, ADAPTATION, RETOUR, `
+table.remove(ROUTE.steps, 5); table.remove(ROUTE.steps, 4)
+local g, b = TT.Adaptation.Adapter(ROUTE, "WARLOCK", PK)
+local s = g.steps[2]
+return tostring(s.class) .. " " .. tostring(s.npc) .. " " .. tostring(s.at) .. " " .. tostring(b.maitresDeplaces)`);
+    expect(r).toBe("WARLOCK nil nil nil");
+  });
+});
+
+
 // Vallée des Frigères (Dun Morogh, carte 1426) jouée par un guerrier nain : la rune du guerrier nain (3106), une quête de
 // toute l'Alliance (98319). Un gnome démarre au même endroit : la route le sert, avec sa note de service à la place.
 const ROUTE_NAIN = `

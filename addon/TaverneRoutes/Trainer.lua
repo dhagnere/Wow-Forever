@@ -71,12 +71,52 @@ function PK:NextTrainerStep()
     end
 end
 
+-- Prochaine visite au maître de ta classe, dans le guide suivi puis les chapitres qui le suivent (1.6.16) :
+-- guide, index, étape ; nil quand aucune n'est prévue dans les quatre prochains guides.
+function PK:ProchainMaitre()
+    local g = self.currentGuide
+    local depuis = self.char and self.char.stepIndex or 1
+    for _ = 1, 4 do
+        if type(g) ~= "table" then return nil end
+        for i = depuis, #(g.steps or {}) do
+            local s = g.steps[i]
+            if self:IsTrainerStep(s) and s.at and (not self.IsOwnStep or self:IsOwnStep(s)) then return g, i, s end
+        end
+        g = g.next and self.guides and self.guides[g.next]
+        depuis = 1
+    end
+end
+
+-- Sorts à apprendre sans maître de ta classe sur ce continent (08/12/2026 : démoniste à Sombrivage, aucun maître
+-- démoniste de l'Alliance en Kalimdor) : où le guide t'emmène. nil quand il n'y a rien à dire.
+function PK:ConseilMaitre()
+    local lvl = UnitLevel and UnitLevel("player") or 1
+    local reste = self:TrainerSpellsToLearn(lvl)
+    if not reste or #reste == 0 then return nil end
+    if self:NearestTrainer() then return nil end
+    local g, i, s = self:ProchainMaitre()
+    if g and s then
+        local ou = s.npc and L(s.npc) or L("ton maître de classe")
+        if g == self.currentGuide then
+            return LF("%d sort(s) à apprendre, mais aucun maître de ta classe sur ce continent : le guide t'emmène chez %s à l'étape %d.", #reste, ou, i)
+        end
+        return LF("%d sort(s) à apprendre, mais aucun maître de ta classe sur ce continent : le guide t'emmène chez %s dans « %s » (étape %d).", #reste, ou, L(g.name or g.id or "?"), i)
+    end
+    return LF("%d sort(s) à apprendre, mais aucun maître de ta classe sur ce continent : ils t'attendent à ton retour en ville.", #reste)
+end
+
 PK:On("PLAYER_LEVEL_UP", function(_, level)
     level = tonumber(level) or UnitLevel("player")
     if level < 4 or level % 2 ~= 0 then return end
+    PK.rappelMaitre = GetTime and GetTime() or 0
     local msg = LF("Niveau %d : nouveaux sorts disponibles chez ton maître de classe.", level)
     local i = PK:NextTrainerStep()
-    if i then
+    local loin = not PK:NearestTrainer() and PK:ProchainMaitre()
+    if loin then
+        local g, j, s = PK:ProchainMaitre()
+        msg = msg .. " " .. (g == PK.currentGuide and LF("Aucun sur ce continent : le guide t'emmène chez %s à l'étape %d.", L(s.npc or "?"), j)
+            or LF("Aucun sur ce continent : le guide t'emmène chez %s dans « %s ».", L(s.npc or "?"), L(g.name or g.id or "?")))
+    elseif i then
         msg = msg .. " " .. LF("Le guide t'y emmène à l'étape %d.", i)
     else
         local t, d = PK:NearestTrainer()

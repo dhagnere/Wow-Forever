@@ -231,6 +231,7 @@ function A.Adapter(g, classe, PK, appris, race)
             local niv = (n.text or ""):match("niveau (%d+)") or niveau
             n.class, n.npc = classe, t and t[1] or nil
             n.at = t and { t[4], t[5] } or nil
+            n.maitreAbsent = not t or nil -- aucun maître de la classe jouée sur cette carte : déplacée plus bas (4)
             n.text = ("Maître de classe (niveau %s) : %s"):format(tostring(niv), t and ("va voir " .. t[1] .. " pour tes nouveaux sorts.") or "apprends tes nouveaux sorts.")
             bilan.maitres = bilan.maitres + 1
         elseif n.class and n.class ~= classe then
@@ -412,6 +413,36 @@ function A.Adapter(g, classe, PK, appris, race)
             end
         end
         copieG.steps = etapes
+    end
+    -- 4 : visite au maître sur une carte qui n'a pas de maître de la classe jouée (08/12/2026 : maître chaman de Forgefer,
+    -- aucun maître démoniste à Forgefer) : elle passe à la première carte suivante de la route qui en a un (Hurlevent,
+    -- juste après le tram) ; sans carte qui convienne plus loin, elle reste sans maître ni flèche
+    local T = PK and PK.trainerData and PK.trainerData[classe]
+    if T then
+        local i = 1
+        while i <= #copieG.steps do
+            local s = copieG.steps[i]
+            local cible
+            if s.maitreAbsent then
+                for j = i + 1, #copieG.steps do
+                    local m = copieG.steps[j].map
+                    if m and A.MaitreProche(T, m) then cible = j break end
+                end
+            end
+            if cible then
+                local o = copieG.steps[cible]
+                local t = A.MaitreProche(T, o.map, o.at and o.at[1], o.at and o.at[2])
+                table.remove(copieG.steps, i)
+                local niv = (s.text or ""):match("niveau (%d+)") or "?"
+                s.map, s.at, s.npc, s.maitreAbsent = t[3], { t[4], t[5] }, t[1], nil
+                s.text = ("Maître de classe (niveau %s) : va voir %s pour tes nouveaux sorts."):format(niv, t[1])
+                s.deplace = true
+                table.insert(copieG.steps, cible, s) -- juste après la première étape de la carte du maître
+                bilan.maitresDeplaces = (bilan.maitresDeplaces or 0) + 1
+            else
+                i = i + 1
+            end
+        end
     end
     if classe ~= g.classe then copieG.adaptee = classe end
     if race ~= g.race then copieG.adapteeRace = race end
