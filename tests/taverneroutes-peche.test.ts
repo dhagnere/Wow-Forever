@@ -8,7 +8,7 @@ import { lauxlib, lua, lualib, to_luastring } from "fengari";
 // (08/12/2026 : « La famille à la canne à pêche » proposée à un démoniste sans le métier, à Sombrivage).
 
 const guide = readFileSync(path.join(process.cwd(), "addon/TaverneRoutes/Guide.lua"), "utf8");
-const bloc = guide.slice(guide.indexOf("PK.SKILL_PECHE = 356"), guide.indexOf("-- fin des quêtes de pêche"));
+const bloc = guide.slice(guide.indexOf("PK.SKILL_PECHE, PK.SKILL_CUISINE"), guide.indexOf("-- fin des quêtes de pêche"));
 
 function executer(code: string): string {
   const L = lauxlib.luaL_newstate();
@@ -40,5 +40,23 @@ METIERS[#METIERS + 1] = "Pêche"; PK:OublierPeche()
 out[#out + 1] = e({ turnin = { 1141 } })
 return table.concat(out, "|")`);
     expect(r.split("|")).toEqual(["true", "true", "true", "false", "false", "false", "true", "false"]);
+  });
+
+  it("écarte aussi les quêtes de cuisine sans la Cuisine (Brouet de trotteur)", () => {
+    const r = executer(`
+PK = { db = {} }
+function PK:On() end
+METIERS = { "Enchantement", "Couture" }
+GetNumSkillLines = function() return #METIERS end
+GetSkillLineInfo = function(i) return METIERS[i] end
+local COMP = { [5000] = { 185, 50 }, [6000] = { 129, 1 } }
+PK.Secteurs = { ObjetsQuete = function(q) return {}, COMP[q] end }
+${bloc}
+local function e(s) return tostring(PK:EtapeMetierManquant(s)) end
+local out = { e({ accept = { 2178 } }), e({ complete = { 5000 } }), e({ accept = { 6000 } }), tostring(PK:QueteSansMetier(2178)) }
+METIERS[#METIERS + 1] = "Cuisine"; PK:OublierMetiers()
+out[#out + 1] = e({ accept = { 2178 } }); out[#out + 1] = e({ accept = { 6000 } })
+return table.concat(out, "|")`);
+    expect(r.split("|")).toEqual(["true", "true", "true", "true", "false", "true"]);
   });
 });

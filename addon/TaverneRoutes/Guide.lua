@@ -223,65 +223,90 @@ function PK:IsOwnStep(step)
     if step.normal and self:IsHardcore() then return false end -- quête retirée en Hardcore (risque)
     if step.dungeon and not (self.DungeonStepAllowed and self:DungeonStepAllowed(step)) then return false end
     if step.deathskip and not (self.DeathSkipStepWorth and self:DeathSkipStepWorth(step)) then return false end
-    if self.EtapePecheSansMetier and self:EtapePecheSansMetier(step) then return false end -- quête de pêche, métier non appris
+    if self.EtapeMetierManquant and self:EtapeMetierManquant(step) then return false end -- quête de métier (pêche, cuisine…) non appris
     return true
 end
 
 ---------------------------------------------------------------------------
--- Quêtes de pêche (1.6.12, 08/12/2026 : « La famille à la canne à pêche » proposée à un démoniste sans la Pêche) :
--- une étape dont toutes les quêtes demandent la Pêche n'est pas proposée tant que le métier n'est pas appris.
--- Quête de pêche : liste ci-dessous, compétence requise par Questie (356), ou objets demandés tous des poissons
--- (liste ci-dessous, complétée par ce que l'on pêche : `TaverneRoutesDB.poissons`).
+-- Quêtes de métier (1.6.12 pour la pêche, 1.6.13 pour tout métier secondaire) : une étape dont toutes les quêtes
+-- demandent un métier que le personnage n'a pas n'est pas proposée (08/12/2026 : « La famille à la canne à pêche »
+-- et « Brouet de trotteur », quête de cuisine donnée par la maîtresse des chasseurs d'Auberdine, proposées à un
+-- démoniste sans Pêche ni Cuisine). Métier demandé : liste ci-dessous, compétence requise par Questie, ou, pour la
+-- pêche, objets demandés tous des poissons (liste ci-dessous, complétée par ce que l'on pêche :
+-- `TaverneRoutesDB.poissons`).
 ---------------------------------------------------------------------------
-PK.SKILL_PECHE = 356
-PK.QUETES_PECHE = { [1141] = true } -- La famille à la canne à pêche (Sombrivage)
+PK.SKILL_PECHE, PK.SKILL_CUISINE, PK.SKILL_SECOURISME = 356, 185, 129
+PK.QUETES_METIER = {
+    [1141] = 356, -- La famille à la canne à pêche (Sombrivage)
+    [2178] = 185, -- Brouet de trotteur (Sombrivage, Alanndarian Nightsong)
+    [90] = 185,   -- Kébab de loup assaisonné (Bois de la Pénombre)
+}
+PK.QUETES_PECHE = PK.QUETES_METIER -- ancien nom (1.6.12)
 PK.POISSONS = { [12238] = true }    -- Mérou de Sombrivage
-local NOMS_PECHE = { ["Pêche"] = true, ["Fishing"] = true, ["Angeln"] = true, ["Pesca"] = true }
-local pecheConnue, cachePeche = nil, {}
-function PK:APeche()
-    if pecheConnue ~= nil then return pecheConnue end
-    pecheConnue = false
-    if GetNumSkillLines and GetSkillLineInfo then
-        for i = 1, GetNumSkillLines() do
-            if NOMS_PECHE[GetSkillLineInfo(i) or ""] then pecheConnue = true break end
-        end
-    end
-    return pecheConnue
-end
-function PK:OublierPeche() pecheConnue, cachePeche = nil, {} end
-function PK:EstQuetePeche(q)
-    if cachePeche[q] ~= nil then return cachePeche[q] end
-    local oui = self.QUETES_PECHE[q] or (self.db and self.db.quetesPeche and self.db.quetesPeche[q]) or false
-    local S = self.Secteurs
-    if not oui and type(S) == "table" and S.ObjetsQuete then
-        local ok, ids, comp = pcall(S.ObjetsQuete, q)
-        if ok then
-            if type(comp) == "table" and comp[1] == self.SKILL_PECHE then
-                oui = true
-            elseif type(ids) == "table" and #ids > 0 then
-                local appris = self.db and self.db.poissons or {}
-                oui = true
-                for _, id in ipairs(ids) do
-                    if not (self.POISSONS[id] or appris[id]) then oui = false break end
-                end
+local NOMS_METIER = {
+    [356] = { ["Pêche"] = true, ["Fishing"] = true, ["Angeln"] = true, ["Pesca"] = true },
+    [185] = { ["Cuisine"] = true, ["Cooking"] = true, ["Kochkunst"] = true, ["Cocina"] = true },
+    [129] = { ["Secourisme"] = true, ["First Aid"] = true, ["Erste Hilfe"] = true, ["Primeros auxilios"] = true },
+}
+local metiersConnus, cacheMetier = nil, {}
+function PK:AMetier(skill)
+    if not NOMS_METIER[skill] then return true end -- métier inconnu de l'addon : on ne retire rien
+    if not metiersConnus then
+        metiersConnus = {}
+        if GetNumSkillLines and GetSkillLineInfo then
+            for i = 1, GetNumSkillLines() do
+                local nom = GetSkillLineInfo(i) or ""
+                for id, noms in pairs(NOMS_METIER) do if noms[nom] then metiersConnus[id] = true end end
             end
         end
     end
-    cachePeche[q] = oui and true or false
-    return cachePeche[q]
+    return metiersConnus[skill] == true
 end
-function PK:EtapePecheSansMetier(step)
-    if not (step.accept or step.complete or step.turnin) or self:APeche() then return false end
+function PK:APeche() return self:AMetier(self.SKILL_PECHE) end
+function PK:OublierPeche() metiersConnus, cacheMetier = nil, {} end
+PK.OublierMetiers = PK.OublierPeche
+-- Métier demandé par une quête (identifiant de compétence), ou false
+function PK:MetierQuete(q)
+    if cacheMetier[q] ~= nil then return cacheMetier[q] end
+    local m = self.QUETES_METIER[q] or (self.db and self.db.quetesPeche and self.db.quetesPeche[q] and self.SKILL_PECHE) or false
+    local S = self.Secteurs
+    if not m and type(S) == "table" and S.ObjetsQuete then
+        local ok, ids, comp = pcall(S.ObjetsQuete, q)
+        if ok then
+            if type(comp) == "table" and NOMS_METIER[comp[1]] then
+                m = comp[1]
+            elseif type(ids) == "table" and #ids > 0 then
+                local appris = self.db and self.db.poissons or {}
+                local tous = true
+                for _, id in ipairs(ids) do
+                    if not (self.POISSONS[id] or appris[id]) then tous = false break end
+                end
+                if tous then m = self.SKILL_PECHE end
+            end
+        end
+    end
+    cacheMetier[q] = m or false
+    return cacheMetier[q]
+end
+function PK:EstQuetePeche(q) return self:MetierQuete(q) == self.SKILL_PECHE end
+-- Quête que le personnage ne peut pas faire faute du métier
+function PK:QueteSansMetier(q)
+    local m = self:MetierQuete(q)
+    return m and not self:AMetier(m) or false
+end
+function PK:EtapeMetierManquant(step)
+    if not (step.accept or step.complete or step.turnin) then return false end
     local vu = false
     for _, champ in ipairs({ "accept", "complete", "turnin" }) do
         local x = step[champ]
         for _, q in ipairs(type(x) == "table" and x or (x and { x } or {})) do
-            if not self:EstQuetePeche(q) then return false end
+            if not self:QueteSansMetier(q) then return false end
             vu = true
         end
     end
     return vu
 end
+PK.EtapePecheSansMetier = PK.EtapeMetierManquant
 PK:On("SKILL_LINES_CHANGED", function() PK:OublierPeche() end)
 -- poissons appris en pêchant
 PK:On("LOOT_OPENED", function()
@@ -290,7 +315,7 @@ PK:On("LOOT_OPENED", function()
     for i = 1, (GetNumLootItems and GetNumLootItems() or 0) do
         local lien = GetLootSlotLink and GetLootSlotLink(i)
         local id = lien and tonumber(lien:match("item:(%d+)"))
-        if id and not PK.db.poissons[id] then PK.db.poissons[id] = true; cachePeche = {} end
+        if id and not PK.db.poissons[id] then PK.db.poissons[id] = true; cacheMetier = {} end
     end
 end)
 -- fin des quêtes de pêche
