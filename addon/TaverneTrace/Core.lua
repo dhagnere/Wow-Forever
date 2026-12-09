@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.10.7"
+TT.version = "1.10.8"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /trace diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -294,6 +294,93 @@ local function addStep(step)
     if TT.db.messages ~= false then TT:Print(("%d. %s"):format(#rec.steps, stepLabel(step))) end
 end
 TT.AddStep = addStep
+
+-- Rendus oubliés (09/12/2026, druide elfe de la nuit : « Haine folle » et « Ferocitas le Mangeur de rêves » rendus à
+-- Tallonkai Swiftroot pendant que l'enregistrement était en pause) : /trace oublis ajoute à la fin de la séance les
+-- quêtes prises ou faites dans la séance que le jeu donne pour rendues sans étape de rendu, puis les quêtes du journal
+-- que le même PNJ donne et que la séance n'a pas notées (la suite prise dans la foulée). Fonction pure, testée.
+function TT.Oublis(rec, W, rendue, journal)
+    local acc, tur, faites, dernier = {}, {}, {}, {}
+    for i, s in ipairs(rec.steps or {}) do
+        for _, q in ipairs(type(s.accept) == "table" and s.accept or {}) do acc[q] = true; dernier[q] = i end
+        for _, q in ipairs(type(s.turnin) == "table" and s.turnin or {}) do tur[q] = true end
+        for _, q in ipairs(type(s.complete) == "table" and s.complete or {}) do faites[q] = true; dernier[q] = i end
+    end
+    local liste = {}
+    for q in pairs(dernier) do
+        if not tur[q] and rendue(q) then liste[#liste + 1] = q end
+    end
+    table.sort(liste, function(a, b) return dernier[a] < dernier[b] end)
+    -- le PNJ là où la séance l'a vu (dernière étape qui le nomme), sinon la base de TaverneRoutes
+    local function Lieu(nom, e, champ)
+        for i = #(rec.steps or {}), 1, -1 do
+            local s = rec.steps[i]
+            if nom and s.npc == nom and s.map and s.at then return s.map, s.at[1], s.at[2], s.sz end
+        end
+        if e then return e[champ], e[champ + 1], e[champ + 2], nil end
+    end
+    local out, pnjs = {}, {}
+    for _, q in ipairs(liste) do
+        local e = W and W[q]
+        local nom = e and e[14] or nil
+        local map, x, y, sz = Lieu(nom, e, 11)
+        out[#out + 1] = { kind = "turnin", q = q, npc = nom, map = map, x = x, y = y, sz = sz }
+        if nom and map then pnjs[nom] = { map, x, y, sz } end
+    end
+    for _, q in ipairs(journal or {}) do
+        local e = W and W[q]
+        local nom = e and e[10]
+        local p = nom and pnjs[nom]
+        if p and not acc[q] and not tur[q] then
+            out[#out + 1] = { kind = "accept", q = q, npc = nom, map = p[1], x = p[2], y = p[3], sz = p[4] }
+        end
+    end
+    return out
+end
+
+local function RendueEnJeu(q)
+    local f = (C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted) or rawget(_G, "IsQuestFlaggedCompleted")
+    if not f then return false end
+    local ok, v = pcall(f, q)
+    return ok and v and true or false
+end
+
+local function QuetesDuJournal()
+    local out = {}
+    if GetNumQuestLogEntries and GetQuestLogTitle then
+        for i = 1, (GetNumQuestLogEntries() or 0) do
+            local _, _, _, entete, _, _, _, id = GetQuestLogTitle(i)
+            if not entete and id and id > 0 then out[#out + 1] = id end
+        end
+    end
+    return out
+end
+
+function TT:RattraperOublis()
+    local rec = self.rec or self.db.current
+    if not (rec and rec.steps and #rec.steps > 0) then
+        self:Print("Aucune séance en cours : rien à rattraper.")
+        return 0
+    end
+    local PK = rawget(_G, "TaverneRoutes")
+    local liste = TT.Oublis(rec, PK and PK.worldQuests, RendueEnJeu, QuetesDuJournal())
+    if #liste == 0 then
+        self:Print("Aucun oubli : chaque quête prise ou faite dans la séance a son rendu.")
+        return 0
+    end
+    self.rec = rec
+    for _, o in ipairs(liste) do
+        local nom = QuestName(o.q)
+        if nom then rec.quests = rec.quests or {}; rec.quests[o.q] = nom end
+        addStep({
+            [o.kind] = { o.q }, npc = o.npc, action = o.npc and "parler" or nil,
+            map = o.map, at = o.map and { o.x, o.y } or nil, sz = o.sz or false, rattrapee = true,
+            text = o.npc and ("Parler à %s pour %s la quête"):format(o.npc, o.kind == "turnin" and "rendre" or "prendre") or nil,
+        })
+    end
+    self:Print(("%d étape(s) rattrapée(s) à la fin de la séance, qui compte maintenant %d étapes."):format(#liste, #rec.steps))
+    return #liste
+end
 TT.Position = Position
 TT.QuestName = QuestName
 
@@ -1266,6 +1353,7 @@ local function helpLines()
         "/trace start | stop | toggle — démarrer, arrêter ou basculer l'enregistrement",
         "/trace stop charger — arrêter, sauvegarder et ouvrir aussitôt la route dans TaverneRoutes",
         "/trace etape <texte> — ajouter une étape à ta position",
+        "/trace oublis — ajoute à la séance les quêtes rendues (ou prises chez le même PNJ) pendant une pause de l'enregistrement",
         "/trace note — fenêtre pour écrire une remarque (ou /trace note <texte> ; raccourci clavier possible : Options > Raccourcis > TaverneTrace)",
         "/trace notes [mot] — relire et copier toutes les notes ; /trace notes effacer pour vider le carnet",
         "/trace annuler — retirer la dernière étape",
@@ -1322,6 +1410,8 @@ SlashCmdList.TAVERNETRACE = function(input)
         TT:Toggle()
     elseif cmd == "etape" or cmd == "étape" or cmd == "step" then
         TT:ManualStep(arg)
+    elseif cmd == "oublis" or cmd == "oubli" then
+        self:RattraperOublis()
     elseif cmd == "note" then
         TT:Note(arg)
     elseif cmd == "notes" then
