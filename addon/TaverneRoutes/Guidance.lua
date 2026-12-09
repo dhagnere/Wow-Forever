@@ -428,6 +428,21 @@ function PK:BuildStepView(step, index)
             end
         end
     end
+    -- zone d'un objectif pas fini d'une quête que la route fait plus loin : à ramasser au passage (1.6.17)
+    if self.ObjectifsAuPassage and self.Secteurs then
+        local sauf = {}
+        for _, champ in ipairs({ "accept", "complete", "turnin" }) do
+            for _, q in ipairs(type(step[champ]) == "table" and step[champ] or {}) do sauf[#sauf + 1] = q end
+        end
+        local ok, liste = pcall(self.ObjectifsAuPassage, self, index, sauf)
+        for i, ap in ipairs(ok and liste or {}) do
+            if i > 2 then break end
+            local nom = self.Secteurs.Nom(ap.secteur)
+            local t = nom and nom ~= "" and LF("Au passage : tu es dans une zone de %s pour « %s », prévue à l'étape %d. Profites-en.", nom, self:GetQuestName(ap.q), ap.k)
+                or LF("Au passage : tu es dans une zone d'objectif de « %s », prévue à l'étape %d. Profites-en.", self:GetQuestName(ap.q), ap.k)
+            alert(icon("go", 14) .. " |cff80c0ff" .. t .. "|r", "info", t)
+        end
+    end
     -- sorts en attente sans maître de ta classe sur ce continent : après un niveau pair (3 min), à la dernière étape d'un
     -- chapitre, à la première, et sur une pierre de foyer ou un voyage
     if self.ConseilMaitre and (suite or index == 1 or step.hearth or step.kind == "voyage"

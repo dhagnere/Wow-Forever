@@ -44,7 +44,8 @@ function PK:UpdateWorldPin()
 end
 
 -- Étapes suivantes (repères numérotés) et zone d'objectif de l'étape en cours
-local ahead, areaRing = {}, nil
+local ahead, rings = {}, {}
+PK.MAX_ANNEAUX = 40
 local function aheadPin(canvas, i)
     local f = ahead[i]
     if not f then
@@ -70,7 +71,7 @@ function PK:UpdateAheadPins()
     local canvas = WorldMapFrame and WorldMapFrame.GetCanvas and WorldMapFrame:GetCanvas()
     local mapID = WorldMapFrame and WorldMapFrame.GetMapID and WorldMapFrame:GetMapID()
     for _, f in ipairs(ahead) do f:Hide() end
-    if areaRing then areaRing:Hide() end
+    for _, r in ipairs(rings) do r:Hide() end
     if not canvas or not (self.db.pins and self.db.pins.world) or self.db.pins.ahead == false then return end
     if self.SPFReplacesMarks and self:SPFReplacesMarks() then return end
     local g = self.currentGuide
@@ -94,26 +95,47 @@ function PK:UpdateAheadPins()
         end
         j = j + 1
     end
-    -- zone d'objectif de l'étape en cours
+    -- zones d'objectif de l'étape en cours : toutes, comme Questie (1.6.17, 09/12/2026 : objets de plusieurs monstres
+    -- dans plusieurs zones), la zone visée par la flèche plus marquée ; puis, en bleu pâle, les zones des quêtes que la
+    -- route fait plus loin, à ramasser au passage
     local step = g.steps[idx]
     local q = step and ((step.complete and step.complete[1]) or (self.PendingObjective and self:PendingObjective(step)))
-    local a = q and self.questArea and self.questArea[q]
-    -- secteur d'objectif visé par la flèche (Secteurs.lua) : l'anneau se pose dessus, à sa taille
     local t = self:GetTarget()
-    local sec = t and t.secteur
-    if sec then a = { sec.map, sec.x, sec.y } end
-    if a and a[1] == mapID then
-        if not areaRing then
-            areaRing = canvas:CreateTexture(nil, "ARTWORK")
-            areaRing:SetTexture("Interface\\AddOns\\TaverneRoutes\\Media\\objectif.tga")
-            areaRing:SetBlendMode("ADD")
-            areaRing:SetVertexColor(1, 0.85, 0.55, 0.8)
+    local n = 0
+    local function anneau(map, x, y, r, rr, gg, bb, alpha)
+        if map ~= mapID or n >= PK.MAX_ANNEAUX then return end
+        n = n + 1
+        local tex = rings[n]
+        if not tex then
+            tex = canvas:CreateTexture(nil, "ARTWORK")
+            tex:SetTexture("Interface\\AddOns\\TaverneRoutes\\Media\\objectif.tga")
+            tex:SetBlendMode("ADD")
+            rings[n] = tex
         end
-        local r = sec and math.max(w * 0.03, w * sec.r / 50) or w * 0.085
-        areaRing:SetSize(r, r)
-        areaRing:ClearAllPoints()
-        areaRing:SetPoint("CENTER", canvas, "TOPLEFT", a[2] / 100 * w, -a[3] / 100 * h)
-        areaRing:Show()
+        if tex:GetParent() ~= canvas then tex:SetParent(canvas) end
+        local d = r and math.max(w * 0.03, w * r / 50) or w * 0.085
+        tex:SetVertexColor(rr, gg, bb, alpha)
+        tex:SetSize(d, d)
+        tex:ClearAllPoints()
+        tex:SetPoint("CENTER", canvas, "TOPLEFT", x / 100 * w, -y / 100 * h)
+        tex:Show()
+    end
+    local vise = t and t.secteur
+    if vise then anneau(vise.map, vise.x, vise.y, vise.r, 1, 0.85, 0.55, 0.85) end
+    for _, sct in ipairs(t and t.candidats or {}) do
+        if sct ~= vise then anneau(sct.map, sct.x, sct.y, sct.r, 1, 0.8, 0.45, 0.45) end
+    end
+    if n == 0 then
+        local a = q and self.questArea and self.questArea[q]
+        if a then anneau(a[1], a[2], a[3], nil, 1, 0.85, 0.55, 0.8) end
+    end
+    if self.ObjectifsAuPassage and self.db.pins.passage ~= false then
+        local sauf = {}
+        for _, champ in ipairs({ "accept", "complete", "turnin" }) do
+            for _, qq in ipairs(step and type(step[champ]) == "table" and step[champ] or {}) do sauf[#sauf + 1] = qq end
+        end
+        local ok, _, zones = pcall(self.ObjectifsAuPassage, self, idx, sauf)
+        for _, sct in ipairs(ok and zones or {}) do anneau(sct.map, sct.x, sct.y, sct.r, 0.5, 0.75, 1, 0.35) end
     end
 end
 

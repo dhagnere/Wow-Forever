@@ -475,9 +475,27 @@ function S.Cible(etape, quetes, ancre, filtre)
     return s, c
 end
 
+-- Zones de l'objectif d'après Questie (ou la base) ET endroits relevés en jeu (1.6.17, 09/12/2026) : un objet qui se
+-- récolte sur plusieurs monstres, dans plusieurs zones, garde toutes ses zones, et pas seulement l'endroit du dernier
+-- monstre fouillé à l'enregistrement. Les endroits relevés pèsent plus lourd (un léger détour vaut d'y aller).
+S.POIDS_RELEVE = 6
+function S.Reunir(etape, quetes, carte, filtre)
+    local zones = S.Candidats(quetes, carte, filtre)
+    if not zones and filtre then zones = S.Candidats(quetes, carte) end
+    local releves = S.DepuisSpots(etape)
+    if not releves then return zones end
+    if not zones then return releves end
+    local out = {}
+    for _, z in ipairs(zones) do out[#out + 1] = z end
+    for _, r in ipairs(releves) do
+        r.w = math.max(r.w or 1, S.POIDS_RELEVE)
+        out[#out + 1] = r
+    end
+    return out
+end
+
 function S.Calculer(etape, quetes, ancre, filtre)
-    local candidats = S.DepuisSpots(etape) or S.Candidats(quetes, ancre and ancre.map, filtre)
-    if not candidats and filtre then candidats = S.Candidats(quetes, ancre and ancre.map) end
+    local candidats = S.Reunir(etape, quetes, ancre and ancre.map, filtre)
     if not candidats then choix[etape] = nil return nil end
     -- premier choix : le secteur qui contient le point du guide (ou le plus proche de lui)
     if not choix[etape] and ancre and ancre.map then
@@ -509,6 +527,45 @@ function S.Calculer(etape, quetes, ancre, filtre)
     end
     choix[etape] = meilleur
     return meilleur, candidats
+end
+
+-- Quêtes du journal que la route fait plus loin (40 étapes) et dont une zone d'objectif pas fini est là, autour du
+-- joueur (1.6.17) : ces objets se ramassent au passage. Rend { { q, secteur, distance, k } } trié par distance, et
+-- toutes les zones de ces quêtes (pour la carte). Mémorisé une seconde.
+S.PORTEE_PASSAGE = 50 -- mètres du bord de la zone
+local passage = { t = -10 }
+function PK:ObjectifsAuPassage(index, sauf)
+    local now = GetTime and GetTime() or 0
+    if passage.index == index and now - passage.t < 1 then return passage.l, passage.z end
+    local g = self.currentGuide
+    local l, z = {}, {}
+    if g and g.steps and index and PK.db.secteurs ~= false then
+        local exclues, vues = {}, {}
+        for _, q in ipairs(sauf or {}) do exclues[q] = true end
+        for k = index + 1, math.min(#g.steps, index + 40) do
+            local st = g.steps[k]
+            for _, champ in ipairs({ "complete", "turnin" }) do
+                for _, q in ipairs(type(st[champ]) == "table" and st[champ] or {}) do
+                    if not vues[q] and not exclues[q] and (not self.IsOwnStep or self:IsOwnStep(st)) then
+                        vues[q] = true
+                        local ok, c = pcall(S.Candidats, { q })
+                        if ok and c then
+                            local meilleur, dmin
+                            for _, sct in ipairs(c) do
+                                z[#z + 1] = sct
+                                local d = S.DistanceBord(sct)
+                                if d and (not dmin or d < dmin) then meilleur, dmin = sct, d end
+                            end
+                            if meilleur and dmin <= S.PORTEE_PASSAGE then l[#l + 1] = { q = q, secteur = meilleur, d = dmin, k = k } end
+                        end
+                    end
+                end
+            end
+        end
+        table.sort(l, function(a, b) return a.d < b.d end)
+    end
+    passage = { t = now, index = index, l = l, z = z }
+    return l, z
 end
 
 function S.Oublier()
