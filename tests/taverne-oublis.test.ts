@@ -75,4 +75,49 @@ L = TT.Oublis(REC, W, function(q) return q == 7383 end, {})
 ${texte}`);
     expect(r).toBe("turnin 7383 Ilyara 55.7,50.4 nil");
   });
+
+  // 1.10.9 : la séance avait été arrêtée (route « Teldrassil · 5-8 · suite »), puis une nouvelle séance relancée au
+  // niveau 9 ; les deux rendus et la prise de « La route de Darnassus » ont eu lieu entre les deux.
+  const SUITE = `
+W[487] = { 8, 5, 77, 0, {}, {}, 1438, 54.6, 58.5, "Prêtresse de la lune Amara", 1438, 54.6, 58.5, "Prêtresse de la lune Amara", "La route de Darnassus" }
+PREC = REC
+REC = { steps = {
+  { complete = { 487 }, obj = 1, map = 1438, at = { 47.9, 54.1 }, t = 1000 },
+  { complete = { 87288 }, obj = 1, map = 1438, at = { 51.2, 60.5 }, t = 1100 },
+} }
+RENDUES = { [932] = true, [2459] = true, [2438] = true, [929] = true }
+local function rendue(q) return RENDUES[q] end
+`;
+  const plan = `local out = {}
+for _, o in ipairs(L) do out[#out + 1] = ("%s %d %s %s"):format(o.kind, o.q, tostring(o.npc), tostring(o.avant)) end
+return table.concat(out, "|")`;
+
+  it("rattrape au début de la nouvelle séance ce qui a été fait entre deux séances", () => {
+    const r = executer(`${SCENE}${SUITE}
+L = TT.PlanOublis(REC, PREC, W, rendue, { 487, 7383 }, {}, { [2438] = true, [932] = true, [929] = true, [2459] = true, [7383] = true })
+${plan}`);
+    expect(r.split("|")).toEqual([
+      "turnin 932 Tallonkai Swiftroot 1",
+      "turnin 2459 Tallonkai Swiftroot 1",
+      "accept 487 Prêtresse de la lune Amara 1",
+    ]);
+  });
+
+  it("place une quête notée pendant la pause à son heure, chez le PNJ relevé", () => {
+    const r = executer(`${SCENE}${SUITE}
+HORS = { { kind = "turnin", q = 932, npc = "Tallonkai Swiftroot", map = 1438, x = 55.4, y = 57.1, t = 1050 },
+         { kind = "accept", q = 487, npc = "Prêtresse de la lune Amara", map = 1438, x = 54.7, y = 58.4, t = 990 } }
+L = TT.PlanOublis(REC, PREC, W, rendue, { 487 }, HORS, { [932] = true, [2459] = true })
+local out = {}
+for _, o in ipairs(L) do out[#out + 1] = ("%s %d %.1f %s"):format(o.kind, o.q, o.x, tostring(o.avant)) end
+return table.concat(out, "|")`);
+    expect(r.split("|")).toEqual(["turnin 932 55.4 2", "turnin 2459 55.5 1", "accept 487 54.7 1"]);
+  });
+
+  it("ne reprend pas une prise déjà faite dans une route plus ancienne du personnage", () => {
+    const r = executer(`${SCENE}${SUITE}
+L = TT.PlanOublis(REC, nil, W, function() return false end, {}, {}, { [487] = true })
+return tostring(#L)`);
+    expect(r).toBe("0");
+  });
 });

@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.10.8"
+TT.version = "1.10.9"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /trace diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -338,6 +338,72 @@ function TT.Oublis(rec, W, rendue, journal)
     return out
 end
 
+-- Plan complet des oublis (1.10.9) : la séance en cours, la route précédente du même personnage (une séance arrêtée
+-- puis relancée), et ce que l'addon a noté hors enregistrement (`hors` : quêtes prises ou rendues pendant une pause,
+-- avec le PNJ, l'endroit et l'heure). Chaque étape porte `avant` : rang de l'étape de la séance devant laquelle
+-- l'insérer (nil : à la fin). Une quête faite dans la séance mais jamais prise par ce personnage reçoit sa prise
+-- chez son donneur, avant sa première étape. Fonction pure, testée.
+function TT.PlanOublis(rec, prec, W, rendue, journal, hors, prises)
+    local steps = rec.steps or {}
+    local vu = { accept = {}, turnin = {} }
+    local premiere = {}
+    for i, s in ipairs(steps) do
+        for _, k in ipairs({ "accept", "complete", "turnin" }) do
+            for _, q in ipairs(type(s[k]) == "table" and s[k] or {}) do
+                if vu[k] then vu[k][q] = true end
+                premiere[q] = premiere[q] or i
+            end
+        end
+    end
+    local exact = {}
+    for _, h in ipairs(hors or {}) do exact[h.kind .. h.q] = h end
+    local function Avant(t)
+        if not t then return nil end
+        for i, s in ipairs(steps) do
+            if s.t and s.t > t then return i end
+        end
+    end
+    local out, pris = {}, {}
+    local function Ajouter(o, avantDefaut)
+        local cle = o.kind .. o.q
+        if pris[cle] or vu[o.kind][o.q] then return end
+        pris[cle] = true
+        local h = exact[cle]
+        if h then
+            o.npc, o.map, o.x, o.y, o.sz, o.t = h.npc or o.npc, h.map or o.map, h.x or o.x, h.y or o.y, h.sz or o.sz, h.t
+            o.avant = Avant(h.t)
+        else
+            o.avant = avantDefaut
+        end
+        out[#out + 1] = o
+    end
+    if prec then
+        for _, o in ipairs(TT.Oublis(prec, W, rendue, journal)) do Ajouter(o, 1) end
+    end
+    for _, o in ipairs(TT.Oublis(rec, W, rendue, journal)) do Ajouter(o, nil) end
+    -- prises notées pendant la pause et encore utiles (quête au journal ou déjà rendue)
+    local auJournal = {}
+    for _, q in ipairs(journal or {}) do auJournal[q] = true end
+    for _, h in ipairs(hors or {}) do
+        if h.kind == "accept" and (auJournal[h.q] or rendue(h.q)) and not (prises and prises[h.q]) then
+            Ajouter({ kind = "accept", q = h.q, npc = h.npc, map = h.map, x = h.x, y = h.y, sz = h.sz }, nil)
+        end
+    end
+    -- quête faite dans la séance sans avoir jamais été prise par ce personnage : sa prise chez le donneur
+    local sansPrise = {}
+    for q, i in pairs(premiere) do
+        if not vu.accept[q] and not (prises and prises[q]) and not pris["accept" .. q] then sansPrise[#sansPrise + 1] = q end
+    end
+    table.sort(sansPrise, function(a, b) return premiere[a] < premiere[b] end)
+    for _, q in ipairs(sansPrise) do
+        local e = W and W[q]
+        if e and e[10] then
+            Ajouter({ kind = "accept", q = q, npc = e[10], map = e[7], x = e[8], y = e[9] }, premiere[q])
+        end
+    end
+    return out
+end
+
 local function RendueEnJeu(q)
     local f = (C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted) or rawget(_G, "IsQuestFlaggedCompleted")
     if not f then return false end
@@ -356,29 +422,126 @@ local function QuetesDuJournal()
     return out
 end
 
+-- Quêtes prises ou rendues pendant que l'enregistrement est arrêté ou en pause : notées pour /trace oublis
+local function NoterHors(kind, qid)
+    local db = TT.db
+    if not (db and qid and qid > 0) then return end
+    local race, classe = select(2, UnitRace("player")), select(2, UnitClass("player"))
+    local prec = db.lastId and db.routes and db.routes[db.lastId]
+    local suivi = (TT.rec and #(TT.rec.steps or {}) > 0) or (prec and prec.race == race and prec.classe == classe)
+    if not suivi then return end
+    local map, x, y = Position("npc")
+    if not map then map, x, y = Position("player") end
+    local sz = GetSubZoneText and GetSubZoneText() or nil
+    db.horsEnreg = db.horsEnreg or {}
+    table.insert(db.horsEnreg, { kind = kind, q = qid, npc = NpcName(), map = map, x = x, y = y,
+        sz = (sz ~= "" and sz) or nil, t = time(), perso = UnitName("player"), race = race, classe = classe })
+    while #db.horsEnreg > 60 do table.remove(db.horsEnreg, 1) end
+    local nom = QuestName(qid) or ("quête " .. qid)
+    local msg = ("Quête %s hors enregistrement : %s. /trace start, puis /trace oublis."):format(kind == "turnin" and "rendue" or "prise", nom)
+    if UIErrorsFrame and UIErrorsFrame.AddMessage then UIErrorsFrame:AddMessage(msg, 1, 0.75, 0.3) else TT:Print(msg) end
+end
+TT.NoterHors = NoterHors
+
+local function HorsDuPerso()
+    local out, perso = {}, UnitName("player")
+    for _, h in ipairs((TT.db and TT.db.horsEnreg) or {}) do
+        if h.perso == perso then out[#out + 1] = h end
+    end
+    return out
+end
+TT.HorsDuPerso = HorsDuPerso
+
 function TT:RattraperOublis()
     local rec = self.rec or self.db.current
     if not (rec and rec.steps and #rec.steps > 0) then
-        self:Print("Aucune séance en cours : rien à rattraper.")
+        self:Print("Aucune séance en cours : /trace start, puis /trace oublis.")
         return 0
     end
     local PK = rawget(_G, "TaverneRoutes")
-    local liste = TT.Oublis(rec, PK and PK.worldQuests, RendueEnJeu, QuetesDuJournal())
+    local W = PK and PK.worldQuests
+    -- route précédente du même personnage (séance arrêtée puis relancée) et quêtes déjà prises dans ses routes
+    local prec = self.db.lastId and self.db.routes[self.db.lastId]
+    if prec and (prec.race ~= rec.race or prec.classe ~= rec.classe or prec.id == rec.id) then prec = nil end
+    local prises = {}
+    for _, g in pairs(self.db.routes or {}) do
+        if g.race == rec.race and g.classe == rec.classe then
+            for _, s in ipairs(g.steps or {}) do
+                for _, q in ipairs(type(s.accept) == "table" and s.accept or {}) do prises[q] = true end
+            end
+        end
+    end
+    local hors = HorsDuPerso()
+    local journal = QuetesDuJournal()
+    local liste = TT.PlanOublis(rec, prec, W, RendueEnJeu, journal, hors, prises)
     if #liste == 0 then
-        self:Print("Aucun oubli : chaque quête prise ou faite dans la séance a son rendu.")
+        -- dire pourquoi : les quêtes prises sans rendu qui ne sont pas encore rendues en jeu
+        local attente, vus = {}, {}
+        for _, g in ipairs({ prec or {}, rec }) do
+            local tur = {}
+            for _, s in ipairs(g.steps or {}) do
+                for _, q in ipairs(type(s.turnin) == "table" and s.turnin or {}) do tur[q] = true end
+            end
+            for _, s in ipairs(g.steps or {}) do
+                for _, q in ipairs(type(s.accept) == "table" and s.accept or {}) do
+                    if not tur[q] and not vus[q] and not RendueEnJeu(q) then
+                        vus[q] = true
+                        attente[#attente + 1] = (QuestName(q) or ("#" .. q))
+                    end
+                end
+            end
+        end
+        self:Print("Aucun oubli : chaque quête rendue en jeu a son étape de rendu.")
+        if #attente > 0 then
+            self:Print("Pas encore rendues en jeu : " .. table.concat(attente, ", ", 1, math.min(#attente, 8)) .. (#attente > 8 and "…" or "") .. ".")
+        end
         return 0
     end
     self.rec = rec
-    for _, o in ipairs(liste) do
-        local nom = QuestName(o.q)
+    local t0 = (rec.steps[1] and rec.steps[1].t) or time()
+    local function Etape(o)
+        local nom = QuestName(o.q) or (W and W[o.q] and W[o.q][15])
         if nom then rec.quests = rec.quests or {}; rec.quests[o.q] = nom end
-        addStep({
+        local avant = o.avant and rec.steps[o.avant]
+        return {
             [o.kind] = { o.q }, npc = o.npc, action = o.npc and "parler" or nil,
             map = o.map, at = o.map and { o.x, o.y } or nil, sz = o.sz or false, rattrapee = true,
+            t = o.t or (avant and avant.t and (avant.t - 1)) or (o.avant and t0 - 1) or time(),
             text = o.npc and ("Parler à %s pour %s la quête"):format(o.npc, o.kind == "turnin" and "rendre" or "prendre") or nil,
-        })
+        }
     end
-    self:Print(("%d étape(s) rattrapée(s) à la fin de la séance, qui compte maintenant %d étapes."):format(#liste, #rec.steps))
+    -- insertions : de la plus loin à la plus proche, pour garder les rangs ; même rang : dans l'ordre de la liste
+    local fin, dedans = {}, {}
+    for i, o in ipairs(liste) do
+        if o.avant then dedans[#dedans + 1] = { o = o, i = i } else fin[#fin + 1] = o end
+    end
+    table.sort(dedans, function(a, b)
+        if a.o.avant ~= b.o.avant then return a.o.avant > b.o.avant end
+        return a.i > b.i
+    end)
+    local etapesFin = {}
+    for _, o in ipairs(fin) do etapesFin[#etapesFin + 1] = Etape(o) end
+    for _, d in ipairs(dedans) do table.insert(rec.steps, d.o.avant, Etape(d.o)) end
+    for _, e in ipairs(etapesFin) do rec.steps[#rec.steps + 1] = e end
+    rebuildSeen(rec)
+    rec.updated = time()
+    self.db.current = rec
+    -- les notes hors enregistrement servies sont retirées
+    local servies = {}
+    for _, o in ipairs(liste) do servies[o.kind .. o.q] = true end
+    local perso, reste = UnitName("player"), {}
+    for _, h in ipairs(self.db.horsEnreg or {}) do
+        if not (h.perso == perso and servies[h.kind .. h.q]) then reste[#reste + 1] = h end
+    end
+    self.db.horsEnreg = reste
+    if self.RefreshButtons then self:RefreshButtons() end
+    if self.RafraichirRoutes then pcall(self.RafraichirRoutes, self) end
+    for _, o in ipairs(liste) do
+        self:Print(("  + %s « %s »%s%s"):format(o.kind == "turnin" and "rendre" or "prendre",
+            QuestName(o.q) or (W and W[o.q] and W[o.q][15]) or ("#" .. o.q),
+            o.npc and (" chez " .. o.npc) or "", o.avant and (" (avant l'étape " .. o.avant .. ")") or " (à la fin)"))
+    end
+    self:Print(("%d étape(s) rattrapée(s) ; la séance compte maintenant %d étapes."):format(#liste, #rec.steps))
     return #liste
 end
 TT.Position = Position
@@ -428,6 +591,8 @@ function TT:Start()
     if self.RefreshButtons then self:RefreshButtons() end
     notifyRoutes()
     self:Print("Enregistrement démarré. Les quêtes prises, faites et rendues sont notées automatiquement.")
+    local n = #HorsDuPerso()
+    if n > 0 then self:Print(("%d quête(s) prise(s) ou rendue(s) pendant la pause : /trace oublis pour les ajouter à la route."):format(n)) end
     if self.AnnoncerPartieEnCours then pcall(self.AnnoncerPartieEnCours, self) end
     self:Print("Icônes : clic sur la note pour arrêter. Commandes : /trace etape <texte>, /trace note (fenêtre), /trace stop.")
 end
@@ -1411,7 +1576,7 @@ SlashCmdList.TAVERNETRACE = function(input)
     elseif cmd == "etape" or cmd == "étape" or cmd == "step" then
         TT:ManualStep(arg)
     elseif cmd == "oublis" or cmd == "oubli" then
-        self:RattraperOublis()
+        TT:RattraperOublis()
     elseif cmd == "note" then
         TT:Note(arg)
     elseif cmd == "notes" then
@@ -1980,7 +2145,15 @@ frame:SetScript("OnEvent", TT.Protege("Core", function(self, event, arg1, arg2, 
         return
     end
 
-    if not TT.recording or not TT.rec then return end
+    if not TT.recording or not TT.rec then
+        -- hors enregistrement : noter la quête prise ou rendue, et le dire dans le bandeau
+        if event == "QUEST_TURNED_IN" then
+            pcall(NoterHors, "turnin", tonumber(arg1))
+        elseif event == "QUEST_ACCEPTED" then
+            pcall(NoterHors, "accept", QuestIdFrom(arg1, arg2) or (GetQuestID and GetQuestID()))
+        end
+        return
+    end
 
     if event == "QUEST_ACCEPTED" then
         local qid = QuestIdFrom(arg1, arg2) or (GetQuestID and GetQuestID())
