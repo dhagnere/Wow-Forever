@@ -132,6 +132,7 @@ local ICON = {
     todo = "Interface\\RaidFrame\\ReadyCheck-Waiting",
     group = "Interface\\GroupFrame\\UI-Group-LeaderIcon",
     note = "Interface\\Icons\\INV_Misc_Note_01",
+    achat = "Interface\\Icons\\INV_Misc_Coin_01",
 }
 local function icon(name, size) return "|T" .. ICON[name] .. ":" .. (size or 14) .. "|t" end
 PK.Icon = icon
@@ -307,6 +308,20 @@ function PK:BuildStepView(step, index)
                 elseif not (self.IsObjectivesDone and self:IsObjectivesDone(q)) then v.fait = false end
             end
         end
+    elseif step.achat == "hv" and self.LignesAchatHV then
+        -- achat à l'hôtel des ventes (1.6.18) : une ligne par objet, orange tant qu'il en manque, vert ensuite
+        v.lignes = {}
+        for _, l in ipairs(self:LignesAchatHV(step)) do
+            local t = LF("%d/%d %s", l.a, l.n, L(l.nom))
+            if l.q then t = t .. " " .. LF("(pour « %s »)", self:GetQuestName(l.q)) end
+            v.lignes[#v.lignes + 1] = { kind = "achat", icon = ICON.achat, text = t, fait = l.fait }
+        end
+        v.npc = npc
+        v.fait = true
+        for _, l in ipairs(v.lignes) do if not l.fait then v.fait = false end end
+        act("achat", "achat", L("Hôtel des ventes (facultatif)"))
+        local t = L("Facultatif : achète ce qui te sert, puis referme l'hôtel des ventes pour passer à la suite. Rien à acheter : passe l'étape.")
+        alert(icon("note", 14) .. " |cffe8c890" .. t .. "|r", "info", t)
     elseif step.level then
         act("level", "level", LF("Monter niveau %d", step.level))
     elseif step.at then

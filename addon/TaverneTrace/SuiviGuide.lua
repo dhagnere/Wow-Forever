@@ -292,6 +292,8 @@ local function NoterSuivi(n)
         if ok and s then e.etape = s end
     end
     rec.rxpSuivi[#rec.rxpSuivi + 1] = e
+    -- étape d'achat à l'hôtel des ventes : notée comme étape de la route (achat facultatif, 1.10.10)
+    if st and st.ah and TT.NoterAchatHV then pcall(TT.NoterAchatHV, TT, tonumber(n), true) end
 end
 
 -- Surveillance de la fenêtre d'étape : chaque seconde d'enregistrement, les étapes que la fenêtre du guide affiche
@@ -885,3 +887,123 @@ f:SetScript("OnEvent", function()
         end
     end)
 end)
+
+---------------------------------------------------------------------------
+-- Achats à l'hôtel des ventes (1.10.10, 09/12/2026, druide elfe de la nuit à Darnassus) : une étape de la fenêtre du
+-- guide suivi qui demande d'acheter des objets (lignes « collect », étape marquée hôtel des ventes) devient une étape
+-- d'achat de la route (`achat = "hv"`), facultative, avec ses objets, leurs quantités et la quête qu'ils servent.
+-- Notée d'office pendant l'enregistrement, ou à la demande par /trace achat [n° de l'étape]. Textes de TaverneTrace.
+---------------------------------------------------------------------------
+
+-- Fonction pure : les objets à acheter d'une étape (éléments de la fenêtre), son lieu et ses PNJ
+function RXPX.Achats(elements)
+    local achats, vus, pnjs, map, x, y = {}, {}, {}, nil, nil, nil
+    for _, el in ipairs(type(elements) == "table" and elements or {}) do
+        if type(el) == "table" then
+            local id = tonumber(el.id)
+            if el.tag == "collect" and id and not vus[id] then
+                vus[id] = true
+                achats[#achats + 1] = { id = id, n = math.max(1, math.floor(tonumber(el.qty) or 1)), q = tonumber(el.questId) or false, nom = el.itemName }
+            elseif (el.tag == "target" or el.tag == "unitscan") then
+                for _, nom in ipairs(Noms(el.unitlist or el.mobs)) do pnjs[#pnjs + 1] = nom end
+            end
+            local ex, ey, ez = tonumber(el.x), tonumber(el.y), tonumber(el.zone)
+            if not map and ex and ey and ez then map, x, y = ez, Arrondi(ex, 10), Arrondi(ey, 10) end
+        end
+    end
+    return achats, map, x, y, pnjs
+end
+
+-- Fonction pure : le texte de l'étape, avec les noms d'objets et de quêtes que l'on connaît
+function TT.TexteAchatHV(achats, nomObjet, nomQuete)
+    local l = {}
+    for _, a in ipairs(achats) do
+        local nom = (nomObjet and nomObjet(a.id)) or a.nom or ("objet " .. a.id)
+        local q = a.q and nomQuete and nomQuete(a.q)
+        l[#l + 1] = ("%d × %s%s"):format(a.n, nom, q and (" (pour « " .. q .. " »)") or "")
+    end
+    return "Hôtel des ventes (facultatif) : achète " .. table.concat(l, ", ") .. "."
+end
+
+local function NomObjet(id)
+    local nom = GetItemInfo and GetItemInfo(id)
+    if not nom and C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+    return nom
+end
+
+local function NomQuete(q)
+    local nom = TT.QuestName and TT.QuestName(q)
+    if nom then return nom end
+    local PK = rawget(_G, "TaverneRoutes")
+    local e = PK and PK.worldQuests and PK.worldQuests[q]
+    return e and e[15] or nil
+end
+
+function TT:NoterAchatHV(n, auto)
+    local rec = self.rec or (self.db and self.db.current)
+    local guide = RXPX.Courant()
+    if not rec then
+        if not auto then self:Print("Aucune séance en cours : /trace start, puis /trace achat.") end
+        return
+    end
+    if not guide then
+        if not auto then self:Print("Aucun guide suivi n'est chargé : rien à lire.") end
+        return
+    end
+    n = tonumber(n) or (RXPX.EtapesAffichees()[1])
+    local st = n and type(guide.steps) == "table" and guide.steps[n]
+    if not st then
+        if not auto then self:Print("Étape introuvable dans le guide suivi : /trace achat <numéro de l'étape>.") end
+        return
+    end
+    local achats, map, x, y, pnjs = RXPX.Achats(st.elements)
+    if #achats == 0 then
+        if not auto then self:Print(("L'étape %d du guide suivi n'a rien à acheter."):format(n)) end
+        return
+    end
+    rec.hvVus = rec.hvVus or {}
+    local cle = Cle(guide) .. "#" .. n
+    if rec.hvVus[cle] then
+        if not auto then self:Print("Cet achat est déjà dans la séance.") end
+        return
+    end
+    rec.hvVus[cle] = true
+    if not map then map, x, y = TT.Position() end
+    local step = { achat = "hv", optional = true, objets = {}, quantites = {}, pourQuete = {},
+        map = map, at = map and { x, y } or nil, npc = pnjs[1], hvLieu = false }
+    for _, a in ipairs(achats) do
+        step.objets[#step.objets + 1] = a.id
+        step.quantites[#step.quantites + 1] = a.n
+        step.pourQuete[#step.pourQuete + 1] = a.q
+        if a.q then local nq = NomQuete(a.q); if nq then rec.quests = rec.quests or {}; rec.quests[a.q] = nq end end
+    end
+    step.text = TT.TexteAchatHV(achats, NomObjet, NomQuete)
+    self.rec = rec
+    TT.AddStep(step)
+    return step
+end
+
+-- À l'ouverture de l'hôtel des ventes : l'étape d'achat prend l'endroit et le nom du commissaire-priseur
+local function HVOuvert()
+    local rec = TT.rec
+    if not (rec and rec.steps) then return end
+    for i = #rec.steps, math.max(1, #rec.steps - 4), -1 do
+        local s = rec.steps[i]
+        if s.achat == "hv" and not s.hvLieu then
+            local map, x, y = TT.Position("npc")
+            if not map then map, x, y = TT.Position("player") end
+            if map then s.map, s.at = map, { x, y } end
+            local nom = UnitName and UnitName("npc")
+            if nom and nom ~= "" then s.npc = nom end
+            s.hvLieu = true
+            TT.db.current = rec
+            return
+        end
+    end
+end
+
+if CreateFrame then
+    local f = CreateFrame("Frame")
+    f:RegisterEvent("AUCTION_HOUSE_SHOW")
+    f:SetScript("OnEvent", function() pcall(HVOuvert) end)
+end

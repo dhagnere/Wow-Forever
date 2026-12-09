@@ -154,7 +154,7 @@ PK.SEUILS_ACHAT = { munitions = 400, composants = 3, poisons = 5 }
 
 -- Réserve dans les sacs pour une étape d'achat : quantité (la plus basse des objets achetés), seuil, nom de l'objet
 function PK:ReserveAchat(step)
-    if not (step and step.achat) then return nil end
+    if not (step and step.achat) or step.achat == "hv" then return nil end
     local seuil = self.SEUILS_ACHAT[step.achat] or 3
     local compter = GetItemCount or function() return 0 end
     if step.achat == "munitions" then
@@ -186,6 +186,41 @@ function PK:AchatInutile(step)
     local n, seuil = self:ReserveAchat(step)
     return n ~= nil and n >= seuil
 end
+
+-- Achats à l'hôtel des ventes (1.6.18) : étape `achat = "hv"` de TaverneTrace 1.10.10, facultative. Une ligne par
+-- objet : quantité dans les sacs sur quantité voulue, et la quête qu'il sert ; une ligne est faite quand les sacs en ont
+-- assez ou que sa quête est déjà rendue. L'étape est faite quand toutes ses lignes le sont, ou quand on referme
+-- l'hôtel des ventes à cette étape (on a acheté ce qu'on voulait), ou passée à la main.
+function PK:LignesAchatHV(step)
+    local out, compter = {}, GetItemCount or function() return 0 end
+    for i, id in ipairs(step.objets or {}) do
+        local n = (step.quantites and tonumber(step.quantites[i])) or 1
+        local q = step.pourQuete and step.pourQuete[i] or nil
+        if q == false then q = nil end
+        local a = compter(id) or 0
+        local rendue = q and self.IsTurnedIn and self:IsTurnedIn(q) or false
+        local nom = GetItemInfo and GetItemInfo(id)
+        if not nom and C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+        out[#out + 1] = { id = id, nom = nom or LF("objet %d", id), a = math.min(a, n), n = n, q = q, fait = a >= n or rendue, rendue = rendue }
+    end
+    return out
+end
+
+function PK:AchatHVFait(step)
+    local l = self:LignesAchatHV(step)
+    if #l == 0 then return true end
+    for _, x in ipairs(l) do if not x.fait then return false end end
+    return true
+end
+
+PK:On("AUCTION_HOUSE_CLOSED", function()
+    local s, i = PK:GetCurrentStep()
+    if s and i and s.achat == "hv" and PK.char and PK.char.skipped then
+        PK.char.skipped[i] = true
+        PK.hold = false
+        if PK.Refresh then PK:Refresh(true) end
+    end
+end)
 
 -- Prochaine étape d'achat de la route où la réserve est basse (dans les `portee` étapes suivantes)
 function PK:ProchainAchat(depuis, portee)

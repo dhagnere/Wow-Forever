@@ -19,7 +19,7 @@ function executer(code: string): string {
 }
 
 const monde = `
-PK = { char = { skipped = {} } }
+PK = { char = { skipped = {} }, On = function() end }
 local L = function(s) return s end
 SACS = { [17020] = 1, [17031] = 8 }
 GetItemCount = function(id) return SACS[id] or 0 end

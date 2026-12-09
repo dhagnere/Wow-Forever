@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.10.9"
+TT.version = "1.10.10"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /trace diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -1519,6 +1519,7 @@ local function helpLines()
         "/trace stop charger — arrêter, sauvegarder et ouvrir aussitôt la route dans TaverneRoutes",
         "/trace etape <texte> — ajouter une étape à ta position",
         "/trace oublis — ajoute à la séance les quêtes rendues (ou prises chez le même PNJ) pendant une pause de l'enregistrement",
+        "/trace achat [n] — achat à l'hôtel des ventes de l'étape affichée (ou n) du guide suivi, ajouté à la séance",
         "/trace note — fenêtre pour écrire une remarque (ou /trace note <texte> ; raccourci clavier possible : Options > Raccourcis > TaverneTrace)",
         "/trace notes [mot] — relire et copier toutes les notes ; /trace notes effacer pour vider le carnet",
         "/trace annuler — retirer la dernière étape",
@@ -1577,6 +1578,8 @@ SlashCmdList.TAVERNETRACE = function(input)
         TT:ManualStep(arg)
     elseif cmd == "oublis" or cmd == "oubli" then
         TT:RattraperOublis()
+    elseif cmd == "achat" or cmd == "hv" then
+        TT:NoterAchatHV(tonumber(arg))
     elseif cmd == "note" then
         TT:Note(arg)
     elseif cmd == "notes" then

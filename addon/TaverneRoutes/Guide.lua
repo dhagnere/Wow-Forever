@@ -673,6 +673,8 @@ function PK:IsStepDone(step, index)
     if not self:IsOwnStep(step) and self:IsCompanionStep(step) then
         return self:CompanionPassed(step, index)
     end
+    -- achat à l'hôtel des ventes : tous les objets achetés (ou leurs quêtes rendues) ; sinon fermer l'hôtel des ventes ou passer
+    if step.achat == "hv" then return self.AchatHVFait and self:AchatHVFait(step) or false end
     -- achat propre à la classe : assez dans les sacs, rien à acheter (Trainer.lua)
     if step.achat and self.AchatInutile and self:AchatInutile(step) then return true end
     if step.manual then
