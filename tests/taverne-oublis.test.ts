@@ -120,4 +120,39 @@ L = TT.PlanOublis(REC, nil, W, function() return false end, {}, {}, { [487] = tr
 return tostring(#L)`);
     expect(r).toBe("0");
   });
+
+  // 1.10.11 (10/12/2026) : « /trace oublis » juste après « /trace start », séance encore vide : la commande répondait
+  // « Aucune séance en cours ». Toute la commande tourne ici avec un jeu simulé.
+  it("rattrape dans une séance qui vient de démarrer, sans étape", () => {
+    const bloc = core.slice(core.indexOf("function TT.Oublis"), core.indexOf("TT.Position = Position"));
+    const r = executer(`
+TT = {}
+local MSG = {}
+function TT:Print(m) MSG[#MSG + 1] = m end
+local function QuestName(q) return ({ [2118] = "La propagation de la peste" })[q] end
+local function Position() return 1439, 38.4, 43.1 end
+local function NpcName() return nil end
+local function rebuildSeen(rec) rec.seen = {} end
+function UnitName() return "Jobwow" end
+function UnitRace() return "Elfe de la nuit", "NightElf" end
+function UnitClass() return "Druide", "DRUID" end
+function time() return 1796925800 end
+function GetNumQuestLogEntries() return 1 end
+function GetQuestLogTitle(i) return "La propagation de la peste", 10, nil, false, nil, nil, nil, 2118 end
+C_QuestLog = { IsQuestFlaggedCompleted = function() return false end }
+${bloc}
+TT.db = {
+  current = { id = "trace-sombrivage-1796925748", race = "NightElf", classe = "DRUID", steps = {} },
+  lastId = "trace-darnassus-1796857333",
+  routes = { ["trace-darnassus-1796857333"] = { id = "trace-darnassus-1796857333", race = "NightElf", classe = "DRUID",
+    steps = { { accept = { 983 }, npc = "Wizbang Cranktoggle" } } } },
+  horsEnreg = { { kind = "accept", q = 2118, npc = "Tharnariun Treetender", map = 1439, x = 38.8, y = 43.4, t = 1796925738,
+    perso = "Jobwow", race = "NightElf", classe = "DRUID" } },
+}
+TT.rec = TT.db.current
+local n = TT:RattraperOublis()
+local s = TT.rec.steps[1]
+return n .. "|" .. s.accept[1] .. " " .. s.npc .. " " .. s.at[1] .. "|" .. #TT.db.horsEnreg .. "|" .. MSG[#MSG]`);
+    expect(r).toBe("1|2118 Tharnariun Treetender 38.8|0|1 étape(s) rattrapée(s) ; la séance compte maintenant 1 étapes.");
+  });
 });

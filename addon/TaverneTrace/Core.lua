@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.10.10"
+TT.version = "1.10.11"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /trace diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -443,19 +443,24 @@ local function NoterHors(kind, qid)
 end
 TT.NoterHors = NoterHors
 
+-- même nom, même race, même classe : plusieurs personnages peuvent porter le même nom sur le compte
 local function HorsDuPerso()
     local out, perso = {}, UnitName("player")
+    local race, classe = select(2, UnitRace("player")), select(2, UnitClass("player"))
     for _, h in ipairs((TT.db and TT.db.horsEnreg) or {}) do
-        if h.perso == perso then out[#out + 1] = h end
+        if h.perso == perso and (not h.race or h.race == race) and (not h.classe or h.classe == classe) then out[#out + 1] = h end
     end
     return out
 end
 TT.HorsDuPerso = HorsDuPerso
 
 function TT:RattraperOublis()
+    -- une séance qui vient de démarrer (aucune étape encore) compte : c'est le cas le plus courant après une pause
     local rec = self.rec or self.db.current
-    if not (rec and rec.steps and #rec.steps > 0) then
-        self:Print("Aucune séance en cours : /trace start, puis /trace oublis.")
+    if not (rec and type(rec.steps) == "table") then
+        local n = #HorsDuPerso()
+        self:Print(n > 0 and ("Aucune séance en cours : /trace start, puis /trace oublis (%d quête(s) en attente)."):format(n)
+            or "Aucune séance en cours : /trace start, puis /trace oublis.")
         return 0
     end
     local PK = rawget(_G, "TaverneRoutes")
@@ -529,9 +534,10 @@ function TT:RattraperOublis()
     -- les notes hors enregistrement servies sont retirées
     local servies = {}
     for _, o in ipairs(liste) do servies[o.kind .. o.q] = true end
-    local perso, reste = UnitName("player"), {}
+    local miens, reste = {}, {}
+    for _, h in ipairs(HorsDuPerso()) do miens[h] = true end
     for _, h in ipairs(self.db.horsEnreg or {}) do
-        if not (h.perso == perso and servies[h.kind .. h.q]) then reste[#reste + 1] = h end
+        if not (miens[h] and servies[h.kind .. h.q]) then reste[#reste + 1] = h end
     end
     self.db.horsEnreg = reste
     if self.RefreshButtons then self:RefreshButtons() end
