@@ -587,6 +587,14 @@ function PK:TrajetVers(versCarte)
     local t = (self.TRAJETS_VOYAGE[faction or ""] or {})[depart .. ">" .. arrivee]
     return t and L(t)
 end
+function PK:TeleportFaite(step)
+    local m = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    if step.destMap and m == step.destMap then return true end
+    local z = GetZoneText and GetZoneText()
+    if step.destNom and z and (z == step.destNom or z == L(step.destNom)) then return true end
+    return false
+end
+
 function PK:ConseilFoyer(step, index)
     local lieuJoueur = GetBindLocation and GetBindLocation()
     local lieuRoute = type(step.text) == "string" and step.text:match("^Pierre de foyer vers (.+)$")
@@ -673,6 +681,8 @@ function PK:IsStepDone(step, index)
     if not self:IsOwnStep(step) and self:IsCompanionStep(step) then
         return self:CompanionPassed(step, index)
     end
+    -- téléportation de classe (1.6.19) : faite à l'arrivée (carte notée par TaverneTrace, sinon nom du lieu)
+    if step.teleport then return self.TeleportFaite and self:TeleportFaite(step) or false end
     -- achat à l'hôtel des ventes : tous les objets achetés (ou leurs quêtes rendues) ; sinon fermer l'hôtel des ventes ou passer
     if step.achat == "hv" then return self.AchatHVFait and self:AchatHVFait(step) or false end
     -- achat propre à la classe : assez dans les sacs, rien à acheter (Trainer.lua)

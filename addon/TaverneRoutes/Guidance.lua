@@ -133,6 +133,7 @@ local ICON = {
     group = "Interface\\GroupFrame\\UI-Group-LeaderIcon",
     note = "Interface\\Icons\\INV_Misc_Note_01",
     achat = "Interface\\Icons\\INV_Misc_Coin_01",
+    teleport = "Interface\\Icons\\Spell_Arcane_TeleportMoonglade",
 }
 local function icon(name, size) return "|T" .. ICON[name] .. ":" .. (size or 14) .. "|t" end
 PK.Icon = icon
@@ -260,7 +261,16 @@ function PK:BuildStepView(step, index)
     elseif step.bind then
         act("hearth", "hearth", npc and LF("Lier la pierre de foyer : %s", npc) or L("Lier la pierre de foyer"))
     elseif step.hearth then
-        act("hearth", "hearth", L("Utiliser la pierre de foyer"))
+        -- 1.6.19 : où elle ramène, dit dans l'action même (retour à l'auberge du joueur), pour ne jamais la
+        -- confondre avec un vol, un bateau ou un zeppelin
+        local lieu = (GetBindLocation and GetBindLocation())
+            or (type(step.text) == "string" and step.text:match("^Pierre de foyer vers (.+)$"))
+        act("hearth", "hearth", lieu and LF("Pierre de foyer : retour à l'auberge de %s", L(lieu)) or L("Utiliser la pierre de foyer"))
+    elseif step.teleport then
+        -- sort de classe (Téléportation : Reflet-de-Lune du druide, téléportations du mage) : réservé à la classe
+        act("hearth", "teleport", LF("Lance « %s »", L(step.teleport)))
+        local t = L("Sort de classe : ni vol, ni bateau, ni zeppelin. Lance-le où tu veux.")
+        alert(icon("note", 14) .. " |cffe8c890" .. t .. "|r", "info", t)
     elseif step.turnin or step.accept then
         -- une ligne par quête, nommée comme dans l'onglet Quêtes (1.6.0) : « Rendre : Menace intérieure »,
         -- « Prendre : Kobolds… » ; le PNJ passe sur la ligne du lieu (v.npc)
@@ -629,7 +639,11 @@ function PK:SummarizeStep(step)
     local parts = {}
     if step.deathskip then return L("Meurs ici (raccourci vers le cimetière)") end
     if step.bind then return step.npc and LF("Lier la pierre de foyer (%s)", L(step.npc)) or L("Lier la pierre de foyer") end
-    if step.hearth then return L("Pierre de foyer") end
+    if step.hearth then
+        local lieu = type(step.text) == "string" and step.text:match("^Pierre de foyer vers (.+)$")
+        return lieu and LF("Pierre de foyer (retour à %s)", L(lieu)) or L("Pierre de foyer")
+    end
+    if step.teleport then return LF("Lance « %s »", L(step.teleport)) end
     if step.turnin then
         local names = {}
         for _, q in ipairs(step.turnin) do names[#names + 1] = self:GetQuestName(q) end
@@ -663,6 +677,7 @@ end
 -- Icône et couleur d'une étape (aperçu « Ensuite »)
 function PK:StepIcon(step)
     if step.bind or step.hearth then return ICON.hearth end
+    if step.teleport then return ICON.teleport end
     if step.turnin then return ICON.turnin end
     if step.accept then return ICON.accept end
     if step.complete then return ICON.fight end

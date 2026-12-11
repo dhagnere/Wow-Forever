@@ -8,7 +8,7 @@ import { lauxlib, lua, lualib, to_luastring } from "fengari";
 // (« Embarquer pour Hurlevent, au quai de Hurlevent ») est corrigée dans les routes déjà enregistrées.
 
 const core = readFileSync(path.join(process.cwd(), "addon/TaverneTrace/Core.lua"), "utf8");
-const bloc = core.slice(core.indexOf("local AUTRE_VILLE"), core.indexOf("local function SortLance"));
+const bloc = core.slice(core.indexOf("local TELEPORTS_CLASSE"), core.indexOf("local function SortLance"));
 
 function executer(code: string): string {
   const L = lauxlib.luaL_newstate();

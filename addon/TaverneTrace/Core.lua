@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.10.11"
+TT.version = "1.10.12"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /trace diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -1685,10 +1685,24 @@ local frame = CreateFrame("Frame")
 TT.frame = frame
 
 local SORTS_FOYER = { [8690] = true, [556] = true }             -- pierre de foyer, rappel astral
-local SORTS_TELEPORT = {                                         -- téléportations et portails de mage
+local SORTS_TELEPORT = {                                         -- téléportations et portails de mage, druide
     [3561] = true, [3562] = true, [3563] = true, [3565] = true, [3566] = true, [3567] = true,
     [10059] = true, [11416] = true, [11417] = true, [11418] = true, [11419] = true, [11420] = true,
+    [18960] = true,                                              -- Téléportation : Reflet-de-Lune (druide)
 }
+
+-- Fonction pure (1.10.12, 11/12/2026 : « Téléportation : Reflet-de-Lune » du druide notée « Embarquer pour
+-- Reflet-de-Lune (bateau ou zeppelin), au quai de Forgefer ») : la sorte d'un sort lancé, par son identifiant
+-- ou par son nom, Forever pouvant renuméroter les sorts. Rend "foyer", "teleport" ou nil.
+function TT.SorteSaut(id, nom)
+    if SORTS_FOYER[id] then return "foyer" end
+    if SORTS_TELEPORT[id] then return "teleport" end
+    if type(nom) ~= "string" then return nil end
+    local n = nom:lower()
+    if n == "pierre de foyer" or n == "hearthstone" or n == "rappel astral" or n == "astral recall" then return "foyer" end
+    if n:find("^téléportation") or n:find("^teleport") or n:find("^portail") or n:find("^portal") then return "teleport" end
+    return nil
+end
 
 -- État du suivi, propre à la session (rien n'est gardé entre deux connexions)
 local suivi = {
@@ -2037,6 +2051,11 @@ end
 
 -- Routes déjà enregistrées : étapes de voyage mal nommées par les versions d'avant (tram pris pour un bateau,
 -- arrivée égale au départ). Corrigées une fois, dans la route elle-même ; rend le nombre d'étapes corrigées.
+-- destinations d'un sort de classe (une téléportation notée comme un bateau par les versions d'avant la 1.10.12)
+local TELEPORTS_CLASSE = {
+    ["Reflet-de-Lune"] = { classe = "DRUID", nom = "Druide", sort = "Téléportation : Reflet-de-Lune" },
+    ["Moonglade"] = { classe = "DRUID", nom = "Druid", sort = "Teleport: Moonglade" },
+}
 local AUTRE_VILLE = { ["Forgefer"] = "Hurlevent", ["Hurlevent"] = "Forgefer", ["Ironforge"] = "Stormwind", ["Stormwind"] = "Ironforge" }
 function TT.CorrigerVoyages(g)
     local n = 0
@@ -2046,6 +2065,15 @@ function TT.CorrigerVoyages(g)
         local t = type(s) == "table" and s.text
         local arr, dep
         if type(t) == "string" then arr, dep = t:match("^Embarquer pour (.-) %(bateau ou zeppelin%), au quai de (.+)$") end
+        local tp = arr and TELEPORTS_CLASSE[arr]
+        if tp then
+            -- 11/12/2026 : « Téléportation : Reflet-de-Lune » du druide notée comme un bateau au départ de Forgefer
+            s.text = ("%s : lance « %s » (sort de classe, ni vol, ni bateau, ni zeppelin)"):format(tp.nom, tp.sort)
+            s.teleport, s.class, s.depart, s.destNom = tp.sort, tp.classe, s.map, arr
+            s.map, s.at = nil, nil
+            n = n + 1
+            arr = nil
+        end
         if arr then
             local tram = arr:find("Tram des profondeurs", 1, true) or arr:find("Deeprun Tram", 1, true)
             if tram or (arr == dep and AUTRE_VILLE[dep]) then
@@ -2075,22 +2103,51 @@ end
 local function SortLance(unite, sort)
     if unite ~= "player" then return end
     local t = GetTime and GetTime() or 0
-    if SORTS_TELEPORT[sort] then suivi.teleport = t end
-    if SORTS_FOYER[sort] then
-        suivi.foyer = t
-        if TT.recording and TT.rec and TT.db.voyages ~= false then
-            local map, x, y = Position("player")
-            local lieu = GetBindLocation and GetBindLocation()
-            addStep({ hearth = true, map = map, at = map and { x, y } or nil,
-                text = lieu and ("Pierre de foyer vers " .. lieu) or "Pierre de foyer" })
-        end
+    local nom = sort and GetSpellInfo and GetSpellInfo(sort) or nil
+    local sorte = TT.SorteSaut(sort, nom)
+    if not sorte then return end
+    local noter = TT.recording and TT.rec and TT.db.voyages ~= false
+    local map, x, y = Position("player")
+    if sorte == "teleport" then
+        suivi.teleport = t
+        if not noter then return end
+        -- sort de classe : réservé à la classe jouée ; pas de point (on le lance où l'on veut), la carte de départ
+        -- reste notée à part. TaverneRoutes la tient pour faite à l'arrivée (destMap, noté au chargement)
+        local classeNom, classe = UnitClass("player")
+        local step = { teleport = nom or tostring(sort), sort = sort, class = classe, depart = map,
+            text = ("%s : lance « %s » (sort de classe, ni vol, ni bateau, ni zeppelin)"):format(classeNom or "Classe", nom or tostring(sort)) }
+        addStep(step)
+        suivi.saut = { step = step, t = t }
+        return
     end
+    suivi.foyer = t
+    if not noter then return end
+    local lieu = GetBindLocation and GetBindLocation()
+    local step = { hearth = true, map = map, at = map and { x, y } or nil,
+        text = lieu and ("Pierre de foyer vers " .. lieu) or "Pierre de foyer" }
+    addStep(step)
+    suivi.saut = { step = step, t = t }
+end
+
+-- Arrivée après une pierre de foyer ou une téléportation : la carte d'arrivée, pour que TaverneRoutes valide l'étape
+local function ArriveeSaut()
+    local s = suivi.saut
+    if not s then return end
+    local t = GetTime and GetTime() or 0
+    if t - s.t > 60 then suivi.saut = nil return end
+    local map = Position("player")
+    if not map or map == s.step.depart or (s.step.map and map == s.step.map and t - s.t < 12) then return end
+    s.step.destMap = map
+    s.step.destNom = NomZone()
+    if TT.rec then TT.db.current = TT.rec end
+    suivi.saut = nil
 end
 
 for _, event in ipairs({
     "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_LEVEL_UP", "PLAYER_ENTERING_WORLD",
     "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "QUEST_LOG_UPDATE", "UNIT_QUEST_LOG_CHANGED",
     "TRAINER_SHOW", "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_CONTROL_GAINED", "MIRROR_TIMER_START", "MIRROR_TIMER_STOP",
+    "ZONE_CHANGED_NEW_AREA",
 }) do
     pcall(frame.RegisterEvent, frame, event)
 end
@@ -2133,8 +2190,9 @@ frame:SetScript("OnEvent", TT.Protege("Core", function(self, event, arg1, arg2, 
         return
     end
 
-    if event == "PLAYER_ENTERING_WORLD" then
-        journal = LireJournal()
+    if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
+        if event == "PLAYER_ENTERING_WORLD" then journal = LireJournal() end
+        if C_Timer and C_Timer.After then C_Timer.After(1, function() pcall(ArriveeSaut) end) else pcall(ArriveeSaut) end
         return
     end
 
