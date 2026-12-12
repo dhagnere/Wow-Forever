@@ -67,4 +67,60 @@ end
 return tostring(max)`);
     expect(Number(r)).toBeLessThanOrEqual(255);
   });
+
+  // 2.4.1 (12/12/2026) : « il installe trop de macros » : 18 places pleines (macros de base de l'addon + macros du
+  // joueur), les touches ne trouvaient plus de place. Elles prennent maintenant celles des macros qu'elles remplacent.
+  it("libère les places des macros remplacées, pose les touches et ne recrée pas les remplacées", () => {
+    const lireA = (f: string) =>
+      readFileSync(path.join(process.cwd(), "addon/TaverneMacros", f), "utf8").replace(/^local (\w+), ns = \.\.\./m, 'local $1, ns = "TaverneMacros", NS');
+    const JEU = `
+NS = {}
+MAX_CHARACTER_MACROS, MAX_ACCOUNT_MACROS = 18, 120
+PERSO, MESSAGES, BARRES, LIENS = {}, {}, {}, { E = "ACTIONBUTTON3", A = "ACTIONBUTTON4", R = "ACTIONBUTTON5", F = "ACTIONBUTTON6" }
+local APPRIS = { [768] = true, [1082] = true, [1079] = true, [5215] = true, [5221] = true, [5487] = true, [779] = true,
+  [99] = true, [8936] = true, [774] = true, [5185] = true, [5176] = true, [8921] = true, [770] = true }
+function UnitClass() return "Druide", "DRUID" end
+function UnitRace() return "Elfe de la nuit", "NightElf" end
+function UnitLevel() return 21 end
+function UnitFactionGroup() return "Alliance" end
+function IsPlayerSpell(id) return APPRIS[id] == true end
+function GetSpellInfo() return nil end
+function InCombatLockdown() return false end
+local function index(nom) for i, m in ipairs(PERSO) do if m.nom == nom then return 120 + i end end return 0 end
+function GetNumMacros() return 0, #PERSO end
+function GetMacroIndexByName(nom) return index(nom) end
+function GetMacroInfo(i) local m = PERSO[i - 120] if m then return m.nom, 0, m.corps end end
+function CreateMacro(nom, icone, corps) if #PERSO >= 18 then error("plus de place") end PERSO[#PERSO + 1] = { nom = nom, corps = corps } return 120 + #PERSO end
+function EditMacro(i, nom, icone, corps) PERSO[i - 120].corps = corps end
+function DeleteMacro(i) table.remove(PERSO, i - 120) end
+function GetBindingAction(t) return LIENS[t] end
+function GetActionInfo(slot) local a = BARRES[slot] if a then return a[1], a[2] end end
+local curseur
+function ClearCursor() curseur = nil end
+function PickupMacro(i) curseur = { "macro", i } end
+function PlaceAction(slot) BARRES[slot] = curseur curseur = nil end
+function wipe(t) for k in pairs(t) do t[k] = nil end return t end
+DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) MESSAGES[#MESSAGES + 1] = m end }
+SlashCmdList = {}
+`;
+    const r = executer(`${JEU}
+${lireA("Macros.lua")}
+${lireA("TaverneMacros.lua")}
+TaverneMacrosDB = {}
+-- l'addon avait déjà installé les macros de base du druide, le joueur a 8 macros à lui : 18 places pleines
+TaverneMacros.Installer(false)
+for i = 1, 18 - #PERSO do PERSO[#PERSO + 1] = { nom = "Perso" .. i, corps = "/dance" } end
+local avant = #PERSO
+TaverneMacros.InstallerTouches()
+local noms = {}
+for _, m in ipairs(PERSO) do noms[m.nom] = true end
+TaverneMacros.Installer(false)
+local refus = 0
+for _, m in ipairs(MESSAGES) do if m:find("plus de place", 1, true) then refus = refus + 1 end end
+local poses = BARRES[3] and BARRES[3][2] == index("Taper") and BARRES[75] and BARRES[75][2] == index("Taper")
+return table.concat({ avant, tostring(noms.Taper and noms.Ouvrir and noms.Groupe and noms.Sauver), tostring(noms["Félin"] == nil),
+  tostring(index("Félin") == 0), tostring(poses), refus, tostring(index("Perso1") > 0) }, " ")`);
+    expect(r).toBe("18 true true true true 0 true");
+  });
 });
+

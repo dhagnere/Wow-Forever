@@ -390,3 +390,4 @@ formes du druide ; elles suivent le niveau et les sorts appris. `/tm touches` le
 qu'il y avait avant. Signal de vie basse : voile rouge qui pulse sous 35 % de vie (`/tm alerte 40`, `/tm alerte non`).
 Une macro ne lance qu'un sort par appui : c'est toujours vous qui jouez.
 
+Les touches prennent la place des macros de l'addon qu'elles remplacent (pour le druide : Colère, Soins, Félin, Ours, Humanoïde, Épines, Racines…) : celles-ci sont supprimées à la pose et `/tm installer` ne les recrée plus. `/tm places` montre qui occupe les 18 places du personnage.

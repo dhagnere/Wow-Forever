@@ -14,6 +14,7 @@
       /tm retirer            supprime toutes les macros créées par l'addon
       /tm touches            pose Taper (E), Ouvrir (A), Groupe (R) et Sauver (F) sur vos touches (druide)
       /tm touches retirer    remet ce qu'il y avait sur ces touches
+      /tm places             qui occupe les 18 places de macros du personnage
       /tm alerte <n>|non     signal de vie basse (voile rouge) sous n % de vie, 35 par défaut
 
     Chaque classe a ses macros de base (cochées d'office) et des macros au choix (Macros.lua). S'y ajoutent
@@ -105,7 +106,23 @@ local function Classe()
 end
 
 --- Choix du personnage : { [nom] = true/false } ; sans choix enregistré, les macros de base.
+-- macros de base que les touches de jeu remplacent (2.4.1) : plus installées tant que les touches sont posées
+local SUPPLANTEES = {
+    DRUID = { ["Colère"] = true, ["Soins"] = true, ["Félin"] = true, ["Ours"] = true, ["Humanoïde"] = true,
+        ["Épines"] = true, ["Racines"] = true, ["Rôder"] = true, ["Lambeau"] = true, ["Griffure"] = true,
+        ["Morsure"] = true, ["Balayage"] = true, ["Rétablissement"] = true, ["Traquenard"] = true },
+}
+ns.SUPPLANTEES = SUPPLANTEES
+
+local function Supplantee(m)
+    local db = DB()
+    if not db.touches then return false end
+    local liste = SUPPLANTEES[db.touches.classe or select(2, UnitClass("player")) or ""]
+    return liste and liste[m.nom] == true or false
+end
+
 local function Choisie(m)
+    if Supplantee(m) then return false end
     local choix = DB().choix
     if choix and choix[m.nom] ~= nil then return choix[m.nom] end
     return m.base == true
@@ -189,7 +206,15 @@ local function Installer(tout)
     Print(("macros du %s : %d créée(s), %d mise(s) à jour, %d retirée(s). Échap > Macros, onglet du personnage, pour les glisser sur vos barres."):format(
         NOMS_CLASSES[classe] or classe, crees, maj, retirees))
     if #refus > 0 then
-        Print("plus de place pour : " .. table.concat(refus, ", ") .. ". Décochez des macros ou libérez des places, puis relancez /tm installer.")
+        Print("plus de place pour : " .. table.concat(refus, ", ") .. ".")
+        if ns.DirePlaces then ns.DirePlaces() end
+    end
+    -- touches posées : une macro de touche qui manque est refaite (les places viennent d'être libérées)
+    if DB().touches and ns.InstallerTouches and ns.TOUCHES[classe or ""] then
+        for _, t in ipairs(ns.TOUCHES[classe]) do
+            local i = GetMacroIndexByName(t.nom)
+            if not i or i == 0 then ns.InstallerTouches() break end
+        end
     end
     if Fenetre and Fenetre:IsShown() then Fenetre:Rafraichir() end
 end
@@ -466,6 +491,22 @@ local function NomAction(a)
     if a[1] == "item" then return GetItemInfo and GetItemInfo(a[2]) end
 end
 
+-- qui occupe les places de macros du personnage : celles de l'addon et les tiennes
+function ns.DirePlaces()
+    local max = MAX_CHARACTER_MACROS or 18
+    local premier = (MAX_ACCOUNT_MACROS or 120) + 1
+    local _, n = GetNumMacros()
+    local tiennes, addon = {}, 0
+    for i = premier, premier + (n or 0) - 1 do
+        local nom = GetMacroInfo(i)
+        if nom then
+            if DB().creees[nom] then addon = addon + 1 else tiennes[#tiennes + 1] = nom end
+        end
+    end
+    Print(("%d place(s) sur %d prises : %d par l'addon, %d par tes macros (%s)."):format(n or 0, max, addon, #tiennes,
+        #tiennes > 0 and table.concat(tiennes, ", ") or "aucune"))
+end
+
 local function InstallerTouches()
     if InCombatLockdown and InCombatLockdown() then Print("impossible en combat : réessayez après.") return end
     local classe = select(2, UnitClass("player"))
@@ -474,7 +515,19 @@ local function InstallerTouches()
     local T = DBT()
     T.classe = classe
     DB().touchesNon = nil
+    -- d'abord libérer les places des macros de l'addon que les touches remplacent (Félin, Ours, Colère…)
+    local liberees = {}
+    for nom in pairs(SUPPLANTEES[classe] or {}) do
+        if DB().creees[nom] then
+            local index = GetMacroIndexByName(nom)
+            if index and index > 0 then DeleteMacro(index) liberees[#liberees + 1] = nom end
+            DB().creees[nom] = nil
+        end
+    end
+    table.sort(liberees)
+    if #liberees > 0 then Print("remplacées par les touches : " .. table.concat(liberees, ", ") .. ".") end
     local lignes = {}
+    local manque = 0
     for _, t in ipairs(liste) do
         local corps = CorpsTouche(t)
         local index = GetMacroIndexByName(t.nom)
@@ -484,6 +537,7 @@ local function InstallerTouches()
             index = CreateMacro(t.nom, QUESTION, corps, true)
         end
         if not index or index == 0 then
+            manque = manque + 1
             lignes[#lignes + 1] = ("%s : plus de place de macro pour « %s »"):format(t.touche, t.nom)
         else
             DB().creees[t.nom] = true
@@ -508,8 +562,15 @@ local function InstallerTouches()
         end
     end
     for _, l in ipairs(lignes) do Print(l) end
-    Print("touches posées. /tm touches retirer remet ce qu'il y avait avant.")
+    if manque > 0 then
+        if ns.DirePlaces then ns.DirePlaces() end
+        Print(("libère %d place(s) (Échap > Macros, onglet du personnage), puis /tm touches."):format(manque))
+    else
+        Print("touches posées. /tm touches retirer remet ce qu'il y avait avant.")
+    end
 end
+
+ns.InstallerTouches = InstallerTouches
 
 local function RetirerTouches()
     if InCombatLockdown and InCombatLockdown() then Print("impossible en combat : réessayez après.") return end
@@ -654,6 +715,8 @@ SlashCmdList.TAVERNEMACROS = function(msg)
         else
             Print("tapez /tm monture puis Maj + clic sur la monture (dans un sac ou le grimoire) avant Entrée.")
         end
+    elseif cmd == "places" or cmd == "slots" then
+        ns.DirePlaces()
     elseif cmd == "touches" or cmd == "keys" then
         if reste:lower() == "retirer" or reste:lower() == "remove" then RetirerTouches() else InstallerTouches() end
     elseif cmd == "alerte" or cmd == "alert" then
