@@ -587,6 +587,42 @@ function PK:TrajetVers(versCarte)
     local t = (self.TRAJETS_VOYAGE[faction or ""] or {})[depart .. ">" .. arrivee]
     return t and L(t)
 end
+-- 1.6.21 (12/12/2026, druide : « Téléportation : Reflet-de-Lune » proposée alors qu'il n'y avait aucun sort à
+-- apprendre) : un aller par téléportation qui ne sert qu'à voir le maître de classe. La visite suit la téléportation
+-- (au plus deux étapes plus loin, rien d'autre entre les deux) ; vide de sorts, l'aller est inutile, et le retour
+-- qui suit la visite (pierre de foyer, vol) aussi tant que l'on n'est pas sur la carte du maître.
+function PK:VisiteApresSaut(index)
+    local g = self.currentGuide
+    local steps = g and g.steps
+    if not (steps and steps[index] and steps[index].teleport) then return nil end
+    for j = index + 1, math.min(index + 2, #steps) do
+        local s = steps[j]
+        if self.IsTrainerStep and self:IsTrainerStep(s) then return j, s end
+        if s.accept or s.turnin or s.complete or s.teleport or s.hearth then return nil end
+    end
+end
+
+function PK:SautInutile(index)
+    local j, visite = self:VisiteApresSaut(index)
+    if not j then return false end
+    if self:TeleportFaite(self.currentGuide.steps[index]) then return false end -- déjà parti : l'étape se valide d'elle-même
+    return self.TrainerStepDone and self:TrainerStepDone(visite) or false
+end
+
+function PK:RetourInutile(step, index)
+    if not (step.hearth or (type(step.text) == "string" and step.text:find("^Prendre le vol pour"))) then return false end
+    local g = self.currentGuide
+    local steps = g and g.steps
+    local visite = steps and steps[index - 1]
+    if not (visite and self.IsTrainerStep and self:IsTrainerStep(visite)) then return false end
+    local saut = steps[index - 2]
+    if not (saut and saut.teleport) then return false end
+    if not (self.TrainerStepDone and self:TrainerStepDone(visite)) then return false end
+    local m = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    local carteMaitre = visite.map or saut.destMap
+    return carteMaitre ~= nil and m ~= nil and m ~= carteMaitre
+end
+
 function PK:TeleportFaite(step)
     local m = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
     if step.destMap and m == step.destMap then return true end
@@ -681,8 +717,14 @@ function PK:IsStepDone(step, index)
     if not self:IsOwnStep(step) and self:IsCompanionStep(step) then
         return self:CompanionPassed(step, index)
     end
-    -- téléportation de classe (1.6.19) : faite à l'arrivée (carte notée par TaverneTrace, sinon nom du lieu)
-    if step.teleport then return self.TeleportFaite and self:TeleportFaite(step) or false end
+    -- téléportation de classe (1.6.19) : faite à l'arrivée (carte notée par TaverneTrace, sinon nom du lieu) ;
+    -- 1.6.21 : inutile quand elle ne sert qu'à aller chez le maître et qu'il n'y a rien à apprendre
+    if step.teleport then
+        if self.SautInutile and self:SautInutile(index) then return true end
+        return self.TeleportFaite and self:TeleportFaite(step) or false
+    end
+    -- retour d'un aller chez le maître qui n'a pas eu lieu (pierre de foyer ou vol juste après la visite)
+    if self.RetourInutile and self:RetourInutile(step, index) then return true end
     -- achat à l'hôtel des ventes : tous les objets achetés (ou leurs quêtes rendues) ; sinon fermer l'hôtel des ventes ou passer
     if step.achat == "hv" then return self.AchatHVFait and self:AchatHVFait(step) or false end
     -- achat propre à la classe : assez dans les sacs, rien à acheter (Trainer.lua)

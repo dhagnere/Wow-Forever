@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.10.12"
+TT.version = "1.10.13"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /trace diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -1079,6 +1079,56 @@ function TT:CancelLast()
     self:Print("Dernière étape retirée (" .. #self.rec.steps .. " restantes).")
 end
 
+-- Retirer des étapes de la séance par leur numéro (1.10.13, 12/12/2026 : téléportation vers Reflet-de-Lune, visite au
+-- maître et retour notés alors qu'il n'y avait rien à apprendre). « 102-104 », « 102 104 » ou « 102 ». Fonction pure :
+-- rend les étapes retirées, dans l'ordre, ou nil et la raison.
+function TT.PlageEtapes(arg, n)
+    local a, b = tostring(arg or ""):match("^%s*(%d+)%s*[%-à%s]+%s*(%d+)%s*$")
+    if not a then a = tostring(arg or ""):match("^%s*(%d+)%s*$"); b = a end
+    a, b = tonumber(a), tonumber(b)
+    if not a then return nil, "numéro manquant" end
+    if b < a then a, b = b, a end
+    if a < 1 or b > n then return nil, ("la séance va de 1 à %d"):format(n) end
+    return a, b
+end
+
+function TT:RetirerEtapes(arg)
+    local rec = self.rec or self.db.current
+    if not (rec and rec.steps and #rec.steps > 0) then
+        self:Print("Aucune séance en cours : rien à retirer.")
+        return
+    end
+    local a, b = TT.PlageEtapes(arg, #rec.steps)
+    if not a then
+        self:Print(("Usage : /trace retirer 102-104 (%s)."):format(tostring(b)))
+        return
+    end
+    local retirees = {}
+    for i = b, a, -1 do table.insert(retirees, 1, table.remove(rec.steps, i)) end
+    rec.retireesDernieres = { a = a, steps = retirees }
+    rebuildSeen(rec)
+    rec.updated = time()
+    self.rec = rec
+    self.db.current = rec
+    if self.RefreshButtons then self:RefreshButtons() end
+    for k, st in ipairs(retirees) do
+        self:Print(("  - %d. %s"):format(a + k - 1, stepLabel(st)))
+    end
+    self:Print(("%d étape(s) retirée(s) ; la séance compte %d étapes. /trace remettre pour les rendre."):format(#retirees, #rec.steps))
+end
+
+function TT:RemettreEtapes()
+    local rec = self.rec or self.db.current
+    local r = rec and rec.retireesDernieres
+    if not r then self:Print("Rien à remettre.") return end
+    for k, st in ipairs(r.steps) do table.insert(rec.steps, math.min(r.a + k - 1, #rec.steps + 1), st) end
+    rec.retireesDernieres = nil
+    rebuildSeen(rec)
+    self.db.current = rec
+    if self.RefreshButtons then self:RefreshButtons() end
+    self:Print(("%d étape(s) remise(s) à leur place ; la séance compte %d étapes."):format(#r.steps, #rec.steps))
+end
+
 function TT:Discard()
     self:GarderDernier(self.rec, "abandon")
     self.recording = false
@@ -1525,6 +1575,7 @@ local function helpLines()
         "/trace stop charger — arrêter, sauvegarder et ouvrir aussitôt la route dans TaverneRoutes",
         "/trace etape <texte> — ajouter une étape à ta position",
         "/trace oublis — ajoute à la séance les quêtes rendues (ou prises chez le même PNJ) pendant une pause de l'enregistrement",
+        "/trace retirer 102-104 — retire ces étapes de la séance en cours (/trace remettre les rend)",
         "/trace achat [n] — achat à l'hôtel des ventes de l'étape affichée (ou n) du guide suivi, ajouté à la séance",
         "/trace note — fenêtre pour écrire une remarque (ou /trace note <texte> ; raccourci clavier possible : Options > Raccourcis > TaverneTrace)",
         "/trace notes [mot] — relire et copier toutes les notes ; /trace notes effacer pour vider le carnet",
@@ -1592,6 +1643,10 @@ SlashCmdList.TAVERNETRACE = function(input)
         TT:ListeNotes(arg)
     elseif cmd == "annuler" or cmd == "undo" then
         TT:CancelLast()
+    elseif cmd == "retirer" or cmd == "enlever" then
+        TT:RetirerEtapes(arg)
+    elseif cmd == "remettre" then
+        TT:RemettreEtapes()
     elseif cmd == "abandonner" or cmd == "discard" then
         TT:Discard()
     elseif cmd == "liste" or cmd == "list" then
