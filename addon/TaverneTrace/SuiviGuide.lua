@@ -47,11 +47,11 @@ local function Base()
     db.rxp.guides = db.rxp.guides or {}
     if db.rxp.auto == nil then db.rxp.auto = true end
     if db.rxp.suivre == nil then db.rxp.suivre = true end
-    if not db.rxp.allege then
+    if db.rxp.allege ~= 2 then
         local ok, retires, alleges = pcall(RXPX.Alleger, db.rxp)
-        db.rxp.allege = true
+        db.rxp.allege = 2
         if ok and (retires > 0 or alleges > 0) and TT.Print then
-            TT:Print(("Sauvegarde allégée : %d guides hors faction ou hors montée de niveau retirés, %d guides réduits à l'essentiel."):format(retires, alleges))
+            TT:Print(("Sauvegarde allégée : %d guides hors faction, de donjon ou hors montée de niveau retirés, %d guides réduits à l'essentiel."):format(retires, alleges))
         end
     end
     return db.rxp
@@ -136,9 +136,16 @@ local function FactionDuGroupe(groupe)
     return m == "A" and "Alliance" or m == "H" and "Horde" or nil
 end
 
+-- 1.10.14 (13/12/2026, sauvegarde de 61 Mo) : les guides de donjon ne font pas de route de classe ; ils pesaient
+-- près de la moitié de la sauvegarde, recopiés pour chaque race et chaque classe jouées.
+function RXPX.EstDonjon(groupe)
+    local g = tostring(groupe or ""):lower()
+    return g:find("donjon", 1, true) ~= nil or g:find("dungeon", 1, true) ~= nil
+end
+
 function RXPX.Garder(groupe, faction)
     local f = FactionDuGroupe(groupe)
-    return f ~= nil and f == faction
+    return f ~= nil and f == faction and not RXPX.EstDonjon(groupe)
 end
 
 -- Allège une sauvegarde faite avant la 1.7.4 : guides hors sujet retirés, les autres réduits à l'essentiel.

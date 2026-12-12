@@ -62,6 +62,10 @@ local base = { guides = {
       lignes = { { tag = "accept", questId = 179, x = 29.9, y = 71.2, zone = 1426, text = "Prendre", textReplaced = { a = 1 }, tooltipText = "t", rawtext = "Parlez à Sten" } } } } },
   ["RestedXP Guide Forever (H)|Speedrun|Durotar@Dwarf-PALADIN"] = { faction = "Alliance", guide = { group = "RestedXP Guide Forever (H)" }, etapes = {} },
   ["RestedXP Guides Endgame|Clés|Scholomance@Dwarf-PALADIN"] = { faction = "Alliance", guide = { group = "RestedXP Guides Endgame" }, etapes = {} },
+  ["Guide de donjon Forever RestedXP (A)|Guide de donjon 20-30|Mortemines@Dwarf-PALADIN"] = { faction = "Alliance", compacte = true,
+    guide = { group = "Guide de donjon Forever RestedXP (A)" }, etapes = {} },
+  ["RXP Forever Quêtes de donjon (A)|15-30|Mortemines@Dwarf-PALADIN"] = { faction = "Alliance", compacte = true,
+    guide = { group = "RXP Forever Quêtes de donjon (A)" }, etapes = {} },
 } }
 local retires, alleges = TT.LecteurRXP.Alleger(base)
 local f = base.guides["RestedXP Guide Forever (A)|Speedrun|Dun Morogh@Dwarf-PALADIN"]
@@ -69,6 +73,6 @@ local l = f.etapes[1].lignes[1]
 local cles = {} for k in pairs(l) do cles[#cles + 1] = k end table.sort(cles)
 local n = 0 for _ in pairs(base.guides) do n = n + 1 end
 return retires .. "|" .. alleges .. "|" .. n .. "|" .. table.concat(cles, ",") .. "|" .. l.text .. "|" .. tostring(f.etapes[1].champs.optional) .. "|" .. tostring(f.etapes[1].champs.text)`);
-    expect(r).toBe("2|1|1|questId,tag,text,x,y,zone|Parlez à Sten|true|nil");
+    expect(r).toBe("4|1|1|questId,tag,text,x,y,zone|Parlez à Sten|true|nil");
   });
 });

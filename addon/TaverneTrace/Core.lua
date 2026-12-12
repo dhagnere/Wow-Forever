@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.10.13"
+TT.version = "1.10.14"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /trace diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -23,6 +23,90 @@ function TT:NoterErreur(ou, err)
     end
     if DEFAULT_CHAT_FRAME then
         DEFAULT_CHAT_FRAME:AddMessage("|cffff5555TaverneTrace - erreur|r (" .. tostring(ou) .. ") : " .. msg .. "  — /trace diag")
+    end
+end
+
+-- 1.10.14 (13/12/2026, « Vos add-ons subissent un grand nombre d'erreurs » sans savoir lequel) : relevé des erreurs Lua
+-- de tous les addons, gardé dans la sauvegarde (db.erreursJeu, 40 au plus, regroupées par message) et lu par
+-- /trace erreurs. Le gestionnaire du jeu reste appelé ensuite : rien ne change à l'affichage habituel.
+TT.ERREURS_MAX = 40
+
+-- Fonction pure : range une erreur dans la liste (la plus récente en tête), renvoie l'entrée.
+function TT.RangerErreur(liste, msg, pile, quand)
+    msg = tostring(msg or "?"):sub(1, 400)
+    for i, e in ipairs(liste) do
+        if e.msg == msg then
+            e.n, e.der = (e.n or 1) + 1, quand
+            if i > 1 then table.remove(liste, i); table.insert(liste, 1, e) end
+            return e
+        end
+    end
+    local ou = msg:match("[Aa]dd[Oo]ns[\\/]([^\\/]+)[\\/]")
+        or (type(pile) == "string" and pile:match("[Aa]dd[Oo]ns[\\/]([^\\/]+)[\\/]")) or "?"
+    local e = { msg = msg, addon = ou, n = 1, prem = quand, der = quand,
+        pile = type(pile) == "string" and pile:sub(1, 1200) or nil, version = TT.version }
+    table.insert(liste, 1, e)
+    while #liste > TT.ERREURS_MAX do table.remove(liste) end
+    return e
+end
+
+-- Fonction pure : les erreurs regroupées par addon, la plus fréquente d'abord (« Questie ×12, TaverneMacros ×2 »).
+function TT.BilanErreurs(liste, depuis)
+    local par, ordre = {}, {}
+    for _, e in ipairs(liste or {}) do
+        if not depuis or (e.der or 0) >= depuis then
+            local a = e.addon or "?"
+            if not par[a] then par[a] = 0; ordre[#ordre + 1] = a end
+            par[a] = par[a] + (e.n or 1)
+        end
+    end
+    table.sort(ordre, function(x, y) return par[x] > par[y] or (par[x] == par[y] and x < y) end)
+    local l, total = {}, 0
+    for _, a in ipairs(ordre) do l[#l + 1] = a .. " ×" .. par[a]; total = total + par[a] end
+    return total, table.concat(l, ", ")
+end
+
+TT.erreursTampon = {}
+local function ListeErreurs()
+    local db = TT.db
+    if type(db) == "table" then
+        db.erreursJeu = db.erreursJeu or {}
+        return db.erreursJeu
+    end
+    return TT.erreursTampon
+end
+
+if type(seterrorhandler) == "function" and type(geterrorhandler) == "function" then
+    local ancien = geterrorhandler()
+    local dedans = false
+    seterrorhandler(function(msg, ...)
+        if not dedans then
+            dedans = true
+            pcall(function()
+                local pile = debugstack and debugstack(3, 12, 0) or nil
+                TT.RangerErreur(ListeErreurs(), msg, pile, time and time() or 0)
+            end)
+            dedans = false
+        end
+        if ancien then return ancien(msg, ...) end
+    end)
+end
+
+function TT:ListeErreursJeu(arg)
+    local liste = ListeErreurs()
+    arg = (arg or ""):lower()
+    if arg == "effacer" or arg == "vider" or arg == "reset" then
+        if self.db then self.db.erreursJeu = {} end
+        TT.erreursTampon = {}
+        self:Print("Relevé des erreurs Lua vidé.")
+        return
+    end
+    if #liste == 0 then self:Print("Aucune erreur Lua relevée depuis le dernier effacement.") return end
+    local total, bilan = TT.BilanErreurs(liste)
+    self:Print(("%d erreur(s) Lua relevée(s) : %s. Détail ci-dessous (les plus récentes d'abord) ; /trace erreurs effacer pour vider."):format(total, bilan))
+    for i, e in ipairs(liste) do
+        if i > 8 then self:Print(("… et %d autre(s) : le détail complet est dans la sauvegarde de TaverneTrace."):format(#liste - 8)) break end
+        self:Print(("|cffff8080%s|r ×%d (%s) : %s"):format(e.addon or "?", e.n or 1, date and date("%d/%m %H:%M", e.der or 0) or "", e.msg))
     end
 end
 
@@ -1574,6 +1658,7 @@ local function helpLines()
         "/trace start | stop | toggle — démarrer, arrêter ou basculer l'enregistrement",
         "/trace stop charger — arrêter, sauvegarder et ouvrir aussitôt la route dans TaverneRoutes",
         "/trace etape <texte> — ajouter une étape à ta position",
+        "/trace erreurs — erreurs Lua de tous les addons relevées par TaverneTrace (par addon) ; /trace erreurs effacer",
         "/trace oublis — ajoute à la séance les quêtes rendues (ou prises chez le même PNJ) pendant une pause de l'enregistrement",
         "/trace retirer 102-104 — retire ces étapes de la séance en cours (/trace remettre les rend)",
         "/trace achat [n] — achat à l'hôtel des ventes de l'étape affichée (ou n) du guide suivi, ajouté à la séance",
@@ -1633,6 +1718,8 @@ SlashCmdList.TAVERNETRACE = function(input)
         TT:Toggle()
     elseif cmd == "etape" or cmd == "étape" or cmd == "step" then
         TT:ManualStep(arg)
+    elseif cmd == "erreurs" or cmd == "errors" then
+        TT:ListeErreursJeu(arg)
     elseif cmd == "oublis" or cmd == "oubli" then
         TT:RattraperOublis()
     elseif cmd == "achat" or cmd == "hv" then
@@ -2222,6 +2309,16 @@ frame:SetScript("OnEvent", TT.Protege("Core", function(self, event, arg1, arg2, 
         TaverneTraceDB = TaverneTraceDB or {}
         applyDefaults(TaverneTraceDB, DEFAULTS)
         TT.db = TaverneTraceDB
+        -- erreurs survenues avant le chargement de la sauvegarde : versées dans le relevé
+        for i = #TT.erreursTampon, 1, -1 do
+            local e = TT.erreursTampon[i]
+            local r = TT.RangerErreur(ListeErreurs(), e.msg, e.pile, e.der)
+            r.n = (r.n or 1) + (e.n or 1) - 1
+        end
+        TT.erreursTampon = {}
+        -- rappel à la connexion : seulement les erreurs survenues depuis le chargement précédent
+        TT.erreursDepuis = TT.db.chargeLe
+        TT.db.chargeLe = time and time() or 0
         TT.rec = TT.db.current
         if TT.rec and type(TT.rec.steps) ~= "table" then
             TT.rec = nil
@@ -2234,6 +2331,11 @@ frame:SetScript("OnEvent", TT.Protege("Core", function(self, event, arg1, arg2, 
     end
 
     if event == "PLAYER_LOGIN" then
+        -- erreurs Lua de la session précédente : un rappel, une fois
+        local total, bilan = TT.BilanErreurs(TT.erreursDepuis and TT.db and TT.db.erreursJeu, TT.erreursDepuis)
+        if total > 0 then
+            TT:Print(("%d erreur(s) Lua relevée(s) depuis la dernière connexion : %s. /trace erreurs pour le détail."):format(total, bilan))
+        end
         if TT.rec and #(TT.rec.steps or {}) > 0 then
             TT:Print(("Enregistrement en pause retrouvé (%d étapes) : /trace start pour reprendre, /trace stop pour l'enregistrer, /trace abandonner pour l'oublier."):format(#TT.rec.steps))
         end
