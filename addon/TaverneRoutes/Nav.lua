@@ -59,6 +59,21 @@ function PK:SPFGuiding()
     return journeyState(api) == "ok"
 end
 
+-- Shortest Path suit-il un autre guide que TaverneRoutes ? (propriétaire du trajet en cours ; la fenêtre du guide suivi
+-- s'y inscrit sous son propre nom). Un trajet manuel n'a pas de propriétaire : ce n'est pas « un autre guide ».
+local FENETRE_GUIDE = "RestedXP"
+local function proprietaire(api)
+    if type(api.Journey) ~= "function" then return nil end
+    local ok, j = pcall(api.Journey)
+    return ok and type(j) == "table" and j.owner or nil
+end
+function PK:SPFAutreGuide()
+    local api = self:SPFEnabled() and API()
+    if not api then return false end
+    local o = proprietaire(api)
+    return o ~= nil and o ~= OWNER
+end
+
 function PK:SPFStatus()
     local api = API()
     if not api then return L("Shortest Path Forever n'est pas chargé (installé ? activé dans la liste des addons ? ForeverCore aussi ?).") end
@@ -202,6 +217,15 @@ function subscribe()
     pcall(api.Subscribe, function()
         if sentKey then
             local ok, reason = pcall(api.Ended, OWNER)
+            -- 1.6.20 : remplacé par la fenêtre du guide suivi (elle reprend la main à chacune de ses étapes) : TaverneRoutes
+            -- reprend le trajet, ses décomptes étant lus dans le journal ; « /tr chemin fenetre » laisse la main à la fenêtre
+            if ok and reason == "replaced" and proprietaire(api) == FENETRE_GUIDE
+                and not (PK.db and PK.db.nav and PK.db.nav.fenetre) and PK.currentGuide and not PK.finished then
+                sentKey, sentTitle = nil, nil
+                C_Timer.After(1, function() if not InCombatLockdown() then sync(true) end end)
+                PK:UpdateArrowVisibility()
+                return
+            end
             if ok and (reason == "replaced" or reason == "cleared") then
                 -- le joueur (ou un autre addon) a pris la main : la flèche de TaverneRoutes revient
                 refusedKey, sentKey, sentTitle = sentKey, nil, nil
@@ -230,6 +254,13 @@ function PK:NavCommand(arg)
         if self.UpdateMapPins then self:UpdateMapPins() end
         if self.UpdateWorldWaypoint then self:UpdateWorldWaypoint() end
         if self.UpdateOptions then self:UpdateOptions() end
+        return
+    elseif arg == "fenetre" or arg == "fenêtre" then
+        self.db.nav.fenetre = not self.db.nav.fenetre
+        self:Print(self.db.nav.fenetre and L("Chemins : la fenêtre du guide suivi garde la main sur Shortest Path ; la flèche de TaverneRoutes s'affiche à côté.")
+            or L("Chemins : TaverneRoutes reprend la main sur Shortest Path, même quand la fenêtre du guide suivi change d'étape."))
+        if not self.db.nav.fenetre then refusedKey, refusedStep = nil, nil; sync(true) end
+        self:UpdateArrowVisibility()
         return
     elseif arg == "go" or arg == "reprendre" then refusedKey, refusedStep = nil, nil; self.db.nav.spf = true
     else self.db.nav.spf = not self:SPFEnabled() end

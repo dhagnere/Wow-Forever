@@ -101,7 +101,7 @@ function PK:UpdateWorldWaypoint()
         placed = key
     end
     if not frame then create() end
-    frame.label:SetText(t.label and tostring(t.label) or "")
+    frame.label:SetText((t.label and tostring(t.label) or "") .. (t.objectif and ("\n" .. tostring(t.objectif)) or ""))
     frame:Show()
 end
 

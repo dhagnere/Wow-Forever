@@ -365,6 +365,42 @@ local function ligneSecteur(t)
     return nom and nom ~= "" and ("\n|cff9a9a9a" .. nom .. "|r") or ""
 end
 
+-- 1.6.20 (12/12/2026, « Hache détériorée : 1/10 » sous la flèche alors que le journal disait autre chose) : l'objectif
+-- visé avec son décompte lu dans le journal à chaque mise à jour, jamais un texte gardé. Fonction pure sur la liste des
+-- objectifs ({ text, done }) : l'objectif de l'étape (obj), sinon celui que nomme le filtre, sinon le premier pas fini.
+function PK.ObjectifVise(objectifs, obj, filtre)
+    if type(objectifs) ~= "table" or #objectifs == 0 then return nil end
+    if obj and objectifs[obj] then return objectifs[obj] end
+    if type(filtre) == "string" and filtre ~= "" then
+        local f = filtre:lower():gsub("%s*:?%s*%d+%s*/%s*%d+%s*$", "")
+        for _, o in ipairs(objectifs) do
+            local t = type(o.text) == "string" and o.text:lower() or ""
+            if f ~= "" and (t:find(f, 1, true) or f:find((t:gsub("%s*:?%s*%d+%s*/%s*%d+%s*$", "")), 1, true)) then return o end
+        end
+    end
+    for _, o in ipairs(objectifs) do if not o.done then return o end end
+    return objectifs[1]
+end
+
+local function ligneObjectif(step, quetes, filtre)
+    if not (PK.GetObjectives and type(quetes) == "table") then return nil end
+    for _, q in ipairs(quetes) do
+        local o = PK.ObjectifVise(PK:GetObjectives(q), step and step.obj, filtre)
+        if o and o.text and o.text ~= "" then
+            return o.text, o.done
+        end
+    end
+end
+
+local function deuxiemeLigne(t, step, quetes)
+    local texte, fait = ligneObjectif(step, quetes, t and t.filtre)
+    if texte then
+        t.objectif = texte
+        return "\n" .. (fait and "|cff40d040" or "|cffffd100") .. texte .. "|r"
+    end
+    return ligneSecteur(t)
+end
+
 function PK:UpdateArrowTarget()
     local step = self:GetCurrentStep()
     target = nil
@@ -383,7 +419,7 @@ function PK:UpdateArrowTarget()
         local label = LF("Objectif : %s", self:GetQuestName(q))
         target = { map = map, x = x, y = y, cont = cont, wx = wx, wy = wy, label = label }
         if sec then for k, v in pairs(sec) do target[k] = v end end
-        if arrow then arrow.label:SetText("|cffffd100" .. label .. "|r" .. ligneSecteur(target)) end
+        if arrow then arrow.label:SetText("|cffffd100" .. label .. "|r" .. deuxiemeLigne(target, step, { q })) end
     elseif step and not self.finished and self.PorteDeVoyage and self.CarteDeDestination
         and self:PorteDeVoyage(self:CarteDeDestination(step, self.char and self.char.stepIndex)) then
         -- autre région : la flèche va d'abord à la porte du trajet (entrée du tram), Guide.lua
@@ -417,7 +453,8 @@ function PK:UpdateArrowTarget()
         end
         target = { map = map, x = x, y = y, cont = cont, wx = wx, wy = wy, label = title }
         if sec then for k, v in pairs(sec) do target[k] = v end end
-        if arrow then arrow.label:SetText(title .. ligneSecteur(target)) end
+        local qs = step.complete and (type(step.complete) == "table" and step.complete or { step.complete }) or nil
+        if arrow then arrow.label:SetText(title .. (qs and deuxiemeLigne(target, step, qs) or ligneSecteur(target))) end
     end
     self:UpdateArrowVisibility()
     if self.SyncTomTom then self:SyncTomTom() end
@@ -435,7 +472,27 @@ function PK:UpdateArrowVisibility()
     -- quand Shortest Path guide la cible, sa flèche remplace la nôtre ; la nôtre reste active
     -- (invisible, sans clic) pour valider l'arrivée sur les étapes « aller à »
     local tomtom = self:UseTomTom() and target ~= nil
-    local spf = (not tomtom) and ((self.SPFReplacesMarks and self:SPFReplacesMarks()) or (self.SPFGuiding and self:SPFGuiding()))
+    -- 1.6.20 : quand Shortest Path suit un autre guide (la fenêtre du guide suivi), sa flèche ne montre pas la cible de
+    -- TaverneRoutes ni ses décomptes : la nôtre revient
+    local autre = self.SPFAutreGuide and self:SPFAutreGuide()
+    local spf = (not tomtom) and ((self.SPFGuiding and self:SPFGuiding())
+        or (not autre and self.SPFReplacesMarks and self:SPFReplacesMarks()))
     arrow:SetAlpha((tomtom or spf) and 0 or 1)
     arrow:EnableMouse(not (tomtom or spf))
+end
+
+-- 1.6.20 : le décompte sous la flèche suit le journal (rafraîchi au plus toutes les 0,3 s)
+if CreateFrame and C_Timer then
+    local prevu = false
+    local fj = CreateFrame("Frame")
+    fj:RegisterEvent("QUEST_LOG_UPDATE")
+    fj:RegisterEvent("UNIT_QUEST_LOG_CHANGED")
+    fj:SetScript("OnEvent", function()
+        if prevu or not PK.db then return end
+        prevu = true
+        C_Timer.After(0.3, function()
+            prevu = false
+            if PK.UpdateArrowTarget and PK.char then pcall(PK.UpdateArrowTarget, PK) end
+        end)
+    end)
 end
