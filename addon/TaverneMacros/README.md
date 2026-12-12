@@ -373,3 +373,20 @@ Les objets sont pris du meilleur au moins bon : le premier présent dans vos sac
 | Cible | cible l'ennemi le plus proche quand vous n'avez pas d'ennemi vivant ciblé | au choix |
 | Assistance | prend la cible de l'allié survolé, sinon de votre cible | au choix |
 | Crâne | pose le crâne sur votre cible | au choix |
+
+## Touches de jeu (2.4.0)
+
+Une touche par intention, sur vos touches de jeu habituelles (druide pour l'instant) :
+
+| Touche | Macro | Rôle |
+|---|---|---|
+| E | Taper | toute la rotation, à marteler (Griffe ×3 + Déchirure, puis Griffure, Griffe ×2, Morsure féroce) |
+| A | Ouvrir | Rôder, puis Lambeau dans le dos (Ravage au niveau 32) |
+| R | Groupe | forme d'ours puis Balayage · Maj : Rugissement démoralisant |
+| F | Sauver | sortir de forme, Rétablissement puis Récupération sur soi |
+
+Les macros sont posées d'office à la première connexion, dans la case reliée à chaque touche et dans les barres des
+formes du druide ; elles suivent le niveau et les sorts appris. `/tm touches` les repose, `/tm touches retirer` remet ce
+qu'il y avait avant. Signal de vie basse : voile rouge qui pulse sous 35 % de vie (`/tm alerte 40`, `/tm alerte non`).
+Une macro ne lance qu'un sort par appui : c'est toujours vous qui jouez.
+

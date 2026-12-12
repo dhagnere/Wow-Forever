@@ -12,6 +12,9 @@
       /tm armes 1 | 2        mémorise les armes portées comme jeu 1 ou 2 (macros « Armes », « Tank/DPS », « Pêche »)
       /tm monture <lien>     monture de la macro « Monture » (Maj + clic sur l'objet ou le sort)
       /tm retirer            supprime toutes les macros créées par l'addon
+      /tm touches            pose Taper (E), Ouvrir (A), Groupe (R) et Sauver (F) sur vos touches (druide)
+      /tm touches retirer    remet ce qu'il y avait sur ces touches
+      /tm alerte <n>|non     signal de vie basse (voile rouge) sous n % de vie, 35 par défaut
 
     Chaque classe a ses macros de base (cochées d'office) et des macros au choix (Macros.lua). S'y ajoutent
     la macro raciale du personnage (cochée d'office) et des macros communes à toutes les classes (au choix :
@@ -210,6 +213,7 @@ MettreAJour = function(dire)
         end
     end
     if dire and n > 0 then Print(("%d macro(s) d'équipement mise(s) à jour."):format(n)) end
+    if ns.MajTouches then pcall(ns.MajTouches) end
 end
 
 local veille = CreateFrame and CreateFrame("Frame")
@@ -375,6 +379,241 @@ local function Ouvrir()
     if Fenetre:IsShown() then Fenetre:Hide() else Fenetre:Show() end
 end
 
+--[[----------------------------------------------------------------------------
+    Touches de jeu (2.4.0, 12/12/2026, à la demande de Jobwow) : une touche par intention, sur les touches de jeu
+    habituelles. E « Taper » (toute la rotation), A « Ouvrir » (premier coup), R « Groupe » (plusieurs monstres),
+    F « Sauver » (soin sur soi). Chaque macro suit le niveau : on prend le palier le plus haut dont tous les sorts
+    sont appris (un sort pas encore appris chez le maître bloquerait une séquence). Les macros sont posées dans la
+    case de barre reliée à la touche, et, pour le druide, dans les barres de ses formes (félin, félin camouflé, ours,
+    sélénien), qui remplacent la barre principale. Ce qui était dans ces cases est gardé et revient par
+    /tm touches retirer. Rien n'est joué à la place du joueur : une macro ne lance qu'un sort par appui.
+------------------------------------------------------------------------------]]
+ns.TOUCHES = {
+    DRUID = {
+        { touche = "E", nom = "Taper", aide = "toute la rotation, à marteler", paliers = {
+            { 1, "#showtooltip\n/startattack\n/castsequence reset=target/combat {Moonfire}, {Wrath}, {Wrath}, {Wrath}" },
+            { 20, "#showtooltip\n/startattack\n/cast !{Cat Form}\n/castsequence reset=target/combat {Claw}, {Claw}, {Claw}, {Rip}" },
+            { 24, "#showtooltip\n/startattack\n/cast !{Cat Form}\n/castsequence reset=target/combat {Rake}, {Claw}, {Claw}, {Ferocious Bite}" },
+        } },
+        { touche = "A", nom = "Ouvrir", aide = "premier coup (Rôder, puis attaque dans le dos)", paliers = {
+            { 1, "#showtooltip\n/startattack\n/cast {Moonfire}" },
+            { 18, "#showtooltip\n/startattack\n/cast {Faerie Fire}" },
+            { 20, "#showtooltip\n/cast !{Cat Form}\n/cast [nostealth] {Prowl}\n/cast [stealth] {Shred}" },
+            { 32, "#showtooltip\n/cast !{Cat Form}\n/cast [nostealth] {Prowl}\n/cast [stealth] {Ravage}" },
+        } },
+        { touche = "R", nom = "Groupe", aide = "forme d'ours, puis Balayage · Maj : Rugissement démoralisant", paliers = {
+            { 10, "#showtooltip\n/startattack\n/cast !{Bear Form}\n/cast [mod:shift] {Demoralizing Roar}; {Maul}" },
+            { 16, "#showtooltip\n/startattack\n/cast !{Bear Form}\n/cast [mod:shift] {Demoralizing Roar}; {Swipe}" },
+        } },
+        { touche = "F", nom = "Sauver", aide = "sortir de forme et se soigner", paliers = {
+            { 1, "#showtooltip\n/cancelform [form]\n/cast [@player] {Healing Touch}" },
+            { 4, "#showtooltip\n/cancelform [form]\n/castsequence [@player] reset=combat/30 {Healing Touch}, {Rejuvenation}" },
+            { 12, "#showtooltip\n/cancelform [form]\n/castsequence [@player] reset=combat/30 {Regrowth}, {Rejuvenation}" },
+        } },
+    },
+}
+
+-- Fonction pure : le palier à prendre (le plus haut dont le niveau est atteint et dont tous les sorts sont connus)
+function ns.PalierTouche(paliers, niveau, connu)
+    local choisi = paliers[1]
+    for _, p in ipairs(paliers) do
+        if p[1] <= (niveau or 1) then
+            local ok = true
+            for cle in p[2]:gmatch("{([^}]+)}") do
+                local s = ns.SORTS[cle]
+                if not (s and connu(s[1])) then ok = false break end
+            end
+            if ok then choisi = p end
+        end
+    end
+    return choisi
+end
+
+-- Fonction pure : les cases de barre d'une commande de raccourci (« ACTIONBUTTON3 », « MULTIACTIONBAR1BUTTON5 »).
+-- Barre principale : la page 1 et, pour le druide, les barres de ses formes (73-84 félin, 85-96 félin camouflé,
+-- 97-108 ours, 109-120 sélénien).
+local BARRES_MULTI = { [1] = 60, [2] = 48, [3] = 24, [4] = 36 }
+function ns.CasesDeTouche(action, classe)
+    if type(action) ~= "string" or action == "" then return nil end
+    local n = tonumber(action:match("^ACTIONBUTTON(%d+)$"))
+    if n then
+        local out = { n }
+        if classe == "DRUID" then for _, d in ipairs({ 72, 84, 96, 108 }) do out[#out + 1] = d + n end end
+        return out
+    end
+    local barre, b = action:match("^MULTIACTIONBAR(%d)BUTTON(%d+)$")
+    local base = BARRES_MULTI[tonumber(barre or 0) or 0]
+    if base then return { base + tonumber(b) } end
+    return nil
+end
+
+local function DBT()
+    local db = DB()
+    db.touches = db.touches or { sauve = {} }
+    db.touches.sauve = db.touches.sauve or {}
+    return db.touches
+end
+
+local function CorpsTouche(t)
+    local p = ns.PalierTouche(t.paliers, UnitLevel and UnitLevel("player") or 1, Connu)
+    return Corps(p[2]):sub(1, 255)
+end
+
+local function NomAction(a)
+    if not a then return nil end
+    if a[1] == "spell" then return GetSpellInfo and GetSpellInfo(a[2]) end
+    if a[1] == "macro" then return GetMacroInfo and GetMacroInfo(a[2]) end
+    if a[1] == "item" then return GetItemInfo and GetItemInfo(a[2]) end
+end
+
+local function InstallerTouches()
+    if InCombatLockdown and InCombatLockdown() then Print("impossible en combat : réessayez après.") return end
+    local classe = select(2, UnitClass("player"))
+    local liste = ns.TOUCHES[classe or ""]
+    if not liste then Print("pas encore de touches prévues pour cette classe (druide pour l'instant).") return end
+    local T = DBT()
+    T.classe = classe
+    DB().touchesNon = nil
+    local lignes = {}
+    for _, t in ipairs(liste) do
+        local corps = CorpsTouche(t)
+        local index = GetMacroIndexByName(t.nom)
+        if index and index > 0 then
+            EditMacro(index, t.nom, QUESTION, corps)
+        elseif PlacesLibres() > 0 then
+            index = CreateMacro(t.nom, QUESTION, corps, true)
+        end
+        if not index or index == 0 then
+            lignes[#lignes + 1] = ("%s : plus de place de macro pour « %s »"):format(t.touche, t.nom)
+        else
+            DB().creees[t.nom] = true
+            local cases = ns.CasesDeTouche(GetBindingAction and GetBindingAction(t.touche), classe)
+            if not cases then
+                lignes[#lignes + 1] = ("%s : la touche n'est pas reliée à une case de barre (« %s » créée, à glisser à la main)"):format(t.touche, t.nom)
+            else
+                local avant
+                for _, slot in ipairs(cases) do
+                    local ty, id, sub = GetActionInfo(slot)
+                    if not (ty == "macro" and id == index) then
+                        if T.sauve[slot] == nil then T.sauve[slot] = ty and { ty, id, sub } or false end
+                        if slot == cases[1] then avant = NomAction(ty and { ty, id }) end
+                        ClearCursor()
+                        PickupMacro(index)
+                        PlaceAction(slot)
+                        ClearCursor()
+                    end
+                end
+                lignes[#lignes + 1] = ("%s : %s (%s)%s"):format(t.touche, t.nom, t.aide, avant and (" — remplace " .. avant) or "")
+            end
+        end
+    end
+    for _, l in ipairs(lignes) do Print(l) end
+    Print("touches posées. /tm touches retirer remet ce qu'il y avait avant.")
+end
+
+local function RetirerTouches()
+    if InCombatLockdown and InCombatLockdown() then Print("impossible en combat : réessayez après.") return end
+    local T = DB().touches
+    local n = 0
+    for slot, a in pairs((T and T.sauve) or {}) do
+        ClearCursor()
+        if a == false then
+            PickupAction(slot)
+        else
+            if a[1] == "spell" and PickupSpell then PickupSpell(a[2])
+            elseif a[1] == "macro" and PickupMacro then PickupMacro(a[2])
+            elseif a[1] == "item" and PickupItem then PickupItem(a[2]) end
+            PlaceAction(slot)
+        end
+        ClearCursor()
+        n = n + 1
+    end
+    for _, liste in pairs(ns.TOUCHES) do
+        for _, t in ipairs(liste) do
+            local index = GetMacroIndexByName(t.nom)
+            if index and index > 0 and DB().creees[t.nom] then DeleteMacro(index) DB().creees[t.nom] = nil end
+        end
+    end
+    DB().touches = nil
+    DB().touchesNon = true
+    Print(("touches retirées : %d case(s) remise(s) comme avant."):format(n))
+end
+
+-- macros des touches mises à jour quand le niveau ou les sorts changent (Griffure au 24, Ravage au 32…)
+function ns.MajTouches(dire)
+    local T = DB().touches
+    local classe = select(2, UnitClass("player"))
+    local liste = T and ns.TOUCHES[classe or ""]
+    if not liste then return end
+    for _, t in ipairs(liste) do
+        local index = GetMacroIndexByName(t.nom)
+        if index and index > 0 then
+            local corps = CorpsTouche(t)
+            local actuel = GetMacroInfo and select(3, GetMacroInfo(index))
+            if corps ~= actuel then
+                EditMacro(index, t.nom, QUESTION, corps)
+                if dire ~= false then Print(("touche %s : « %s » passe au niveau supérieur."):format(t.touche, t.nom)) end
+            end
+        end
+    end
+end
+
+-- Signal de vie basse : le voile rouge du jeu pulse sous le seuil (35 % par défaut, /tm alerte <n>|non).
+local voile
+local function Alerte()
+    if voile or not CreateFrame then return end
+    voile = CreateFrame("Frame", nil, UIParent)
+    voile:SetAllPoints(UIParent)
+    voile:SetFrameStrata("BACKGROUND")
+    local tx = voile:CreateTexture(nil, "BACKGROUND")
+    tx:SetAllPoints(voile)
+    tx:SetTexture("Interface\\FullScreenTextures\\LowHealth")
+    tx:SetBlendMode("ADD")
+    tx:SetVertexColor(1, 0.1, 0.1)
+    voile:SetAlpha(0)
+    local t, verif = 0, 0
+    local bas = false
+    voile:SetScript("OnUpdate", function(_, dt)
+        verif = verif + dt
+        if verif > 0.2 then
+            verif = 0
+            local seuil = DB().alerte
+            if seuil == nil then seuil = 35 end
+            local max = UnitHealthMax("player") or 0
+            bas = seuil ~= false and max > 0 and not UnitIsDeadOrGhost("player")
+                and (UnitHealth("player") / max) * 100 < seuil
+        end
+        if bas then
+            t = t + dt
+            voile:SetAlpha(0.45 + 0.4 * math.sin(t * 6))
+        elseif voile:GetAlpha() > 0 then
+            t = 0
+            voile:SetAlpha(0)
+        end
+    end)
+end
+
+local mise = CreateFrame and CreateFrame("Frame")
+if mise then
+    mise:RegisterEvent("PLAYER_LOGIN")
+    mise:RegisterEvent("PLAYER_LEVEL_UP")
+    mise:SetScript("OnEvent", function(_, ev)
+        if ev == "PLAYER_LOGIN" then
+            pcall(Alerte)
+            -- première fois : les touches sont posées d'office pour une classe prévue (sauf après /tm touches retirer)
+            local classe = select(2, UnitClass("player"))
+            if ns.TOUCHES[classe or ""] and not DB().touches and not DB().touchesNon then
+                local function faire() if not InCombatLockdown() then pcall(InstallerTouches) end end
+                if C_Timer and C_Timer.After then C_Timer.After(5, faire) else faire() end
+            end
+        else
+            local function faire() if not InCombatLockdown() then pcall(ns.MajTouches) end end
+            if C_Timer and C_Timer.After then C_Timer.After(2, faire) else faire() end
+        end
+    end)
+end
+
+
 SLASH_TAVERNEMACROS1 = "/tm"
 SLASH_TAVERNEMACROS2 = "/taverne-macros"
 SlashCmdList.TAVERNEMACROS = function(msg)
@@ -415,6 +654,16 @@ SlashCmdList.TAVERNEMACROS = function(msg)
         else
             Print("tapez /tm monture puis Maj + clic sur la monture (dans un sac ou le grimoire) avant Entrée.")
         end
+    elseif cmd == "touches" or cmd == "keys" then
+        if reste:lower() == "retirer" or reste:lower() == "remove" then RetirerTouches() else InstallerTouches() end
+    elseif cmd == "alerte" or cmd == "alert" then
+        local r = reste:lower()
+        local n = tonumber(r)
+        if r == "non" or r == "off" then DB().alerte = false
+        elseif n and n > 0 and n < 100 then DB().alerte = n
+        else DB().alerte = nil end
+        Print(DB().alerte == false and "signal de vie basse coupé."
+            or ("signal de vie basse sous %d %% de vie."):format(DB().alerte or 35))
     elseif cmd == "nourriture" or cmd == "food" then
         DB().nourriture = (reste ~= "" and reste) or nil
         Print(DB().nourriture and ("nourriture : " .. DB().nourriture .. ". Relancez /tm installer pour mettre la macro à jour.") or "nourriture retirée de la macro.")
@@ -424,5 +673,5 @@ SlashCmdList.TAVERNEMACROS = function(msg)
 end
 
 -- API pour les tests
-_G.TaverneMacros = { Corps = Corps, CorpsDe = CorpsDe, Installer = Installer, Retirer = Retirer, Choisie = Choisie,
+_G.TaverneMacros = { InstallerTouches = InstallerTouches, RetirerTouches = RetirerTouches, Corps = Corps, CorpsDe = CorpsDe, Installer = Installer, Retirer = Retirer, Choisie = Choisie,
     Choisir = Choisir, Classe = Classe, Raciales = Raciales, MettreAJour = function(...) return MettreAJour(...) end, ns = ns }
