@@ -682,7 +682,11 @@ f:SetScript("OnEvent", TT.Protege("Journal", function(_, event, a1, a2, a3, a4)
         choix = GetNumQuestChoices and GetNumQuestChoices() or nil })
     elseif event == "QUEST_GREETING" then NoterPnj("quetes-pnj")
     elseif event == "MERCHANT_SHOW" then NoterPnj("marchand")
-    elseif event == "TRAINER_SHOW" then NoterPnj("maitre", { metier = IsTradeskillTrainer and IsTradeskillTrainer() or nil })
+    elseif event == "TRAINER_SHOW" then
+        -- 1.10.15 : apprentissage du familier du chasseur, jamais noté
+        if not (TT.DressageEnCours and TT.DressageEnCours()) then
+            NoterPnj("maitre", { metier = IsTradeskillTrainer and IsTradeskillTrainer() or nil })
+        end
     elseif event == "BANKFRAME_OPENED" then NoterPnj("banque")
     elseif event == "MAIL_SHOW" then TT:Noter("courrier")
     elseif event == "CONFIRM_BINDER" then NoterPnj("aubergiste", { lieu = a1 })

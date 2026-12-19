@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.10.14"
+TT.version = "1.10.15"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /trace diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -2103,10 +2103,80 @@ end
 TT.NoterAchatClasse = NoterAchatClasse
 if hooksecurefunc and BuyMerchantItem then hooksecurefunc("BuyMerchantItem", function(i) pcall(NoterAchatClasse, i) end) end
 
+-- 1.10.15 (19/12/2026, demande de Jobwow) : les apprentissages du familier du chasseur ne sont jamais notés.
+-- La fenêtre « Dressage des bêtes » déclenche la même fenêtre de maître que le maître de classe, sans PNJ (le nom
+-- noté était celui de la cible : « Ours des chardons », un maître de vol, le maître des druides d'Auberdine…) ;
+-- le maître des familiers, lui, a un PNJ, reconnu à son titre.
+
+-- Fonction pure : titre du PNJ et type de créature → vrai pour un maître des familiers ou une bête.
+function TT.EstDressage(titre, typeCreature)
+    local t = tostring(titre or ""):lower()
+    if t:find("famili", 1, true) or t:find("pet trainer", 1, true) or t:find("dresseu", 1, true) then return true end
+    local c = tostring(typeCreature or ""):lower()
+    return c == "b\195\170te" or c == "bete" or c == "beast"
+end
+
+local bulleTitre
+local function TitrePnj(unite)
+    local ok, texte = pcall(function()
+        if not (UnitExists and UnitExists(unite)) then return "" end
+        bulleTitre = bulleTitre or CreateFrame("GameTooltip", "TaverneTraceBulleTitre", nil, "GameTooltipTemplate")
+        bulleTitre:SetOwner(WorldFrame or UIParent, "ANCHOR_NONE")
+        bulleTitre:SetUnit(unite)
+        local ligne = _G["TaverneTraceBulleTitreTextLeft2"]
+        local t = ligne and ligne:GetText() or ""
+        bulleTitre:Hide()
+        return t
+    end)
+    return ok and tostring(texte or "") or ""
+end
+
+-- Fenêtre de maître ouverte pour le familier du chasseur (dressage des bêtes ou maître des familiers) ?
+function TT.DressageEnCours()
+    local _, classe = UnitClass("player")
+    if classe ~= "HUNTER" then return false end
+    if not (UnitExists and UnitExists("npc")) then return true end
+    return TT.EstDressage(TitrePnj("npc"), UnitCreatureType and UnitCreatureType("npc"))
+end
+
+-- Étapes d'apprentissage du familier déjà enregistrées (relevées le 19/12/2026 dans la sauvegarde : heure de
+-- l'étape), retirées une fois au chargement.
+TT.DRESSAGES_RELEVES = {
+    [1797690801] = true, [1797678845] = true, [1797681810] = true, [1797682327] = true, [1797683101] = true,
+    [1796578249] = true, [1797637952] = true, [1797691419] = true, [1797692637] = true, [1797674716] = true,
+}
+
+-- Fonction pure : vrai pour une étape d'apprentissage du familier (étape de maître, sans quête, d'un chasseur).
+function TT.EtapeDressage(st, classeRoute, releves)
+    if type(st) ~= "table" or not st.manual then return false end
+    if st.accept or st.turnin or st.complete then return false end
+    if (st.class or classeRoute) ~= "HUNTER" then return false end
+    local texte = tostring(st.text or "")
+    if texte:sub(1, 17) ~= "Ma\195\174tre de classe" then return false end
+    if releves and st.t and releves[st.t] then return true end
+    local bas = texte:lower()
+    return bas:find("familier", 1, true) ~= nil or bas:find(" pet ", 1, true) ~= nil
+end
+
+-- Fonction pure : retire d'une route ses étapes d'apprentissage du familier ; renvoie le nombre retiré.
+function TT.RetirerDressage(rec, releves)
+    if type(rec) ~= "table" or type(rec.steps) ~= "table" then return 0 end
+    local gardees, retirees = {}, {}
+    for _, st in ipairs(rec.steps) do
+        if TT.EtapeDressage(st, rec.classe, releves) then retirees[#retirees + 1] = st else gardees[#gardees + 1] = st end
+    end
+    if #retirees == 0 then return 0 end
+    rec.steps = gardees
+    rec.dressagesRetires = rec.dressagesRetires or {}
+    for _, st in ipairs(retirees) do table.insert(rec.dressagesRetires, st) end
+    return #retirees
+end
+
 -- Maître de classe : une visite par niveau
 local function NoterMaitre()
     if not (TT.recording and TT.rec) or TT.db.maitres == false then return end
     if IsTradeskillTrainer and IsTradeskillTrainer() then return end
+    if TT.DressageEnCours() then return end
     local _, classe = UnitClass("player")
     local nom = NpcName()
     local niveau = UnitLevel("player") or 1
@@ -2316,6 +2386,18 @@ frame:SetScript("OnEvent", TT.Protege("Core", function(self, event, arg1, arg2, 
             r.n = (r.n or 1) + (e.n or 1) - 1
         end
         TT.erreursTampon = {}
+        -- 1.10.15 : apprentissages du familier déjà enregistrés, retirés une fois (routes, archives, séance en cours)
+        if not TT.db.dressageRetire then
+            local n = 0
+            local function marcher(t, prof)
+                if type(t) ~= "table" or prof > 3 then return end
+                if type(t.steps) == "table" then n = n + TT.RetirerDressage(t, TT.DRESSAGES_RELEVES) return end
+                for _, v in pairs(t) do marcher(v, prof + 1) end
+            end
+            marcher(TT.db.routes, 0); marcher(TT.db.archives, 0); marcher(TT.db.current, 0)
+            TT.db.dressageRetire = true
+            TT.dressagesRetires = n
+        end
         -- rappel à la connexion : seulement les erreurs survenues depuis le chargement précédent
         TT.erreursDepuis = TT.db.chargeLe
         TT.db.chargeLe = time and time() or 0
@@ -2332,6 +2414,10 @@ frame:SetScript("OnEvent", TT.Protege("Core", function(self, event, arg1, arg2, 
 
     if event == "PLAYER_LOGIN" then
         -- erreurs Lua de la session précédente : un rappel, une fois
+        if (TT.dressagesRetires or 0) > 0 then
+            TT:Print(("%d étape(s) d'apprentissage du familier retirée(s) de tes routes de chasseur ; elles ne seront plus notées."):format(TT.dressagesRetires))
+            TT.dressagesRetires = nil
+        end
         local total, bilan = TT.BilanErreurs(TT.erreursDepuis and TT.db and TT.db.erreursJeu, TT.erreursDepuis)
         if total > 0 then
             TT:Print(("%d erreur(s) Lua relevée(s) depuis la dernière connexion : %s. /trace erreurs pour le détail."):format(total, bilan))

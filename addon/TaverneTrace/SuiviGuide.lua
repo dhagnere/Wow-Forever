@@ -442,6 +442,12 @@ function VersEtape(e)
     -- maître de classe : étape « manuelle » de TaverneRoutes, passée quand il n'y a plus rien à apprendre
     if s.trainer then
         s.trainer = nil
+        -- 1.10.15 : étape de la fenêtre qui fait apprendre une technique au familier du chasseur : jamais notée
+        local bas = table.concat(textes, " "):lower()
+        if select(2, UnitClass("player")) == "HUNTER" and not (s.accept or s.complete or s.turnin)
+            and (bas:find("familier", 1, true) or bas:find(" pet ", 1, true)) then
+            return nil
+        end
         s.manual, s.class = true, select(2, UnitClass("player"))
         s.text = "Maître de classe : " .. (s.text or "apprends tes nouveaux sorts.")
     end
