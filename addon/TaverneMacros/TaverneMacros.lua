@@ -620,6 +620,33 @@ function ns.MajTouches(dire)
 end
 
 -- Signal de vie basse : le voile rouge du jeu pulse sous le seuil (35 % par défaut, /tm alerte <n>|non).
+-- 2.4.2 (19/12/2026) : en combat, Forever rend la vie du joueur « secrète » aux addons (ni calcul ni comparaison
+-- possibles : 4 678 erreurs « attempt to perform arithmetic on a secret number value » relevées par TaverneTrace).
+-- Le calcul passe donc par pcall ; valeur illisible, le voile suit une courbe du jeu (C_CurveUtil + UnitHealthPercent,
+-- que les textures acceptent même secrètes) quand le client la fournit, sinon il reste éteint, sans erreur.
+
+-- Fonction pure : vrai sous le seuil, faux au-dessus, nil quand la vie n'est pas lisible (valeur secrète).
+function ns.EtatVoile(vie, max, seuil, mort)
+    if seuil == false or mort then return false end
+    if issecretvalue and (issecretvalue(vie) or issecretvalue(max)) then return nil end
+    local ok, bas = pcall(function() return max > 0 and (vie / max) * 100 < seuil end)
+    if not ok then return nil end
+    return bas and true or false
+end
+
+-- Courbe « part de vie → opacité » : 1 sous le seuil, 0 au-dessus ; nil si le client ne la fournit pas.
+function ns.CourbeVoile(seuil)
+    if not (C_CurveUtil and C_CurveUtil.CreateCurve and UnitHealthPercent) then return nil end
+    local ok, c = pcall(function()
+        local c = C_CurveUtil.CreateCurve()
+        if c.SetType and Enum and Enum.LuaCurveType and Enum.LuaCurveType.Step then c:SetType(Enum.LuaCurveType.Step) end
+        local s = math.max(0.01, math.min(0.99, seuil / 100))
+        c:AddPoint(0, 1); c:AddPoint(s, 1); c:AddPoint(s + 0.001, 0); c:AddPoint(1, 0)
+        return c
+    end)
+    return ok and c or nil
+end
+
 local voile
 local function Alerte()
     if voile or not CreateFrame then return end
@@ -633,16 +660,25 @@ local function Alerte()
     tx:SetVertexColor(1, 0.1, 0.1)
     voile:SetAlpha(0)
     local t, verif = 0, 0
-    local bas = false
+    local bas, courbe, seuilCourbe, parCourbe = false, nil, nil, false
     voile:SetScript("OnUpdate", function(_, dt)
         verif = verif + dt
         if verif > 0.2 then
             verif = 0
             local seuil = DB().alerte
             if seuil == nil then seuil = 35 end
-            local max = UnitHealthMax("player") or 0
-            bas = seuil ~= false and max > 0 and not UnitIsDeadOrGhost("player")
-                and (UnitHealth("player") / max) * 100 < seuil
+            local mort = UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")
+            local etat = ns.EtatVoile(UnitHealth("player"), UnitHealthMax("player") or 0, seuil, mort)
+            if etat == nil then
+                -- vie secrète (combat) : la courbe du jeu règle l'opacité de la texture, le cadre garde la pulsation
+                if seuilCourbe ~= seuil then courbe, seuilCourbe = ns.CourbeVoile(seuil), seuil end
+                local ok = courbe and pcall(function() tx:SetAlpha(UnitHealthPercent("player", false, courbe)) end)
+                parCourbe = ok and true or false
+                bas = parCourbe
+            else
+                if parCourbe then tx:SetAlpha(1); parCourbe = false end
+                bas = etat
+            end
         end
         if bas then
             t = t + dt
