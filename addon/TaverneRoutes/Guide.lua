@@ -734,90 +734,197 @@ function PK.NiveauGris(lvl)
     return lvl - 1 - math.floor(lvl / 5)
 end
 
+---------------------------------------------------------------------------
+-- Moteur « une ligne, une vérification » (1.9.0, idée tirée du fonctionnement de la fenêtre du guide suivi, réécrite) :
+-- une étape est faite d'éléments (prendre, faire, rendre, niveau, achat, voyage…). Chaque élément sait s'il est dans
+-- l'étape, s'il est fait et, s'il s'affiche, quelles lignes il donne. Ajouter un type d'étape = déclarer un élément,
+-- sans toucher à IsStepDone ni à GetStepLines. Rôle de chaque élément, dans l'ordre de la liste :
+--   « decide »    : présent, il décide seul de l'étape (expérience, téléportation, maître de classe…) ;
+--   « court »     : présent et fait, l'étape est faite d'office (retour inutile, achat inutile) ;
+--   « condition » : toutes les conditions présentes doivent être faites (prendre, faire, rendre, niveau, pierre) ;
+--   « repli »     : décide quand l'étape n'a aucune condition (aller à un point, raccourci par la mort).
+-- Migration progressive : les éléments sont encore déclarés ici ; ils passeront dans les fichiers de leur sujet.
+---------------------------------------------------------------------------
+PK.Elements = {}
+PK.ElementsParCle = {}
+
+--- Déclare un élément : { cle, role, present(step), fait(self, step, index), lignes(self, step, add) }.
+--- `avant` : clé de l'élément avant lequel l'insérer (sinon à la fin).
+function PK:Element(def, avant)
+    assert(def.cle and def.role and def.present and def.fait, "TaverneRoutes : élément incomplet")
+    if self.ElementsParCle[def.cle] then
+        for i, e in ipairs(self.Elements) do if e.cle == def.cle then table.remove(self.Elements, i) break end end
+    end
+    local pos = #self.Elements + 1
+    if avant then for i, e in ipairs(self.Elements) do if e.cle == avant then pos = i break end end end
+    table.insert(self.Elements, pos, def)
+    self.ElementsParCle[def.cle] = def
+end
+
+--- Fonction pure sur la liste : état d'une étape. Rend fait (booléen) et la clé de l'élément qui a tranché.
+function PK.EtatEtape(elements, ctx, step, index)
+    local conditions = false
+    for _, e in ipairs(elements) do
+        if e.role ~= "repli" and e.present(step, ctx) then
+            if e.role == "decide" then return e.fait(ctx, step, index) and true or false, e.cle end
+            if e.role == "court" then
+                if e.fait(ctx, step, index) then return true, e.cle end
+            elseif e.role == "condition" then
+                conditions = true
+                if not e.fait(ctx, step, index) then return false, e.cle end
+            end
+        end
+    end
+    if conditions then return true, "conditions" end
+    for _, e in ipairs(elements) do
+        if e.role == "repli" and e.present(step, ctx) then return e.fait(ctx, step, index) and true or false, e.cle end
+    end
+    return false, "aucun"
+end
+
+local function liste(x) return type(x) == "table" and x or (x and { x } or {}) end
+-- étape optionnelle : une quête jamais prise (ou abandonnée) ne bloque pas
+local function passable(self, step, q) return step.optional and not self:IsInLog(q) and not self:IsTurnedIn(q) end
+
+PK:Element({ cle = "xp", role = "decide",
+    -- étape d'expérience (TaverneTrace 1.11.0) : faite quand le joueur a atteint le niveau visé
+    present = function(step) return step.xp and true or false end,
+    fait = function(self, step) return self:NiveauJoueur() >= step.xp end,
+    lignes = function(self, step, add) add(LF("Atteindre le niveau %s", PK.NiveauTexte(step.xp)), self:NiveauJoueur() >= step.xp) end })
+PK:Element({ cle = "accompagnement", role = "decide",
+    -- étape d'un coéquipier : finie quand il l'a passée (addon), sinon avec >
+    present = function(step, self) return (not self:IsOwnStep(step) and self:IsCompanionStep(step)) and true or false end,
+    fait = function(self, step, index) return self:CompanionPassed(step, index) end })
+PK:Element({ cle = "teleport", role = "decide",
+    -- téléportation de classe (1.6.19) : faite à l'arrivée ; 1.6.21 : inutile quand elle ne mène qu'à un maître sans rien à apprendre
+    present = function(step) return step.teleport and true or false end,
+    fait = function(self, step, index)
+        if self.SautInutile and self:SautInutile(index) then return true end
+        return self.TeleportFaite and self:TeleportFaite(step) or false
+    end })
+PK:Element({ cle = "retour-inutile", role = "court",
+    -- retour d'un aller chez le maître qui n'a pas eu lieu (pierre de foyer ou vol juste après la visite)
+    present = function() return PK.RetourInutile ~= nil end,
+    fait = function(self, step, index) return self:RetourInutile(step, index) end })
+PK:Element({ cle = "achat-hv", role = "decide",
+    -- achat à l'hôtel des ventes : objets achetés ou quêtes servies rendues ; sinon fermer l'hôtel des ventes ou passer
+    present = function(step) return step.achat == "hv" end,
+    fait = function(self, step) return self.AchatHVFait and self:AchatHVFait(step) or false end })
+PK:Element({ cle = "achat", role = "court",
+    -- achat propre à la classe : assez dans les sacs, rien à acheter (Trainer.lua)
+    present = function(step) return (step.achat and PK.AchatInutile) and true or false end,
+    fait = function(self, step) return self:AchatInutile(step) end })
+PK:Element({ cle = "maitre", role = "decide",
+    -- maître de classe : déjà vu au niveau demandé sans rien de nouveau à apprendre
+    present = function(step) return step.manual and true or false end,
+    fait = function(self, step) return self.TrainerStepDone and self:TrainerStepDone(step) or false end })
+PK:Element({ cle = "accept", role = "condition",
+    present = function(step) return step.accept and true or false end,
+    fait = function(self, step)
+        for _, q in ipairs(liste(step.accept)) do if not self:IsAccepted(q) then return false end end
+        return true
+    end,
+    lignes = function(self, step, add)
+        for _, q in ipairs(liste(step.accept)) do add(LF("Prendre : %s", self:GetQuestName(q)), self:IsAccepted(q)) end
+    end })
+PK:Element({ cle = "complete", role = "condition",
+    present = function(step) return step.complete and true or false end,
+    fait = function(self, step)
+        for _, q in ipairs(liste(step.complete)) do
+            local fait = step.obj and self:IsObjectiveDone(q, step.obj) or self:IsObjectivesDone(q)
+            if not fait and not passable(self, step, q) then return false end
+        end
+        return true
+    end,
+    lignes = function(self, step, add)
+        for _, q in ipairs(liste(step.complete)) do
+            if step.obj then
+                -- étape d'un seul objectif (tuer la cible, récolter l'objet) : sa ligne du journal
+                local done = self:IsObjectiveDone(q, step.obj)
+                add(LF("Terminer : %s", self:GetQuestName(q)), done)
+                local obj = (self:GetObjectives(q) or {})[step.obj]
+                if obj then add("    " .. obj.text, obj.done or done)
+                elseif step.text then add("    " .. L(step.text), done) end
+            else
+                local done = self:IsObjectivesDone(q)
+                add(LF("Terminer : %s", self:GetQuestName(q)), done)
+                if not done then
+                    for _, obj in ipairs(self:GetObjectives(q) or {}) do add("    " .. obj.text, obj.done) end
+                end
+            end
+        end
+    end })
+PK:Element({ cle = "turnin", role = "condition",
+    present = function(step) return step.turnin and true or false end,
+    fait = function(self, step)
+        for _, q in ipairs(liste(step.turnin)) do
+            if not self:IsTurnedIn(q) and not passable(self, step, q) then return false end
+        end
+        return true
+    end,
+    lignes = function(self, step, add)
+        for _, q in ipairs(liste(step.turnin)) do add(LF("Rendre : %s", self:GetQuestName(q)), self:IsTurnedIn(q)) end
+    end })
+PK:Element({ cle = "level", role = "condition",
+    present = function(step) return step.level and true or false end,
+    fait = function(_, step) return (UnitLevel("player") or 1) >= step.level end,
+    lignes = function(_, step, add) add(LF("Atteindre le niveau %d", step.level), (UnitLevel("player") or 1) >= step.level) end })
+PK:Element({ cle = "bind", role = "condition",
+    present = function(step) return step.bind and true or false end,
+    fait = function(self, step) return self:IsBound(step) end,
+    lignes = function(self, step, add) add(L("Lier la pierre de foyer ici (parle à l'aubergiste)"), self:IsBound(step)) end })
+PK:Element({ cle = "raccourci-mort", role = "repli",
+    -- raccourci par la mort devenu inutile d'où l'on est (autre zone, autre cimetière plus près)
+    present = function(step) return (step.deathskip and PK.DeathSkipStepObsolete) and true or false end,
+    fait = function(self, step, index)
+        if self:DeathSkipStepObsolete(step) then return true end
+        return (step.at and self.char.reached[index] == true) and true or false
+    end })
+PK:Element({ cle = "aller", role = "repli",
+    -- aller à un point : fait à l'arrivée (flèche)
+    present = function(step) return step.at and true or false end,
+    fait = function(self, _, index) return self.char.reached[index] == true end })
+
+-- Ordre des lignes à l'affichage (indépendant de l'ordre des vérifications)
+PK.ORDRE_LIGNES = { "accept", "complete", "turnin", "bind", "level", "xp" }
+
 -- Renvoie true si toutes les conditions de l'étape sont remplies
 function PK:IsStepDone(step, index)
     if self.char.skipped[index] then return true end
-    -- étape d'expérience (TaverneTrace 1.11.0) : faite quand le joueur a atteint le niveau visé
-    if step.xp then return self:NiveauJoueur() >= step.xp end
-    -- accompagnement : fini quand le coéquipier (addon) a passé l'étape, sinon avec >
-    if not self:IsOwnStep(step) and self:IsCompanionStep(step) then
-        return self:CompanionPassed(step, index)
-    end
-    -- téléportation de classe (1.6.19) : faite à l'arrivée (carte notée par TaverneTrace, sinon nom du lieu) ;
-    -- 1.6.21 : inutile quand elle ne sert qu'à aller chez le maître et qu'il n'y a rien à apprendre
-    if step.teleport then
-        if self.SautInutile and self:SautInutile(index) then return true end
-        return self.TeleportFaite and self:TeleportFaite(step) or false
-    end
-    -- retour d'un aller chez le maître qui n'a pas eu lieu (pierre de foyer ou vol juste après la visite)
-    if self.RetourInutile and self:RetourInutile(step, index) then return true end
-    -- achat à l'hôtel des ventes : tous les objets achetés (ou leurs quêtes rendues) ; sinon fermer l'hôtel des ventes ou passer
-    if step.achat == "hv" then return self.AchatHVFait and self:AchatHVFait(step) or false end
-    -- achat propre à la classe : assez dans les sacs, rien à acheter (Trainer.lua)
-    if step.achat and self.AchatInutile and self:AchatInutile(step) then return true end
-    if step.manual then
-        -- maître de classe : déjà vu au niveau demandé sans rien de nouveau à apprendre
-        return self.TrainerStepDone and self:TrainerStepDone(step) or false
-    end
-    if not hasConditions(step) then
-        if step.deathskip and self.DeathSkipStepObsolete and self:DeathSkipStepObsolete(step) then return true end
-        if step.at then return self.char.reached[index] == true end
-        return false
-    end
-    -- étape optionnelle : une quête jamais prise (ou abandonnée) ne bloque pas
-    local function skippable(q) return step.optional and not self:IsInLog(q) and not self:IsTurnedIn(q) end
-    for _, q in ipairs(step.accept or {}) do if not self:IsAccepted(q) then return false end end
-    for _, q in ipairs(step.complete or {}) do
-        local fait = step.obj and self:IsObjectiveDone(q, step.obj) or self:IsObjectivesDone(q)
-        if not fait and not skippable(q) then return false end
-    end
-    for _, q in ipairs(step.turnin or {}) do
-        if not self:IsTurnedIn(q) and not skippable(q) then return false end
-    end
-    if step.level and UnitLevel("player") < step.level then return false end
-    if step.bind and not self:IsBound(step) then return false end
-    return true
+    return (PK.EtatEtape(self.Elements, self, step, index))
 end
 
 -- Pour l'affichage : chaque condition avec son état
 function PK:GetStepLines(step)
     local lines = {}
     local function add(text, done) lines[#lines + 1] = { text = text, done = done } end
-
-    for _, q in ipairs(step.accept or {}) do
-        add(LF("Prendre : %s", self:GetQuestName(q)), self:IsAccepted(q))
+    local vus = {}
+    for _, cle in ipairs(PK.ORDRE_LIGNES) do
+        local e = self.ElementsParCle[cle]
+        vus[cle] = true
+        if e and e.lignes and e.present(step, self) then e.lignes(self, step, add) end
     end
-    for _, q in ipairs(step.complete or {}) do
-        if step.obj then
-            -- étape d'un seul objectif (tuer la cible, récolter l'objet) : sa ligne du journal
-            local done = self:IsObjectiveDone(q, step.obj)
-            add(LF("Terminer : %s", self:GetQuestName(q)), done)
-            local obj = (self:GetObjectives(q) or {})[step.obj]
-            if obj then add("    " .. obj.text, obj.done or done)
-            elseif step.text then add("    " .. L(step.text), done) end
-        else
-            local done = self:IsObjectivesDone(q)
-            add(LF("Terminer : %s", self:GetQuestName(q)), done)
-            if not done then
-                for _, obj in ipairs(self:GetObjectives(q) or {}) do
-                    add("    " .. obj.text, obj.done)
-                end
-            end
-        end
-    end
-    for _, q in ipairs(step.turnin or {}) do
-        add(LF("Rendre : %s", self:GetQuestName(q)), self:IsTurnedIn(q))
-    end
-    if step.bind then
-        add(L("Lier la pierre de foyer ici (parle à l'aubergiste)"), self:IsBound(step))
-    end
-    if step.level then
-        add(LF("Atteindre le niveau %d", step.level), UnitLevel("player") >= step.level)
-    end
-    if step.xp then
-        add(LF("Atteindre le niveau %s", PK.NiveauTexte(step.xp)), self:NiveauJoueur() >= step.xp)
+    -- éléments déclarés ailleurs, avec des lignes : après les autres
+    for _, e in ipairs(self.Elements) do
+        if not vus[e.cle] and e.lignes and e.present(step, self) then e.lignes(self, step, add) end
     end
     return lines
+end
+
+--- /tr etape : chaque élément de l'étape en cours, son rôle et son état (ce qui retient l'étape)
+function PK:DireElements()
+    local step, index = self:GetCurrentStep()
+    if not step then self:Print(L("Aucune étape en cours.")) return end
+    local fait, qui = PK.EtatEtape(self.Elements, self, step, index)
+    self:Print(LF("Étape %d : %s (tranché par « %s »)%s", index, fait and L("faite") or L("pas faite"), qui,
+        self.char.skipped[index] and (" · " .. L("passée à la main")) or ""))
+    for _, e in ipairs(self.Elements) do
+        local ok, present = pcall(e.present, step, self)
+        if ok and present then
+            local ok2, f = pcall(e.fait, self, step, index)
+            self:Print(LF("  %s %s (%s)", ok2 and (f and "|cff5bed73oui|r" or "|cffff8060non|r") or "|cffff5555erreur|r", e.cle, e.role))
+        end
+    end
 end
 
 ---------------------------------------------------------------------------

@@ -2,7 +2,7 @@
 local ADDON, PK = ...
 TaverneRoutes = PK -- global, pour le debug (/dump TaverneRoutes) et les packs de guides externes
 
-PK.version = "1.8.0"
+PK.version = "1.9.0"
 PK.guides = {}
 PK.guideOrder = {}
 
@@ -462,6 +462,8 @@ SlashCmdList.TAVERNEROUTES = function(input)
         else PK.db.titresChapitre = PK.db.titresChapitre == false and nil or false end
         PK:Print(PK.db.titresChapitre == false and L("Titres de chapitre masqués (/tr titres oui pour les revoir).")
             or L("Titres de chapitre affichés au début de chaque chapitre."))
+    elseif cmd == "etape" or cmd == "étape" or cmd == "elements" or cmd == "éléments" then
+        PK:DireElements()
     elseif cmd == "fantome" or cmd == "fantôme" or cmd == "chrono" then
         local a = (arg or ""):lower()
         if a == "zero" or a == "zéro" or a == "reset" then
