@@ -1051,6 +1051,7 @@ function PK:LoadGuide(id, stepIndex, hold)
     local g = self.guides[id]
     if not g then return end
     local changed = self.char.guideId ~= id or stepIndex == 1 or stepIndex == "auto"
+    if self.char.guideId ~= id and self.currentGuide then pcall(self.BilanChrono, self, self.currentGuide) end
     self.currentGuide = g
     self.char.guideId = id
     self.char.guideRev = g.rev
@@ -1075,6 +1076,98 @@ function PK:LoadGuide(id, stepIndex, hold)
     self:Refresh(true)
     -- nouveau chapitre du guide de 1 à 60 : son titre à l'écran
     if changed and g.chapitre and self.AnnoncerChapitre then pcall(self.AnnoncerChapitre, self, g) end
+end
+
+---------------------------------------------------------------------------
+-- Course contre son fantôme (1.8.0) : le temps du joueur sur un chapitre, comparé à celui de l'enregistrement aux mêmes
+-- étapes (heures notées par TaverneTrace). Une étape compte au plus 10 minutes des deux côtés : une pause, une nuit entre
+-- deux séances ou un détour ne faussent pas la course. Le chrono ne tourne que connecté et pas absent.
+---------------------------------------------------------------------------
+PK.CHRONO_MAX_ETAPE = 600
+
+--- Fonction pure. Temps qu'a pris la route pour faire les étapes `de` à `a` (écart entre l'heure de chacune et celle de
+--- l'étape d'avant, plafonné).
+function PK.TempsRoute(steps, de, a, plafond)
+    plafond = plafond or PK.CHRONO_MAX_ETAPE
+    local total, prec = 0, nil
+    for k = 1, math.min(a or 0, #(steps or {})) do
+        local t = steps[k] and steps[k].t
+        if type(t) == "number" then
+            if prec and k >= (de or 1) then total = total + math.max(0, math.min(plafond, t - prec)) end
+            prec = t
+        end
+    end
+    return total
+end
+
+--- Fonction pure. Durée lisible : « 2 min 10 », « 45 s », « 1 h 05 ».
+function PK.DureeTexte(s)
+    s = math.floor(math.abs(s or 0) + 0.5)
+    if s < 60 then return string.format("%d s", s) end
+    if s < 3600 then
+        local m, r = math.floor(s / 60), s % 60
+        return r > 0 and string.format("%d min %02d", m, r) or string.format("%d min", m)
+    end
+    return string.format("%d h %02d", math.floor(s / 3600), math.floor((s % 3600) / 60))
+end
+
+--- Fonction pure. Texte de la course : écart entre le joueur et l'enregistrement, ou nil tant que la route n'a pas
+--- une minute d'avance à comparer.
+function PK.TexteFantome(joueur, route)
+    if type(joueur) ~= "number" or type(route) ~= "number" or route < 60 then return nil end
+    local e = joueur - route
+    if math.abs(e) < 15 then return LF("Contre ton fantôme : à égalité (%s)", PK.DureeTexte(joueur)) end
+    if e < 0 then return LF("Contre ton fantôme : %s d'avance", PK.DureeTexte(e)) end
+    return LF("Contre ton fantôme : %s de retard", PK.DureeTexte(e))
+end
+
+function PK:Chrono(g)
+    g = g or self.currentGuide
+    if not (g and self.char) then return nil end
+    self.char.chrono = self.char.chrono or {}
+    local c = self.char.chrono[g.id]
+    if not c then
+        c = { total = 0, debut = self.char.stepIndex or 1, etape = self.char.stepIndex or 1, surEtape = 0 }
+        self.char.chrono[g.id] = c
+    end
+    return c
+end
+
+function PK:TexteChrono()
+    if self.db and self.db.fantomeChrono == false then return nil end
+    local g = self.currentGuide
+    local c = g and self.char and self.char.chrono and self.char.chrono[g.id]
+    if not c then return nil end
+    local i = math.min(self.char.stepIndex or 1, #g.steps)
+    return PK.TexteFantome(c.total, PK.TempsRoute(g.steps, c.debut, i - 1))
+end
+
+-- Bilan d'un chapitre fini, à la sortie du chapitre
+function PK:BilanChrono(g)
+    local c = g and self.char and self.char.chrono and self.char.chrono[g.id]
+    if not (c and not c.bilan and (self.char.stepIndex or 0) >= #g.steps and c.total > 0) then return end
+    c.bilan = true
+    local route = PK.TempsRoute(g.steps, c.debut, #g.steps)
+    if route < 60 then return end
+    self:Print(LF("« %s » fini en %s ; ton fantôme l'avait fait en %s.", L((g.chapitre and g.chapitre.nom) or g.name or g.id),
+        PK.DureeTexte(c.total), PK.DureeTexte(route)))
+end
+
+if C_Timer and C_Timer.NewTicker and PK.OnInit then
+    PK:OnInit(function()
+        C_Timer.NewTicker(1, function()
+            if not (PK.currentGuide and PK.char) or PK.finished then return end
+            if PK.db and PK.db.fantomeChrono == false then return end
+            if UnitIsAFK and UnitIsAFK("player") then return end
+            local c = PK:Chrono()
+            if not c then return end
+            local i = PK.char.stepIndex or 1
+            if c.etape ~= i then c.etape, c.surEtape = i, 0 end
+            if c.surEtape < PK.CHRONO_MAX_ETAPE then
+                c.total, c.surEtape = c.total + 1, c.surEtape + 1
+            end
+        end)
+    end)
 end
 
 -- Ensemble des quêtes du guide (sert au filtre de l'auto-accept)

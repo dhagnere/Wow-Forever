@@ -2,7 +2,7 @@
 local ADDON, PK = ...
 TaverneRoutes = PK -- global, pour le debug (/dump TaverneRoutes) et les packs de guides externes
 
-PK.version = "1.7.0"
+PK.version = "1.8.0"
 PK.guides = {}
 PK.guideOrder = {}
 
@@ -462,6 +462,20 @@ SlashCmdList.TAVERNEROUTES = function(input)
         else PK.db.titresChapitre = PK.db.titresChapitre == false and nil or false end
         PK:Print(PK.db.titresChapitre == false and L("Titres de chapitre masqués (/tr titres oui pour les revoir).")
             or L("Titres de chapitre affichés au début de chaque chapitre."))
+    elseif cmd == "fantome" or cmd == "fantôme" or cmd == "chrono" then
+        local a = (arg or ""):lower()
+        if a == "zero" or a == "zéro" or a == "reset" then
+            local g = PK.currentGuide
+            if g and PK.char.chrono then PK.char.chrono[g.id] = nil end
+            PK:Print(L("Course contre ton fantôme : repartie de zéro sur ce chapitre."))
+        else
+            if a == "non" or a == "off" then PK.db.fantomeChrono = false
+            elseif a == "oui" or a == "on" then PK.db.fantomeChrono = nil
+            else PK.db.fantomeChrono = PK.db.fantomeChrono == false and nil or false end
+            PK:Print(PK.db.fantomeChrono == false and L("Course contre ton fantôme : masquée (/tr fantome oui pour la revoir).")
+                or L("Course contre ton fantôme : ton temps sur le chapitre comparé à celui de la route enregistrée."))
+        end
+        if PK.UpdateUI then PK:UpdateUI() end
     elseif cmd == "routes" then
         -- détection automatique : routes jouées seulement (par défaut) ou tous les guides (1.6.1)
         local a = (arg or ""):lower()

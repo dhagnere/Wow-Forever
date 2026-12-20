@@ -461,6 +461,73 @@ function S.DepuisSpots(etape)
 end
 local memo = setmetatable({}, { __mode = "k" })    -- [étape] = { t, secteur, candidats }
 
+-- ---------------------------------------------------------------------------
+-- Secteurs vidés (1.8.0, idée de la boucle de farm de la fenêtre du guide suivi, réécrite) : resté une minute dans le
+-- secteur visé sans que l'objectif avance, le joueur l'a vidé ; la flèche passe au secteur suivant le plus proche, et
+-- celui-ci revient dans la liste au bout de cinq minutes, le temps que les monstres et les objets réapparaissent. Tous
+-- vidés : le plus proche reste visé, la boucle repart.
+-- ---------------------------------------------------------------------------
+S.VIDE_DELAI = 60   -- secondes dans le secteur sans progrès
+S.VIDE_DUREE = 300  -- secondes avant d'y revenir
+S.VIDE_RAYON = 15   -- mètres du bord : dans le secteur ou presque
+local vides = setmetatable({}, { __mode = "k" })   -- [étape] = { [clé du secteur] = heure de retour }
+S.Vides = vides
+
+function S.CleSecteur(s)
+    return (s.map or 0) .. ":" .. math.floor((s.x or 0) + 0.5) .. ":" .. math.floor((s.y or 0) + 0.5)
+end
+
+--- Fonction pure. Les secteurs qui ne sont pas vidés (tous, si tous le sont).
+function S.SansVides(candidats, v, now)
+    if type(candidats) ~= "table" or type(v) ~= "table" then return candidats end
+    local out = {}
+    for _, sct in ipairs(candidats) do
+        local fin = v[S.CleSecteur(sct)]
+        if not (fin and fin > now) then out[#out + 1] = sct end
+    end
+    if #out == 0 then return candidats end
+    return out
+end
+
+--- Fonction pure. Présence dans le secteur visé : `etat` { cle, depuis, signature } (nil hors du secteur), `dedans`,
+--- `signature` (décomptes des objectifs). Rend le nouvel état et la clé du secteur vidé, s'il l'est.
+function S.SuivrePresence(etat, cle, dedans, signature, now)
+    if not (dedans and cle) then return nil, nil end
+    if not etat or etat.cle ~= cle then return { cle = cle, depuis = now, signature = signature }, nil end
+    if etat.signature ~= signature then
+        etat.signature, etat.depuis = signature, now
+        return etat, nil
+    end
+    if now - etat.depuis >= S.VIDE_DELAI then return nil, cle end
+    return etat, nil
+end
+
+local presence
+local function signatureObjectifs(quetes)
+    local t = {}
+    for _, q in ipairs(type(quetes) == "table" and quetes or {}) do
+        for _, o in ipairs(PK.GetObjectives and PK:GetObjectives(q) or {}) do t[#t + 1] = tostring(o.text) end
+    end
+    return table.concat(t, "|")
+end
+
+function S.SurveillerVides()
+    if not PK.db or PK.db.secteurs == false or PK.db.vides == false then presence = nil return end
+    local cible = PK.GetTarget and PK:GetTarget()
+    local sct, etape = cible and cible.secteur, cible and cible.etape
+    if not (sct and etape and type(cible.candidats) == "table" and #cible.candidats > 1) then presence = nil return end
+    local now = GetTime and GetTime() or 0
+    local d = S.DistanceBord(sct)
+    local vide
+    presence, vide = S.SuivrePresence(presence, S.CleSecteur(sct), d ~= nil and d <= S.VIDE_RAYON, signatureObjectifs(cible.quetes), now)
+    if not vide then return end
+    vides[etape] = vides[etape] or {}
+    vides[etape][vide] = now + S.VIDE_DUREE
+    S.Oublier()
+    PK:Print(L("Plus rien ici depuis une minute : la flèche passe au secteur suivant. Celui-ci revient dans 5 min."))
+    if PK.UpdateArrowTarget then PK:UpdateArrowTarget() end
+end
+
 --- Secteur visé pour une étape : le plus proche du joueur (celui où il se trouve, s'il est dans l'un d'eux). Au
 --- départ, le secteur où le guide place l'étape (ancre { map, x, y } en %) ; on n'en change que si un autre est
 --- nettement plus proche. Rend le secteur et les candidats, ou nil (l'étape garde son point).
@@ -497,6 +564,7 @@ end
 function S.Calculer(etape, quetes, ancre, filtre)
     local candidats = S.Reunir(etape, quetes, ancre and ancre.map, filtre)
     if not candidats then choix[etape] = nil return nil end
+    candidats = S.SansVides(candidats, vides[etape], GetTime and GetTime() or 0)
     -- premier choix : le secteur qui contient le point du guide (ou le plus proche de lui)
     if not choix[etape] and ancre and ancre.map then
         local ac, ax, ay = Monde(ancre.map, ancre.x, ancre.y)
@@ -597,6 +665,14 @@ function PK:SecteursCommand(arg)
         self:Print(L("Secteurs : coupés, la flèche vise le point du guide."))
         S.Oublier(); if self.UpdateArrowTarget then self:UpdateArrowTarget() end
         return
+    elseif arg:match("^boucle") then
+        local v = arg:match("^boucle%s+(%S+)")
+        self.db.vides = not (v == "non" or v == "off") and nil or false
+        for k in pairs(vides) do vides[k] = nil end
+        self:Print(self.db.vides == false and L("Boucle des secteurs : coupée, la flèche garde le secteur le plus proche.")
+            or L("Boucle des secteurs : un secteur vidé (une minute sans progrès) cède la place au suivant pendant 5 min."))
+        S.Oublier(); if self.UpdateArrowTarget then self:UpdateArrowTarget() end
+        return
     elseif arg == "on" or arg == "oui" then
         self.db.secteurs = nil
         self:Print(L("Secteurs : la flèche vise le secteur de l'objectif le plus proche."))
@@ -643,5 +719,11 @@ if CreateFrame and C_Timer and C_Timer.NewTicker then
             return
         end
         S.Oublier()
+    end)
+end
+
+if PK.OnInit then
+    PK:OnInit(function()
+        if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(2, function() pcall(S.SurveillerVides) end) end
     end)
 end

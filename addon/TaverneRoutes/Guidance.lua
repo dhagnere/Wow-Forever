@@ -791,7 +791,11 @@ function PK:BuildStepView(step, index)
         qitem({ done = ok, state = ok and L("Liée") or L("À faire"), name = L("Pierre de foyer liée ici"), kind = "bind" })
     end
 
-    -- 5. pied : ensuite, sur le chemin
+    -- 5. pied : course contre le fantôme (1.8.0), ensuite, sur le chemin
+    if self.TexteChrono then
+        local ok, t = pcall(self.TexteChrono, self)
+        if ok and t then v.footer[#v.footer + 1] = t end
+    end
     if step.complete then
         local nextStep = self:NextTurnIn(step.complete, index)
         if nextStep and nextStep.npc then v.footer[#v.footer + 1] = LF("Ensuite : rendre à %s", L(nextStep.npc)) end
