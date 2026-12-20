@@ -399,6 +399,7 @@ function TT:ObjectifAvance(qid, rang, o, avant)
     -- arrivée sur l'objectif : première avancée, et temps depuis la prise de la quête
     if not suivi.debut then
         suivi.debut = true
+        suivi.debutT = time and time() or nil -- heure absolue : sert à repérer un objectif fait en fond (TT.FondDepuis)
         local prise = rec.prises and rec.prises[qid]
         self:Noter("debut-objectif", { q = qid, o = rang, action = action, nom = suivi.nom,
             depuis = prise and ((time and time() or 0) - prise) or nil })
@@ -490,7 +491,360 @@ function TT:EtapeObjectif(qid, rang)
     if name then self.rec.quests[qid] = name end
     self.rec.objSteps = self.rec.objSteps or {}
     self.rec.objSteps[qid] = true
+    -- objectif commencé il y a plusieurs étapes, pendant que la route faisait d'autres quêtes : étape de fond (1.11.0)
+    step.fondDepuis = TT.FondDepuis(self.rec.steps, qid, s.debutT, time and time() or nil)
     if TT.AddStep then TT.AddStep(step) end
+end
+
+-- ---------------------------------------------------------------------------
+-- Étapes de fond (1.11.0) : un objectif qui a avancé pendant que la route faisait d'autres quêtes (ramasser des
+-- plumes en tuant les harpies d'une autre quête, finir le décompte en passant). TaverneRoutes l'affiche « En fond »
+-- dès que l'étape en cours a été jouée après son début, la flèche restant sur l'étape en cours.
+-- ---------------------------------------------------------------------------
+
+TT.FOND_MIN_ETAPES = 2          -- étapes d'autres quêtes faites entre le début et la fin de l'objectif
+TT.FOND_FENETRE = 4 * 3600      -- début cherché dans les 4 heures avant la fin (séance de jeu)
+
+-- quêtes faites ou rendues à une étape (prendre une quête au même village ne compte pas : ce n'est pas « autre chose »)
+local function QuetesDe(st)
+    local qs = {}
+    for _, champ in ipairs({ "complete", "turnin" }) do
+        local v = st[champ]
+        if type(v) == "table" then for _, q in ipairs(v) do qs[#qs + 1] = q end
+        elseif v then qs[#qs + 1] = v end
+    end
+    return qs
+end
+
+--- Fonction pure. `F` (heure absolue du début de l'objectif) si au moins TT.FOND_MIN_ETAPES étapes faites ou rendues
+--- d'autres quêtes, vues par TaverneTrace (pas la fenêtre du guide suivi), ont été faites strictement entre `F` et `T` ; sinon nil.
+function TT.FondDepuis(steps, q, F, T)
+    if type(F) ~= "number" or type(T) ~= "number" or T <= F then return nil end
+    local n = 0
+    for _, st in ipairs(steps or {}) do
+        local t = st.t
+        if type(t) == "number" and t > F and t < T and st.source ~= "rxp" then
+            local qs, autre = QuetesDe(st), false
+            for _, x in ipairs(qs) do
+                if x == q then autre = false break end
+                autre = true
+            end
+            if autre then
+                n = n + 1
+                if n >= TT.FOND_MIN_ETAPES then return F end
+            end
+        end
+    end
+    return nil
+end
+
+--- Fonction pure. Débuts des objectifs dans des journaux { { debut = heure, entrees = { … } }, … } : pour chaque
+--- quête et chaque objectif, la première avancée de chaque journal, en heure absolue, triées.
+function TT.DebutsObjectifs(journaux)
+    local idx = {}
+    for _, j in ipairs(journaux or {}) do
+        local debut = tonumber(j.debut)
+        if debut then
+            local vus = {}
+            for _, e in ipairs(j.entrees or {}) do
+                if (e.e == "debut-objectif" or e.e == "objectif") and e.q and e.o and tonumber(e.t) then
+                    local cle = e.q .. ":" .. e.o
+                    if not vus[cle] then
+                        vus[cle] = true
+                        idx[e.q] = idx[e.q] or {}
+                        idx[e.q][e.o] = idx[e.q][e.o] or {}
+                        table.insert(idx[e.q][e.o], debut + e.t)
+                    end
+                end
+            end
+        end
+    end
+    for _, parQ in pairs(idx) do for _, l in pairs(parQ) do table.sort(l) end end
+    return idx
+end
+
+--- Fonction pure. Marque `fondDepuis` sur les étapes d'objectif d'une route déjà enregistrée, d'après les débuts relevés
+--- (TT.DebutsObjectifs) : le dernier début de l'objectif dans les 4 heures avant l'étape. Rend le nombre d'étapes marquées.
+function TT.MarquerFond(steps, idx)
+    local n = 0
+    for _, st in ipairs(steps or {}) do
+        local q = type(st.complete) == "table" and st.complete[1] or st.complete
+        if q and st.obj and type(st.t) == "number" and not st.fondDepuis and st.source ~= "rxp" then
+            local l = idx[q] and idx[q][st.obj]
+            local F
+            for _, d in ipairs(l or {}) do
+                if d <= st.t and d >= st.t - TT.FOND_FENETRE then F = d end
+            end
+            st.fondDepuis = TT.FondDepuis(steps, q, F, st.t)
+            if st.fondDepuis then n = n + 1 end
+        end
+    end
+    return n
+end
+
+--- Journaux d'une séance (pas ceux des routes rassemblées, dont les heures viennent de séances différentes), route
+--- sauvegardée, archive ou séance en cours.
+function TT:JournauxSeances()
+    local out = {}
+    local function ajouter(id, j)
+        if type(j) == "table" and type(j.entrees) == "table" and not tostring(id):find("%-r%d+$") then out[#out + 1] = j end
+    end
+    for id, j in pairs(self.db.journaux or {}) do ajouter(id, j) end
+    for _, a in pairs(self.db.archives or {}) do
+        for id, j in pairs(type(a) == "table" and a.journaux or {}) do ajouter(id, j) end
+    end
+    local rec = self.db.current
+    if rec and rec.journal then out[#out + 1] = { debut = rec.startedAt, entrees = rec.journal, race = rec.race, classe = rec.classe } end
+    return out
+end
+
+-- ---------------------------------------------------------------------------
+-- Niveau précis et paliers d'expérience (1.11.0)
+-- Chaque étape garde le niveau du personnage à ce moment, avec la part de la barre d'expérience (`nv` : 12.53 pour le
+-- niveau 12 à 53 %) : TaverneRoutes compare au joueur et dit son avance ou son retard. Une suite de monstres tués sans
+-- rapport avec une quête, au même endroit, devient une étape d'expérience (`xp` : niveau à atteindre ici).
+-- ---------------------------------------------------------------------------
+
+-- Expérience de chaque niveau : table de Classic, retrouvée dans les relevés de Forever (décembre 2026, niveaux 2 à 18)
+TT.XP_NIVEAU = { 400, 900, 1400, 2100, 2800, 3600, 4500, 5400, 6500, 7600, 8800, 10100, 11400, 12900, 14400, 16000,
+    17700, 19400, 21300, 23200, 25200, 27300, 29400, 31700, 34000, 36400, 38900, 41400, 44300, 47400, 50800, 54500, 58600,
+    62800, 67100, 71600, 76100, 80800, 85700, 90700, 95800, 101000, 106300, 111800, 117500, 123200, 129100, 135100,
+    141200, 147500, 153900, 160400, 167100, 173900, 180800, 187900, 195000, 202300, 209800 }
+
+TT.FARM_MIN_MONSTRES = 8      -- monstres tués à la suite, hors quête
+TT.FARM_MIN_PART = 0.2        -- part de la barre du niveau gagnée ainsi
+TT.FARM_MIN_DUREE = 90        -- secondes
+TT.FARM_RAYON = 8             -- % de la carte autour du premier monstre
+TT.FARM_PAUSE = 150           -- secondes sans monstre : la suite s'arrête
+TT.FARM_LIEN = 20             -- secondes : un monstre qui fait avancer une quête dans ce délai n'est pas du farm
+
+local function Arrondi2(v) return math.floor(v * 100 + 0.5) / 100 end
+
+--- Niveau du personnage avec la part de la barre d'expérience : 12.53.
+function TT.NiveauPrecis()
+    local n = UnitLevel and UnitLevel("player") or 1
+    local xp = UnitXP and UnitXP("player")
+    local max = UnitXPMax and UnitXPMax("player")
+    if type(xp) == "number" and type(max) == "number" and max > 0 then
+        return math.floor((n + math.min(0.99, xp / max)) * 100) / 100
+    end
+    return n
+end
+
+--- Fonction pure. Niveaux d'un journal de séance { debut, entrees } : liste triée { { heure, nv } }, d'après les
+--- passages de niveau et l'expérience gagnée ; nil sans passage de niveau (niveau de départ inconnu).
+function TT.NiveauxJournal(j)
+    local debut, entrees = tonumber(j and j.debut), j and j.entrees
+    if not (debut and type(entrees) == "table") then return nil end
+    local i0
+    for i, e in ipairs(entrees) do if e.e == "niveau" and tonumber(e.n) then i0 = i break end end
+    if not i0 then return nil end
+    local lvl = entrees[i0].n - 1
+    local avant = 0
+    for i = 1, i0 - 1 do local e = entrees[i] if e.e == "xp" and tonumber(e.n) then avant = avant + e.n end end
+    local acc = math.max(0, (TT.XP_NIVEAU[lvl] or 0) - avant)
+    local out = {}
+    local function nv() local m = TT.XP_NIVEAU[lvl] return m and (lvl + math.min(0.99, acc / m)) or lvl end
+    for _, e in ipairs(entrees) do
+        if tonumber(e.t) then
+            if e.e == "xp" and tonumber(e.n) then
+                acc = acc + e.n
+                out[#out + 1] = { debut + e.t, Arrondi2(nv()) }
+            elseif e.e == "niveau" and tonumber(e.n) then
+                acc = math.max(0, acc - (TT.XP_NIVEAU[e.n - 1] or acc))
+                lvl = e.n
+                out[#out + 1] = { debut + e.t, Arrondi2(nv()) }
+            end
+        end
+    end
+    return out
+end
+
+--- Niveau précis à une heure, d'après une liste { { heure, nv } } (le dernier point avant l'heure).
+function TT.NiveauA(points, t)
+    local v
+    for _, p in ipairs(points or {}) do
+        if p[1] <= t then v = p[2] else break end
+    end
+    return v
+end
+
+local QUETE = { prendre = true, rendre = true, ["quete-rendre"] = true, objectif = true, vol = true, mort = true }
+
+--- Fonction pure. Suites de monstres tués hors quête dans un journal de séance (voir les seuils TT.FARM_…) :
+--- { { debut, t (heure de fin), xp, monstres, map, x, y, noms = { … }, nv } }, en heures absolues. `niveaux` : liste de
+--- TT.NiveauxJournal (facultative : sans elle, la part de barre est estimée sur le niveau `niveau`).
+function TT.Farms(j, niveaux, niveau)
+    local debut, entrees = tonumber(j and j.debut), j and j.entrees
+    if not (debut and type(entrees) == "table") then return {} end
+    -- monstres qui ont fait avancer une quête (objectif ou butin de quête) peu après leur mort
+    local lies = {}
+    for i, e in ipairs(entrees) do
+        if e.e == "xp" and e.nom and tonumber(e.t) then
+            for k = i + 1, #entrees do
+                local f = entrees[k]
+                if not tonumber(f.t) or f.t - e.t > TT.FARM_LIEN then break end
+                if (f.e == "objectif" and (f.pnjnom == e.nom or f.srcnom == e.nom))
+                    or (f.e == "butin" and f.quete and f.srcnom == e.nom) then lies[i] = true break end
+            end
+        end
+    end
+    local farms, run = {}, nil
+    local function fermer()
+        if run and run.monstres >= TT.FARM_MIN_MONSTRES and run.fin - run.debut >= TT.FARM_MIN_DUREE then
+            local lvl = niveaux and TT.NiveauA(niveaux, debut + run.debut)
+            lvl = math.floor(lvl or niveau or 1)
+            local max = TT.XP_NIVEAU[lvl]
+            if max and run.xp >= TT.FARM_MIN_PART * max then
+                local noms = {}
+                for nom, n in pairs(run.noms) do noms[#noms + 1] = { nom, n } end
+                table.sort(noms, function(a, b) return a[2] > b[2] or (a[2] == b[2] and a[1] < b[1]) end)
+                local liste = {}
+                for i = 1, math.min(3, #noms) do liste[i] = noms[i][1] end
+                local nv = niveaux and TT.NiveauA(niveaux, debut + run.fin)
+                farms[#farms + 1] = { debut = debut + run.debut, t = debut + run.fin, xp = run.xp, monstres = run.monstres,
+                    map = run.map, x = Arrondi2(run.sx / run.monstres), y = Arrondi2(run.sy / run.monstres), noms = liste, nv = nv }
+            end
+        end
+        run = nil
+    end
+    for i, e in ipairs(entrees) do
+        local t = tonumber(e.t)
+        if t then
+            if run and t - run.fin > TT.FARM_PAUSE then fermer() end
+            if QUETE[e.e] then
+                fermer()
+            elseif e.e == "xp" and e.nom and not lies[i] and tonumber(e.n) and e.m and e.x then
+                if run and (e.m ~= run.map or math.abs(e.x - run.x0) > TT.FARM_RAYON or math.abs(e.y - run.y0) > TT.FARM_RAYON) then
+                    fermer()
+                end
+                if not run then run = { debut = t, fin = t, xp = 0, monstres = 0, map = e.m, x0 = e.x, y0 = e.y, sx = 0, sy = 0, noms = {} } end
+                run.fin, run.xp, run.monstres = t, run.xp + e.n, run.monstres + 1
+                run.sx, run.sy = run.sx + e.x, run.sy + e.y
+                run.noms[e.nom] = (run.noms[e.nom] or 0) + 1
+            end
+        end
+    end
+    fermer()
+    return farms
+end
+
+--- Étape d'expérience tirée d'une suite de monstres (TT.Farms) : niveau à atteindre ici, arrondi au dixième en dessous.
+function TT.EtapeFarm(f, niveau)
+    local nv = f.nv or niveau or 1
+    local cible = math.floor(nv * 10) / 10
+    local txt = (cible == math.floor(cible)) and tostring(math.floor(cible)) or (("%.1f"):format(cible):gsub("%.", ","))
+    local qui = (f.noms and #f.noms > 0) and (" en tuant : " .. table.concat(f.noms, ", ")) or ""
+    return { xp = cible, nv = Arrondi2(nv), map = f.map, at = { f.x, f.y }, t = f.t,
+        farm = { monstres = f.monstres, gain = f.xp, noms = f.noms },
+        text = ("Monte au niveau %s ici%s (%d monstres)"):format(txt, qui, f.monstres) }
+end
+
+--- Pendant l'enregistrement : une suite de monstres finie depuis la dernière étape devient une étape d'expérience, placée
+--- avant l'étape qui arrive (appelé par addStep, et à l'arrêt).
+function TT:FarmAvant()
+    local rec = self.rec
+    if not (rec and rec.journal and rec.startedAt) then return end
+    local depuis = rec.farmVu or rec.startedAt
+    for i = #rec.steps, 1, -1 do
+        local st = rec.steps[i]
+        if st.source ~= "rxp" and type(st.t) == "number" then depuis = math.max(depuis, st.t) break end
+    end
+    local tail = {}
+    for k = #rec.journal, 1, -1 do
+        local e = rec.journal[k]
+        if not tonumber(e.t) or rec.startedAt + e.t < depuis then break end
+        table.insert(tail, 1, e)
+    end
+    if #tail == 0 then return end
+    local niveau = UnitLevel and UnitLevel("player") or 1
+    for _, f in ipairs(TT.Farms({ debut = rec.startedAt, entrees = tail }, nil, niveau)) do
+        f.nv = f.nv or TT.NiveauPrecis()
+        local st = TT.EtapeFarm(f, niveau)
+        rec.steps[#rec.steps + 1] = st
+        rec.farmVu = f.t
+        if self.db.messages ~= false then self:Print(("%d. %s"):format(#rec.steps, st.text)) end
+    end
+end
+
+--- Fonction pure. Niveau précis des étapes d'une route d'après des journaux de séance (TT.NiveauxJournal), et étapes
+--- d'expérience insérées à leur heure pour les suites de monstres (`farms`, déjà calculées). Rend nv, insérées.
+function TT.CompleterRoute(steps, seances, farms)
+    local nNv, nFarm = 0, 0
+    for _, st in ipairs(steps) do
+        if st.nv == nil and type(st.t) == "number" then
+            for _, se in ipairs(seances) do
+                if st.t >= se.debut and st.t <= se.fin + 60 then
+                    st.nv = TT.NiveauA(se.points, st.t)
+                    if st.nv then nNv = nNv + 1 end
+                    break
+                end
+            end
+        end
+    end
+    local tmin, tmax
+    for _, st in ipairs(steps) do
+        if type(st.t) == "number" and st.source ~= "rxp" then
+            tmin = math.min(tmin or st.t, st.t); tmax = math.max(tmax or st.t, st.t)
+        end
+        if st.xp then return nNv, 0 end -- déjà complétée
+    end
+    if not tmin then return nNv, 0 end
+    for _, f in ipairs(farms or {}) do
+        if f.t >= tmin and f.t <= tmax then
+            local pos = #steps + 1
+            for i, st in ipairs(steps) do
+                if type(st.t) == "number" and st.source ~= "rxp" and st.t > f.t then pos = i break end
+            end
+            table.insert(steps, pos, TT.EtapeFarm(f))
+            nFarm = nFarm + 1
+        end
+    end
+    return nNv, nFarm
+end
+
+--- Une fois : niveau précis et étapes d'expérience des routes déjà enregistrées (routes, archives).
+function TT:CompleterRoutes()
+    local parPerso = {}
+    for _, j in ipairs(self:JournauxSeances()) do
+        local pts = TT.NiveauxJournal(j)
+        local cle = tostring(j.race) .. "|" .. tostring(j.classe)
+        parPerso[cle] = parPerso[cle] or { seances = {}, farms = {} }
+        local e = j.entrees
+        local fin = (j.debut or 0) + ((e[#e] and tonumber(e[#e].t)) or 0)
+        if pts then
+            table.insert(parPerso[cle].seances, { debut = j.debut, fin = fin, points = pts })
+            for _, f in ipairs(TT.Farms(j, pts)) do table.insert(parPerso[cle].farms, f) end
+        end
+    end
+    local nNv, nFarm = 0, 0
+    local function marcher(t, prof)
+        if type(t) ~= "table" or prof > 3 then return end
+        if type(t.steps) == "table" then
+            local p = parPerso[tostring(t.race) .. "|" .. tostring(t.classe)]
+            if p then
+                local a, b = TT.CompleterRoute(t.steps, p.seances, p.farms)
+                nNv, nFarm = nNv + a, nFarm + b
+            end
+            return
+        end
+        for _, v in pairs(t) do marcher(v, prof + 1) end
+    end
+    marcher(self.db.routes, 0); marcher(self.db.archives, 0)
+    return nNv, nFarm
+end
+
+--- Une fois : étapes de fond des routes déjà enregistrées (routes, archives, séance en cours).
+function TT:MarquerFondRoutes()
+    local idx = TT.DebutsObjectifs(self:JournauxSeances())
+    local n = 0
+    local function marcher(t, prof)
+        if type(t) ~= "table" or prof > 3 then return end
+        if type(t.steps) == "table" then n = n + TT.MarquerFond(t.steps, idx) return end
+        for _, v in pairs(t) do marcher(v, prof + 1) end
+    end
+    marcher(self.db.routes, 0); marcher(self.db.archives, 0); marcher(self.db.current, 0)
+    return n
 end
 
 -- ---------------------------------------------------------------------------

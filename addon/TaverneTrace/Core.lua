@@ -5,7 +5,7 @@
 local ADDON, TT = ...
 TaverneTrace = TT
 
-TT.version = "1.10.15"
+TT.version = "1.11.0"
 
 -- Les erreurs Lua sont souvent masquées par le jeu : TaverneTrace note les siennes (sauvegarde, /trace diag) et en
 -- prévient une fois dans la discussion, pour qu'un enregistrement ne s'arrête plus en silence.
@@ -370,6 +370,13 @@ local function addStep(step)
     end
 
     pcall(NoteSousEau, step)
+    -- niveau du personnage avec la part de sa barre d'expérience (1.11.0), et monstres tués hors quête depuis la dernière
+    -- étape : une étape d'expérience avant celle-ci
+    if step.nv == nil and TT.NiveauPrecis then
+        local ok, nv = pcall(TT.NiveauPrecis)
+        if ok then step.nv = nv end
+    end
+    if step.source ~= "rxp" and not step.xp and TT.FarmAvant then pcall(TT.FarmAvant, TT) end
     rec.steps[#rec.steps + 1] = step
     rec.updated = time()
     TT.db.current = rec
@@ -1092,6 +1099,8 @@ function TT:Stop(charger)
         self:Print("Enregistrement vide (aucune quête prise, faite ou rendue) : pas de route. /trace recuperer pour le reprendre.")
         return
     end
+    -- monstres tués hors quête après la dernière étape : étape d'expérience en fin de route
+    if self.FarmAvant then pcall(self.FarmAvant, self) end
     local guide = self:BuildGuide(rec)
     -- couverture de la faction avant la nouvelle route, pour dire ensuite ce qu'elle ajoute
     local A = self.Adaptation
@@ -2398,6 +2407,18 @@ frame:SetScript("OnEvent", TT.Protege("Core", function(self, event, arg1, arg2, 
             TT.db.dressageRetire = true
             TT.dressagesRetires = n
         end
+        -- 1.11.0 : niveau précis de chaque étape et étapes d'expérience des routes déjà enregistrées, une fois
+        if not TT.db.niveauxCompletes and TT.CompleterRoutes then
+            local ok, a, b = pcall(TT.CompleterRoutes, TT)
+            TT.db.niveauxCompletes = true
+            TT.farmsAjoutes = ok and b or nil
+        end
+        -- 1.11.0 : objectifs faits en fond dans les routes déjà enregistrées, repérés une fois d'après les journaux
+        if not TT.db.fondMarque and TT.MarquerFondRoutes then
+            local ok, n = pcall(TT.MarquerFondRoutes, TT)
+            TT.db.fondMarque = true
+            TT.fondsMarques = ok and n or nil
+        end
         -- rappel à la connexion : seulement les erreurs survenues depuis le chargement précédent
         TT.erreursDepuis = TT.db.chargeLe
         TT.db.chargeLe = time and time() or 0
@@ -2417,6 +2438,14 @@ frame:SetScript("OnEvent", TT.Protege("Core", function(self, event, arg1, arg2, 
         if (TT.dressagesRetires or 0) > 0 then
             TT:Print(("%d étape(s) d'apprentissage du familier retirée(s) de tes routes de chasseur ; elles ne seront plus notées."):format(TT.dressagesRetires))
             TT.dressagesRetires = nil
+        end
+        if (TT.fondsMarques or 0) > 0 then
+            TT:Print(("%d objectif(s) faits en fond repérés dans tes routes : TaverneRoutes les affichera « En fond »."):format(TT.fondsMarques))
+            TT.fondsMarques = nil
+        end
+        if (TT.farmsAjoutes or 0) > 0 then
+            TT:Print(("%d étape(s) d'expérience ajoutée(s) à tes routes, là où tu avais tué des monstres hors quête."):format(TT.farmsAjoutes))
+            TT.farmsAjoutes = nil
         end
         local total, bilan = TT.BilanErreurs(TT.erreursDepuis and TT.db and TT.db.erreursJeu, TT.erreursDepuis)
         if total > 0 then

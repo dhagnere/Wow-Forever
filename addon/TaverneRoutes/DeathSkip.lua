@@ -77,6 +77,7 @@ local function tick()
         return
     end
     local text = PK:DeathSkipAdvice()
+    if text then PK.conseilMortVu = GetTime and GetTime() or 0 end -- une mort qui suit ce conseil est un raccourci
     local key = text and text:gsub("%d+", "#") or nil -- les distances bougent : on compare la forme du conseil
     if key ~= last then
         last = key
@@ -137,3 +138,79 @@ function PK:DeathSkipCommand(arg)
     if self.UpdateUI then self:UpdateUI() end
     if self.UpdateOptions then self:UpdateOptions() end
 end
+
+---------------------------------------------------------------------------
+-- Flèche du fantôme (1.7.0) : mort, la flèche mène au corps ; après un raccourci par la mort (étape « Meurs ici » ou
+-- conseil affiché juste avant), à l'ange, le gardien des âmes du cimetière le plus proche, pour ressusciter là.
+---------------------------------------------------------------------------
+PK.RACCOURCI_DELAI = 20 -- secondes : une mort dans ce délai après le conseil de raccourci est ce raccourci
+
+-- Fonction pure. Cible du fantôme : `corps` { map, x, y } (0-100), `anges` { { map, x, y } } (0-100), `joueur`
+-- { map, x, y } (0-100), `raccourci` : la mort était voulue. Rend { map, x, y, label, fantome = "corps"|"ange" } ou nil.
+function PK.CibleFantome(raccourci, corps, anges, joueur)
+    if raccourci and joueur and type(anges) == "table" then
+        local best, bd
+        for _, a in ipairs(anges) do
+            if a.map == joueur.map then
+                local d = (a.x - joueur.x) ^ 2 + (a.y - joueur.y) ^ 2
+                if not bd or d < bd then best, bd = a, d end
+            end
+        end
+        if best then return { map = best.map, x = best.x, y = best.y, fantome = "ange",
+            label = L("Raccourci par la mort : parle au gardien des âmes pour ressusciter ici") } end
+    end
+    if corps and corps.map and corps.x then
+        return { map = corps.map, x = corps.x, y = corps.y, fantome = "corps", label = L("Retourne à ton corps") }
+    end
+end
+
+-- Position du corps : sur la carte du joueur, sinon sur ses cartes parentes (zone, continent)
+function PK:PositionCorps()
+    if not (C_DeathInfo and C_DeathInfo.GetCorpseMapPosition and C_Map and C_Map.GetBestMapForUnit) then return nil end
+    local map = C_Map.GetBestMapForUnit("player")
+    local vus = {}
+    while map and not vus[map] do
+        vus[map] = true
+        local ok, pos = pcall(C_DeathInfo.GetCorpseMapPosition, map)
+        if ok and pos and pos.GetXY then
+            local x, y = pos:GetXY()
+            if x and (x > 0 or y > 0) then return { map = map, x = x * 100, y = y * 100 } end
+        end
+        local info = C_Map.GetMapInfo and C_Map.GetMapInfo(map)
+        map = info and info.parentMapID
+    end
+end
+
+function PK:CibleDuFantome()
+    if not (UnitIsGhost and UnitIsGhost("player")) then return nil end
+    if IsInInstance and IsInInstance() then return nil end
+    local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    local joueur
+    if map and C_Map.GetPlayerMapPosition then
+        local p = C_Map.GetPlayerMapPosition(map, "player")
+        if p then
+            local x, y = p:GetXY()
+            if x then joueur = { map = map, x = x * 100, y = y * 100 } end
+        end
+    end
+    local anges = {}
+    for _, g in ipairs(map and self.graveyards and self.graveyards[map] or {}) do
+        anges[#anges + 1] = { map = map, x = g[1] * 100, y = g[2] * 100 }
+    end
+    return PK.CibleFantome(self.mortRaccourci, self:PositionCorps(), anges, joueur)
+end
+
+PK:On("PLAYER_DEAD", function()
+    local step = PK.GetCurrentStep and PK:GetCurrentStep()
+    local recent = PK.conseilMortVu and GetTime and (GetTime() - PK.conseilMortVu) <= PK.RACCOURCI_DELAI
+    PK.mortRaccourci = (step and step.deathskip) and true or recent or false
+end)
+local function vivant()
+    if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then return end
+    PK.mortRaccourci = nil
+    if PK.UpdateArrowTarget then PK:UpdateArrowTarget() end
+end
+PK:On("PLAYER_ALIVE", vivant)
+PK:On("PLAYER_UNGHOST", vivant)
+-- libérer son esprit déclenche aussi PLAYER_ALIVE : la flèche passe alors au corps ou à l'ange
+PK:On("PLAYER_ALIVE", function() if PK.UpdateArrowTarget then PK:UpdateArrowTarget() end end)

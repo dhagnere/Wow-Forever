@@ -15,8 +15,12 @@ local KIND_COLOR = { deathskip = C.danger, accept = C.gold, turnin = C.gold, fig
 -- toujours en rouge, pour les repérer d'un coup d'œil (1.6.4)
 local A_FAIRE, FAIT, CIBLE = { 1, 0.62, 0.16 }, { 0.36, 0.93, 0.45 }, { 1, 0.3, 0.3 }
 local function hexa(c) return string.format("|cff%02x%02x%02x", c[1] * 255, c[2] * 255, c[3] * 255) end
-local ALERT_COLOR = { danger = C.danger, warn = C.warn, info = C.info, group = C.group, ok = C.success, talent = C.accent, note = C.accent }
-local ALERT_ICON = { danger = "skull", warn = "warn", info = "group", group = "group", ok = "ok", talent = "level", note = "note" }
+-- fond (1.7.0) : objectif d'une étape plus loin, fait en même temps que l'étape en cours, en orange comme une action en cours ;
+-- xp (1.7.0) : palier d'expérience de la route
+local ALERT_COLOR = { danger = C.danger, warn = C.warn, info = C.info, group = C.group, ok = C.success, talent = C.accent, note = C.accent,
+    fond = A_FAIRE, xp = C.info }
+local ALERT_ICON = { danger = "skull", warn = "warn", info = "group", group = "group", ok = "ok", talent = "level", note = "note",
+    fond = "todo", xp = "level" }
 
 -- compat : anciennes fonctions de police
 function PK:ApplyFonts()

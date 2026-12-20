@@ -207,7 +207,9 @@ local function createArrow()
         elseif dist < 150 then self.tex:SetVertexColor(1, 0.85, 0.2)
         else self.tex:SetVertexColor(1, 1, 1) end
         if dist <= (PK.db.arrivalRadius or 8) then
-            if target and target.focus then
+            if target and target.fantome then
+                -- arrivé au corps ou à l'ange : l'étape du guide n'est pas atteinte pour autant
+            elseif target and target.focus then
                 PK:Print(LF("Arrivé : %s. La flèche reprend l'étape en cours.", target.label and L(target.label) or L("destination")))
                 PK:ClearFocus()
             else
@@ -405,7 +407,15 @@ function PK:UpdateArrowTarget()
     local step = self:GetCurrentStep()
     target = nil
     local fo = self.focus
-    if fo then
+    local fantome = self.CibleDuFantome and select(2, pcall(self.CibleDuFantome, self))
+    if type(fantome) ~= "table" then fantome = nil end
+    if fantome then
+        -- mort (1.7.0) : au corps, ou à l'ange après un raccourci par la mort
+        local x, y = fantome.x / 100, fantome.y / 100
+        local cont, wx, wy = worldPos(fantome.map, x, y)
+        target = { map = fantome.map, x = x, y = y, cont = cont, wx = wx, wy = wy, label = fantome.label, fantome = fantome.fantome }
+        if arrow then arrow.label:SetText("|cffc0c0ff" .. fantome.label .. "|r") end
+    elseif fo then
         local cont, wx, wy = worldPos(fo.map, fo.x / 100, fo.y / 100)
         target = { map = fo.map, x = fo.x / 100, y = fo.y / 100, cont = cont, wx = wx, wy = wy, label = fo.label, focus = true }
         if arrow then arrow.label:SetText("|cff7fd4ff" .. (fo.label and L(fo.label) or "") .. "|r\n|cff9a9a9a" .. L("(clic droit : retour au guide)") .. "|r") end

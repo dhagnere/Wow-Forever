@@ -710,9 +710,35 @@ function PK:ConseilVoyage(suite, step)
     if trajet then return LF("Pour « %s » : %s.", nom, trajet) end
 end
 
+-- Niveau du joueur avec la part de sa barre d'expérience : 12.53 (1.7.0, comparé au `nv` des étapes de TaverneTrace)
+function PK:NiveauJoueur()
+    local n = UnitLevel and UnitLevel("player") or 1
+    local xp = UnitXP and UnitXP("player")
+    local max = UnitXPMax and UnitXPMax("player")
+    if type(xp) == "number" and type(max) == "number" and max > 0 then return n + math.min(0.99, xp / max) end
+    return n
+end
+
+-- Niveau écrit à la française : 12 ; 12,5
+function PK.NiveauTexte(v)
+    if type(v) ~= "number" then return "?" end
+    local d = math.floor(v * 10 + 0.0001) / 10
+    if d == math.floor(d) then return tostring(math.floor(d)) end
+    return (string.format("%.1f", d):gsub("%.", ","))
+end
+
+-- Niveau gris (Classic) : une quête de ce niveau ou en dessous ne rapporte presque plus rien au joueur
+function PK.NiveauGris(lvl)
+    if lvl <= 5 then return 0 end
+    if lvl <= 39 then return lvl - 5 - math.floor(lvl / 10) end
+    return lvl - 1 - math.floor(lvl / 5)
+end
+
 -- Renvoie true si toutes les conditions de l'étape sont remplies
 function PK:IsStepDone(step, index)
     if self.char.skipped[index] then return true end
+    -- étape d'expérience (TaverneTrace 1.11.0) : faite quand le joueur a atteint le niveau visé
+    if step.xp then return self:NiveauJoueur() >= step.xp end
     -- accompagnement : fini quand le coéquipier (addon) a passé l'étape, sinon avec >
     if not self:IsOwnStep(step) and self:IsCompanionStep(step) then
         return self:CompanionPassed(step, index)
@@ -787,6 +813,9 @@ function PK:GetStepLines(step)
     end
     if step.level then
         add(LF("Atteindre le niveau %d", step.level), UnitLevel("player") >= step.level)
+    end
+    if step.xp then
+        add(LF("Atteindre le niveau %s", PK.NiveauTexte(step.xp)), self:NiveauJoueur() >= step.xp)
     end
     return lines
 end
@@ -1202,6 +1231,12 @@ PK:On("QUEST_TURNED_IN", function(_, questID)
     scheduleRefresh()
 end)
 PK:On("PLAYER_LEVEL_UP", scheduleRefresh)
+-- étape d'expérience (1.7.0) : faite dès le niveau visé atteint
+PK:On("PLAYER_XP_UPDATE", function(_, unit)
+    if unit ~= "player" then return end
+    local step = PK.GetCurrentStep and PK:GetCurrentStep()
+    if step and step.xp then scheduleRefresh() end
+end)
 PK:On("HEARTHSTONE_BOUND", function()
     -- carte du lien : sert à savoir où la pierre ramène (ConseilVoyage)
     local carte = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")

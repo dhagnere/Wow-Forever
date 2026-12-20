@@ -189,6 +189,137 @@ function PK:ObjectifsVoisins(step, index, pq)
     return out
 end
 
+-- Étapes de fond (1.7.0) : un objectif que la route jouée a fait avancer pendant plusieurs autres étapes (TaverneTrace
+-- 1.11.0, `fondDepuis` : heure de sa première avancée). Dès que l'étape en cours a été jouée après ce début, l'objectif
+-- s'affiche « En fond » avec son décompte, la flèche restant sur l'étape en cours. Fonction pure : `steps`, rang de
+-- l'étape en cours, `active(step, q, obj)` (quête dans le journal, objectif pas fini). Rend { { k, q, obj } }.
+PK.FOND_PORTEE = 60 -- étapes regardées après l'étape en cours
+PK.FOND_MAX = 3
+function PK.EtapesDeFond(steps, index, active)
+    if not (type(steps) == "table" and index) then return {} end
+    -- heure de l'étape en cours, sinon de la précédente qui en a une (étape ajoutée par l'adaptation à la classe)
+    local ref
+    for i = math.min(index, #steps), 1, -1 do
+        local t = steps[i] and steps[i].t
+        if type(t) == "number" then ref = t break end
+    end
+    if not ref then return {} end
+    local out, vus = {}, {}
+    for k = index + 1, math.min(#steps, index + PK.FOND_PORTEE) do
+        local s = steps[k]
+        local q = type(s.complete) == "table" and s.complete[1] or s.complete
+        if q and s.obj and type(s.fondDepuis) == "number" and s.fondDepuis <= ref
+            and not (type(s.t) == "number" and s.t <= ref) then
+            local cle = q .. ":" .. s.obj
+            if not vus[cle] and (not active or active(s, q, s.obj, k)) then
+                vus[cle] = true
+                out[#out + 1] = { k = k, q = q, obj = s.obj }
+                if #out >= PK.FOND_MAX then break end
+            end
+        end
+    end
+    return out
+end
+
+-- Expérience qui manque entre deux niveaux précis (table de Classic, comme TaverneTrace)
+PK.XP_NIVEAU = { 400, 900, 1400, 2100, 2800, 3600, 4500, 5400, 6500, 7600, 8800, 10100, 11400, 12900, 14400, 16000,
+    17700, 19400, 21300, 23200, 25200, 27300, 29400, 31700, 34000, 36400, 38900, 41400, 44300, 47400, 50800, 54500, 58600,
+    62800, 67100, 71600, 76100, 80800, 85700, 90700, 95800, 101000, 106300, 111800, 117500, 123200, 129100, 135100,
+    141200, 147500, 153900, 160400, 167100, 173900, 180800, 187900, 195000, 202300, 209800 }
+function PK.XPManquante(de, a)
+    if type(de) ~= "number" or type(a) ~= "number" or a <= de then return 0 end
+    local total, n = 0, math.floor(de)
+    local part = de - n
+    while n < a do
+        local max = PK.XP_NIVEAU[n]
+        if not max then break end
+        local fin = math.min(1, a - n)
+        if fin > part then total = total + (fin - part) * max end
+        n, part = n + 1, 0
+    end
+    return math.floor(total + 0.5)
+end
+
+-- Niveau prévu par la route à une étape : celui noté à l'étape, sinon à la précédente qui en a un
+function PK.NiveauPrevu(steps, index)
+    for i = math.min(index or 0, #(steps or {})), 1, -1 do
+        local nv = steps[i] and steps[i].nv
+        if type(nv) == "number" then return nv end
+    end
+    return nil
+end
+
+PK.RETARD_ALERTE = 0.6 -- niveau de retard sur la route
+PK.AVANCE_ALERTE = 1.5 -- niveaux d'avance
+
+-- Fonction pure : conseil d'après l'écart entre le joueur et la route. `suite` : { nom, niveau } du chapitre conseillé
+-- quand le joueur a le niveau d'y passer. Rend le texte, ou nil.
+function PK.TexteEcart(joueur, prevu, suite)
+    if type(joueur) ~= "number" or type(prevu) ~= "number" then return nil end
+    local e = joueur - prevu
+    if e <= -PK.RETARD_ALERTE then
+        return LF("Retard sur la route : niveau %s ici quand elle a été jouée, tu es %s. Tue ce qui croise ton chemin ; une quête difficile peut attendre.",
+            PK.NiveauTexte(prevu), PK.NiveauTexte(joueur)), "warn"
+    end
+    if e >= PK.AVANCE_ALERTE then
+        local t = LF("Avance sur la route : tu es %s, elle était à %s ici. Les quêtes grises sont facultatives.",
+            PK.NiveauTexte(joueur), PK.NiveauTexte(prevu))
+        if suite then t = t .. " " .. LF("Le chapitre « %s » commence au niveau %d : /tr chapitre pour y passer.", suite.nom, suite.niveau) end
+        return t, "xp"
+    end
+end
+
+-- Chapitre conseillé au joueur en avance : le dernier de la suite du guide qui commence à son niveau ou en dessous
+function PK:ChapitreConseille()
+    local g = self.currentGuide
+    if not g then return nil end
+    local lvl = UnitLevel and UnitLevel("player") or 1
+    local choix, id, vus = nil, g.next, {}
+    while id and self.guides[id] and not vus[id] do
+        vus[id] = true
+        local n = self.guides[id]
+        if (n.minLevel or 99) > lvl then break end
+        choix = n
+        id = n.next
+    end
+    return choix
+end
+
+function PK:ConseilNiveau(step, index)
+    local g = self.currentGuide
+    if not (g and g.steps) or step.xp then return nil end
+    local prevu = PK.NiveauPrevu(g.steps, index)
+    if not prevu then return nil end
+    local joueur = self:NiveauJoueur()
+    local suite
+    if joueur - prevu >= PK.AVANCE_ALERTE then
+        local c = self:ChapitreConseille()
+        if c then suite = { nom = L((c.chapitre and c.chapitre.nom) or c.name or c.id), niveau = c.minLevel or 1, id = c.id } end
+    end
+    return PK.TexteEcart(joueur, prevu, suite)
+end
+
+function PK:PasserAuChapitre()
+    local c = self:ChapitreConseille()
+    if not c then
+        self:Print(L("Pas de chapitre suivant à ton niveau dans cette route."))
+        return
+    end
+    self.char.manualGuide = true
+    self:LoadGuide(c.id, "auto")
+    self:Print(LF("Chapitre « %s » chargé.", L((c.chapitre and c.chapitre.nom) or c.name or c.id)))
+end
+
+function PK:EtapesDeFondJoueur(index)
+    local g = self.currentGuide
+    if not (g and g.steps) then return {} end
+    return PK.EtapesDeFond(g.steps, index, function(s, q, obj, k)
+        if self.char and self.char.skipped and self.char.skipped[k] then return false end
+        if self.IsOwnStep and not self:IsOwnStep(s) then return false end
+        return self:IsInLog(q) and not self:IsObjectiveDone(q, obj)
+    end)
+end
+
 -- Quêtes à prendre plus loin dans la route dont le donneur est là, à côté du joueur (1.6.16, 08/12/2026 : « La créature
 -- marine échouée » à Sombrivage 36, 71, prévue deux étapes plus loin, au retour du sud) : à prendre tout de suite, l'étape
 -- prévue se passera d'elle-même. Rend { { q, npc, k } } (deux au plus).
@@ -332,6 +463,15 @@ function PK:BuildStepView(step, index)
         act("achat", "achat", L("Hôtel des ventes (facultatif)"))
         local t = L("Facultatif : achète ce qui te sert, puis referme l'hôtel des ventes pour passer à la suite. Rien à acheter : passe l'étape.")
         alert(icon("note", 14) .. " |cffe8c890" .. t .. "|r", "info", t)
+    elseif step.xp then
+        -- étape d'expérience (TaverneTrace 1.11.0) : monstres tués ici, hors quête, quand la route a été jouée
+        act("level", "level", LF("Monte au niveau %s ici", PK.NiveauTexte(step.xp)))
+        local noms = step.farm and step.farm.noms
+        if type(noms) == "table" and #noms > 0 then
+            local l = {}
+            for i, nom in ipairs(noms) do l[i] = L(nom) end
+            v.cible = table.concat(l, ", ")
+        end
     elseif step.level then
         act("level", "level", LF("Monter niveau %d", step.level))
     elseif step.at then
@@ -343,7 +483,7 @@ function PK:BuildStepView(step, index)
     -- 2. où (une étape « faire » sans point prend le secteur de son objectif : PositionEtape d'Arrow.lua)
     local pmap, px, py, _, cible
     if self.PositionEtape then pmap, px, py, _, cible = self:PositionEtape(step) end
-    v.cible = cible -- objet ou créature visé par une étape « faire » (affiché en rouge sur la ligne du lieu)
+    v.cible = cible or v.cible -- objet ou créature visé (étape « faire », monstres d'une étape d'expérience), en rouge sur la ligne du lieu
     if not px and step.at then pmap, px, py = step.map or (self.currentGuide and self.currentGuide.map), step.at[1], step.at[2] end
     if px then
         local map = pmap
@@ -432,12 +572,46 @@ function PK:BuildStepView(step, index)
         if #reste > 0 then t = t .. " " .. LF("Reste : %s.", table.concat(reste, ", ")) end
         alert(icon("warn", 14) .. " |cffffd100" .. t .. "|r", "warn", t)
     end
+    -- avance ou retard sur la route jouée (1.7.0) : niveau du joueur comparé à celui de l'enregistrement à cette étape
+    if self.ConseilNiveau then
+        local ok, t, genre = pcall(self.ConseilNiveau, self, step, index)
+        if ok and t then alert(icon("level", 14) .. " |cff9fd0ff" .. t .. "|r", genre or "xp", t) end
+    end
+    -- quête grise pour le joueur : facultative (prise ou rendue, elle ne rapporte presque plus rien)
+    if step.accept and not step.turnin and self.worldQuests then
+        local gris = PK.NiveauGris(UnitLevel and UnitLevel("player") or 1)
+        local noms = {}
+        for _, q in ipairs(type(step.accept) == "table" and step.accept or { step.accept }) do
+            local e = self.worldQuests[q]
+            if e and e[1] and e[1] > 0 and e[1] <= gris and not self:IsAccepted(q) then noms[#noms + 1] = self:GetQuestName(q) end
+        end
+        if #noms > 0 then
+            local t = LF("Grise pour toi : « %s ». Facultative : tu peux passer l'étape (>).", table.concat(noms, " », « "))
+            alert(icon("note", 14) .. " |cffa0a0a0" .. t .. "|r", "info", t)
+        end
+    end
+    -- objectifs faits en fond pendant cette partie de la route (1.7.0) : décompte, la flèche reste sur l'étape
+    local enFond = {}
+    if self.EtapesDeFondJoueur then
+        local ok, liste = pcall(self.EtapesDeFondJoueur, self, index)
+        for _, f in ipairs(ok and liste or {}) do
+            enFond[f.q] = true
+            local o = (self:GetObjectives(f.q) or {})[f.obj]
+            local texte = o and o.text and o.text ~= "" and o.text or self:GetQuestName(f.q)
+            local label, have, need = texte:match("^(.-)%s*:%s*(%d+)%s*/%s*(%d+)%s*$")
+            local plain = label and string.format("%s/%s %s", have, need, label) or texte
+            local t = LF("En fond : %s (« %s »), prévu à l'étape %d. Fais-le en même temps.", plain, self:GetQuestName(f.q), f.k)
+            alert(icon("todo", 14) .. " |cffffa040" .. t .. "|r", "fond", t)
+        end
+    end
     -- quêtes déjà prises plus loin dans la route, dont les cibles sont à côté : à faire dans la foulée
     if (pq or step.complete) and self.ObjectifsVoisins then
         for _, vo in ipairs(self:ObjectifsVoisins(step, index, pq)) do
-            local t = vo.cible and LF("Fais aussi « %s » au passage : ses cibles (%s) sont à côté des tiennes.", self:GetQuestName(vo.q), vo.cible)
-                or LF("Fais aussi « %s » au passage : ses cibles sont à côté des tiennes.", self:GetQuestName(vo.q))
-            alert(icon("go", 14) .. " |cff80c0ff" .. t .. "|r", "info", t)
+            if not enFond[vo.q] then
+                local t = vo.cible and LF("Fais aussi « %s » au passage : ses cibles (%s) sont à côté des tiennes.", self:GetQuestName(vo.q), vo.cible)
+                    or LF("Fais aussi « %s » au passage : ses cibles sont à côté des tiennes.", self:GetQuestName(vo.q))
+                alert(icon("go", 14) .. " |cff80c0ff" .. t .. "|r", "info", t)
+            end
         end
     end
     -- quête prévue plus loin, à prendre ici : son donneur est à côté du joueur
@@ -459,6 +633,7 @@ function PK:BuildStepView(step, index)
         for _, champ in ipairs({ "accept", "complete", "turnin" }) do
             for _, q in ipairs(type(step[champ]) == "table" and step[champ] or {}) do sauf[#sauf + 1] = q end
         end
+        for q in pairs(enFond) do sauf[#sauf + 1] = q end
         local ok, liste = pcall(self.ObjectifsAuPassage, self, index, sauf)
         for i, ap in ipairs(ok and liste or {}) do
             if i > 2 then break end
@@ -601,6 +776,15 @@ function PK:BuildStepView(step, index)
         quest(check(ok) .. (ok and C_DONE or C_TODO) .. LF("Niveau %d", step.level) .. "|r" .. (ok and "" or (C_DIM .. LF("  (tu es %d)", lvl) .. "|r")))
         qitem({ done = ok, state = ok and L("Atteint") or LF("Tu es %d", lvl), name = LF("Niveau %d", step.level), kind = "level" })
     end
+    if step.xp then
+        local nv = self:NiveauJoueur()
+        local ok = nv >= step.xp
+        local etat = ok and L("Atteint") or LF("Tu es %s", PK.NiveauTexte(nv))
+        local manque = PK.XPManquante and PK.XPManquante(nv, step.xp)
+        if not ok and manque and manque > 0 then etat = etat .. " · " .. LF("encore %d points d'expérience", manque) end
+        quest(check(ok) .. (ok and C_DONE or C_TODO) .. LF("Niveau %s", PK.NiveauTexte(step.xp)) .. "|r  " .. C_DIM .. etat .. "|r")
+        qitem({ done = ok, state = etat, name = LF("Niveau %s", PK.NiveauTexte(step.xp)), kind = "level" })
+    end
     if step.bind then
         local ok = self:IsBound(step)
         quest(check(ok) .. (ok and C_DONE or C_TODO) .. L("Pierre de foyer liée ici") .. "|r")
@@ -666,6 +850,7 @@ function PK:SummarizeStep(step)
         parts[#parts + 1] = LF("Faire %s", join(names))
     end
     if step.level then parts[#parts + 1] = LF("Niveau %d", step.level) end
+    if step.xp then parts[#parts + 1] = LF("Monter au niveau %s ici", PK.NiveauTexte(step.xp)) end
     if #parts == 0 then
         local t = step.text and L(step.text)
         if t and step.mapfix and PK.MapFixText then t = PK:MapFixText(step, t) end
@@ -681,7 +866,7 @@ function PK:StepIcon(step)
     if step.turnin then return ICON.turnin end
     if step.accept then return ICON.accept end
     if step.complete then return ICON.fight end
-    if step.level then return ICON.level end
+    if step.level or step.xp then return ICON.level end
     return ICON.go
 end
 PK.ICONS = ICON

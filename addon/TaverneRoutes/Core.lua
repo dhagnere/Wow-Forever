@@ -2,7 +2,7 @@
 local ADDON, PK = ...
 TaverneRoutes = PK -- global, pour le debug (/dump TaverneRoutes) et les packs de guides externes
 
-PK.version = "1.6.21"
+PK.version = "1.7.0"
 PK.guides = {}
 PK.guideOrder = {}
 
@@ -340,6 +340,8 @@ SlashCmdList.TAVERNEROUTES = function(input)
         PK.db.ui.shown = false; PK:UpdateUI()
     elseif cmd == "next" then
         PK:SkipStep()
+    elseif cmd == "chapitre" or cmd == "chapter" then
+        PK:PasserAuChapitre()
     elseif cmd == "prev" then
         PK:PreviousStep()
     elseif cmd == "guides" then
