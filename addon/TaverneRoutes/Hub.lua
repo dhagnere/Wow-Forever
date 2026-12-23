@@ -1051,6 +1051,19 @@ local function buildTalents(p)
         c:SetScript("OnClick", function(self) p.viewing = self.build and self.build.id; p:Refresh() end)
         p.cards[i] = c
     end
+    -- plus de trois modèles : flèches pour faire défiler les pastilles
+    p.first = nil
+    local function page(d)
+        local n = #PK:GetTalentBuilds(cls)
+        p.first = math.max(1, math.min((p.first or 1) + d, math.max(1, n - 2)))
+        p:Refresh()
+    end
+    p.prevB = S.Button(p, "<", 18, function() page(-1) end)
+    p.nextB = S.Button(p, ">", 18, function() page(1) end)
+    p.prevB:SetSize(18, 44); p.nextB:SetSize(18, 44)
+    p.prevB:SetPoint("TOPLEFT", p, "TOPLEFT", 1, -38)
+    p.nextB:SetPoint("TOPRIGHT", p, "TOPLEFT", w - 1, -38)
+    p.prevB:Hide(); p.nextB:Hide()
 
     -- arbres : [1] l'arbre de la spé en grand, [2] et [3] les deux autres en petit
     p.trees = {}
@@ -1192,8 +1205,27 @@ local function buildTalents(p)
         viewing = viewing or current
         self.viewing = viewing and viewing.id
         local lvlNow = UnitLevel("player") or 1
+        local many = #builds > 3
+        local maxFirst = math.max(1, #builds - 2)
+        if not self.first then
+            -- au premier affichage, le modèle suivi est visible
+            local idx = 1
+            for i, b in ipairs(builds) do if b == viewing then idx = i end end
+            self.first = math.max(1, math.min(idx - 2, maxFirst))
+            if idx <= 3 then self.first = 1 end
+        end
+        self.first = math.min(self.first, maxFirst)
+        local margin = many and 20 or 0
+        local cw2 = (w - 8 - 2 * margin) / 3
+        self.prevB:SetShown(many); self.nextB:SetShown(many)
+        if self.prevB.SetEnabled then self.prevB:SetEnabled(self.first > 1); self.nextB:SetEnabled(self.first < maxFirst) end
+        if self.prevB.SetAlpha then self.prevB:SetAlpha(self.first > 1 and 1 or 0.35); self.nextB:SetAlpha(self.first < maxFirst and 1 or 0.35) end
         for i, c in ipairs(self.cards) do
-            local b = builds[i]
+            local b = builds[self.first + i - 1]
+            c:SetSize(cw2, 44)
+            c:ClearAllPoints()
+            c:SetPoint("TOPLEFT", self, "TOPLEFT", 2 + margin + (i - 1) * (cw2 + 2), -38)
+            if c.sub then c.sub:SetWidth(cw2 - 20) end
             c.build = b
             if not b then c:Hide() else
                 c:Show()
