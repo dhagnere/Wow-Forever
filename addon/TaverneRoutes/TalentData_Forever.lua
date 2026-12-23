@@ -663,6 +663,15 @@ PK.talentBuilds = {
             source = "Talents de WoW Forever (fichiers du jeu de la sortie), modèle établi par TaverneRoutes",
             order = { 105335, 105335, 105335, 105335, 105335, 105333, 105333, 105333, 110871, 110871, 105329, 105329, 105329, 105329, 105329, 105325, 110873, 110873, 105330, 105327, 105327, 105323, 113631, 113631, 105324, 105321, 105321, 105321, 105321, 105321, 105320, 105332, 105332, 105332, 105332, 105332, 105706, 105706, 105706, 105706, 105706, 105703, 105703, 105703, 105632, 105632, 105637, 105637, 105705, 105705, 105331 },
         },
+        {
+            id = "paladin_shockadin_leveling", name = "Shockadin (leveling hybride)", role = "DPS / Soigneur", kind = "leveling", rec = false, split = "31/0/20",
+            summary = "Mêlée à l'arme à deux mains et Horion sacré dès le 30 : un coup de Lumière sur l'ennemi, ou un soin sur toi ou un allié. Tu montes en solo et tu soignes les donjons au passage.",
+            pros = { "Horion sacré au 30 : dégâts à distance ou soin instantané, au choix de la cible", "Illumination : tes critiques de soin te rendent du mana, et Faveur divine en garantit un quand il le faut", "Peut soigner un donjon dès le 30 sans changer de spé", "Bénédiction et Sceau d'autorité ensuite : la mêlée reste correcte jusqu'au 60" },
+            cons = { "Tue plus lentement que Vindicte entre 10 et 30 : le Sacré ne frappe pas encore", "Demande de la puissance des sorts et de la Force sur le même équipement", "Le Sceau d'autorité n'arrive qu'au 41, contre le 20 en Vindicte" },
+            tips = "Jugement en recharge (Sceau d'autorité dès le 41), Horion sacré sur l'ennemi pour finir un monstre qui fuit, ou sur toi entre deux packs pour ne pas boire. Serment de lumière sur le tank en donjon ; Vigile de Lumière au 53 renforce ton prochain Horion sur la cible.",
+            source = "Ordre « Sacré d'abord » (Horion sacré au 30) du guide Shockadin de Conquest Capped, reporté et vérifié sur les arbres de WoW Forever ; le modèle de Whiter (Mobalytics) s'importe par /tr talents importer <code>",
+            order = { 113630, 113630, 113630, 113630, 113630, 110871, 110871, 105333, 105333, 105333, 105329, 105329, 105329, 105329, 105329, 105330, 105325, 105704, 105704, 105324, 105323, 105706, 105706, 105706, 105706, 105706, 105703, 105703, 105703, 105705, 105705, 105696, 105699, 105699, 110872, 110872, 113631, 113631, 105321, 105321, 105321, 105321, 105321, 105320, 105701, 105701, 105701, 105700, 105697, 105697, 105697 },
+        },
     },
     PRIEST = {
         {
