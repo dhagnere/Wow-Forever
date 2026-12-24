@@ -115,10 +115,21 @@ local function playerClass() return select(2, UnitClass("player")) end
 -- compte pas en forme. Les lanceurs de sorts tapent aussi avec leur arme à bas niveau : petit poids de départage.
 local CASTERS = { caster_dps = true, shadow = true, warlock = true, healer = true }
 local effective = {}
+-- profil de transition « avant>après@t » : poids mêlés, t = 0 (avant) à 1 (après)
+local function blend(profile)
+    local a, b, t = profile:match("^([%w_]+)>([%w_]+)@([%d%.]+)$")
+    if not a then return nil end
+    t = math.max(0, math.min(1, tonumber(t) or 0))
+    local wa, wb, out = W[a] or {}, W[b] or {}, {}
+    for k, v in pairs(wa) do out[k] = (1 - t) * v end
+    for k, v in pairs(wb) do out[k] = (out[k] or 0) + t * v end
+    return out, b
+end
 local function weights(profile)
-    local base = W[profile] or {}
     local key = profile .. (PK.flavor and ":f" or ":c")
     if effective[key] then return effective[key] end
+    local base, cible = blend(profile)
+    if base then profile = cible else base = W[profile] or {} end
     local w = {}
     for k, v in pairs(base) do w[k] = v end
     if profile == "feral" and PK.flavor then w.DPS = 14 * (base.AP or 0.9) end
@@ -129,12 +140,36 @@ end
 PK.GearWeightsFor = weights
 local function level() return UnitLevel and UnitLevel("player") or 1 end
 
-function PK:GearProfile()
-    local build = self.GetTalentBuild and self:GetTalentBuild()
-    if build and build.id then
-        local tree = build.id:match("^[a-z]+_([a-z]+)")
-        if tree and PROFILE_BY_TREE[tree] then return PROFILE_BY_TREE[tree], build end
+-- Profil d'un modèle de talents à un niveau donné. Un modèle peut changer de poids en route (`gear`, `gearAvant`,
+-- `gearBascule` dans TalentData) : le Shockadin joue en Vindicte tant qu'il n'a pas Horion sacré. Le niveau de bascule
+-- est celui où le modèle place ce talent (le n-ième point au niveau 9 + n) ; les trois niveaux d'avant mêlent les deux
+-- jeux de poids, pour qu'une récompense prise à 28 ou 29 serve encore après 30.
+local TRANSITION = 3
+function PK:GearBascule(build)
+    if not (build and build.gearBascule and build.order) then return nil end
+    for i, id in ipairs(build.order) do if id == build.gearBascule then return 9 + i end end
+    return nil
+end
+function PK:ProfileOfBuild(build, lvl)
+    if not (build and build.id) then return nil end
+    local tree = build.id:match("^[a-z]+_([a-z]+)")
+    local base = build.gear or (tree and PROFILE_BY_TREE[tree])
+    if not base then return nil end
+    local bascule = build.gearAvant and self:GearBascule(build)
+    if not bascule then return base end
+    lvl = lvl or level()
+    if lvl >= bascule then return base, bascule, "apres" end
+    if lvl > bascule - TRANSITION then
+        local t = (lvl - (bascule - TRANSITION)) / TRANSITION
+        return string.format("%s>%s@%.2f", build.gearAvant, base, t), bascule, "transition"
     end
+    return build.gearAvant, bascule, "avant"
+end
+
+function PK:GearProfile(atLevel)
+    local build = self.GetTalentBuild and self:GetTalentBuild()
+    local prof = self:ProfileOfBuild(build, atLevel)
+    if prof then return prof, build end
     local cls = playerClass()
     -- sinon : arbre où il y a le plus de points
     if GetTalentTabInfo and TREE_PROFILE[cls] then
@@ -149,9 +184,15 @@ function PK:GearProfile()
     return CLASS_DEFAULT[cls] or "melee_str"
 end
 
-function PK:GearProfileName()
-    local p, build = self:GearProfile()
-    if build and build.name then return L(build.name) end
+function PK:GearProfileName(atLevel)
+    local p, build = self:GearProfile(atLevel)
+    if build and build.name then
+        local _, bascule, phase = self:ProfileOfBuild(build, atLevel)
+        local avant = build.gearAvant and L(PROFILE_NAME[build.gearAvant] or build.gearAvant)
+        if phase == "avant" then return LF("%s, en %s jusqu'au niveau %d", L(build.name), avant, bascule) end
+        if phase == "transition" then return LF("%s, passage de %s au niveau %d", L(build.name), avant, bascule) end
+        return L(build.name)
+    end
     return L(PROFILE_NAME[p] or p)
 end
 
@@ -167,9 +208,7 @@ local _ = function() return L("DPS de l'arme"), L("DPS à distance"), L("Toucher
     L("Blocage"), L("Puissance d'attaque à distance"), L("Force"), L("Endurance"), L("Intelligence"), L("Esprit"),
     L("Puissance des sorts"), L("Soins"), L("Puissance d'attaque"), L("Défense"), L("Armure") end
 function PK:StatPriorityText(build)
-    local prof = self:GearProfile()
-    local tree = build and build.id and build.id:match("^[a-z]+_([a-z]+)")
-    if tree and PROFILE_BY_TREE[tree] then prof = PROFILE_BY_TREE[tree] end
+    local prof = (build and self:ProfileOfBuild(build)) or self:GearProfile()
     local w = weights(prof)
     local list = {}
     local PRIMARY = { STR = 1, AGI = 1, STA = 1, INT = 1, SPI = 1, SP = 1, HEAL = 1, AP = 1, DEF = 1 }

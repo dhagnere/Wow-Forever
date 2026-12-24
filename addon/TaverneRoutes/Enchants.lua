@@ -62,7 +62,7 @@ function PK:BestEnchant(loc, sub, level, profile, capped, ilvl)
         if sub and not RANGED_SUB[sub] then return nil end
     end
     level = level or (UnitLevel and UnitLevel("player")) or 1
-    profile = profile or self:GearProfile()
+    profile = profile or self:GearProfile(level)
     local ranged = slots[1] == "RANGED"
     local want = {}
     for _, s in ipairs(slots) do want[s] = true end

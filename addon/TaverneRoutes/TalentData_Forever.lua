@@ -665,6 +665,8 @@ PK.talentBuilds = {
         },
         {
             id = "paladin_shockadin_leveling", name = "Shockadin (leveling hybride)", role = "DPS / Soigneur", kind = "leveling", rec = false, split = "31/0/20",
+            -- équipement : poids de Vindicte tant qu'Horion sacré (105323) n'est pas placé, puis poids hybrides
+            gear = "shockadin", gearAvant = "ret", gearBascule = 105323,
             summary = "Mêlée à l'arme à deux mains et Horion sacré dès le 30 : un coup de Lumière sur l'ennemi, ou un soin sur toi ou un allié. Tu montes en solo et tu soignes les donjons au passage.",
             pros = { "Horion sacré au 30 : dégâts à distance ou soin instantané, au choix de la cible", "Illumination : tes critiques de soin te rendent du mana, et Faveur divine en garantit un quand il le faut", "Peut soigner un donjon dès le 30 sans changer de spé", "Bénédiction et Sceau d'autorité ensuite : la mêlée reste correcte jusqu'au 60" },
             cons = { "Tue plus lentement que Vindicte entre 10 et 30 : le Sacré ne frappe pas encore", "Demande de la puissance des sorts et de la Force sur le même équipement", "Le Sceau d'autorité n'arrive qu'au 41, contre le 20 en Vindicte" },

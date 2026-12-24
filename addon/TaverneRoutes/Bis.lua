@@ -160,7 +160,7 @@ end
 -- Liste complète : { [clé d'emplacement] = { {id, score, src}, …3 }, twoHand = bool }
 function PK:BisList(level, profile)
     level = level or (UnitLevel and UnitLevel("player")) or 1
-    profile = profile or self:GearProfile()
+    profile = profile or self:GearProfile(level)
     local opts = self.db.bis or {}
     local res = {}
     for _, slot in ipairs(self.BIS_SLOTS) do
