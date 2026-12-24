@@ -189,7 +189,9 @@ function PK:GetTalentBuild()
 end
 
 function PK:SetTalentBuild(id)
+    local avant = self.char.talentBuild
     self.char.talentBuild = id
+    if avant ~= id and self.GearReset then self:GearReset() end
     if self.UpdateUI then self:UpdateUI() end
     self:UpdateTalentOverlay()
 end

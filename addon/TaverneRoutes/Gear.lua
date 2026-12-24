@@ -20,6 +20,13 @@ local W = {
     shadow     = { INT = 1.0, SPI = 1.2, STA = 0.6, SP = 1.2, SPELLHIT = 10, MP5 = 1.5 },
     warlock    = { STA = 1.0, INT = 0.8, SPI = 1.0, SP = 1.2, SPELLHIT = 10 },
     healer     = { INT = 1.4, SPI = 0.8, STA = 0.5, HEAL = 0.8, SP = 0.6, MP5 = 2.0, SPELLCRIT = 8 },
+    -- Shockadin (31/0/20) : mêlée à deux mains (Force divine, Sceau d'autorité, Spécialisation Arme 2M) et Horion sacré
+    -- en dégâts comme en soin. La Force reste en tête mais moins qu'en Vindicte ; Intelligence, puissance des sorts et
+    -- mana comptent ; le critique sert deux fois (Conviction : coups et sorts ; Illumination et Puissance sacrée :
+    -- soins). Un objet de puissance des sorts porte SP et HEAL : 0,55 + 0,30 = 0,85 par point, sous la Force, pour
+    -- qu'une pièce de plaque de Force garde la main sur une pièce de tissu de lanceur de sorts.
+    shockadin  = { STR = 1.6, INT = 0.9, AP = 0.8, AGI = 0.6, STA = 0.6, SP = 0.55, HEAL = 0.30, SPI = 0.4, MP5 = 1.5,
+                   DPS = 5.0, ARMOR = 0.02, HIT = 8, CRIT = 8, SPELLHIT = 3, SPELLCRIT = 6 },
 }
 local PROFILE_BY_TREE = {
     armes = "melee_str", fureur = "melee_str", protection = "tank", vindicte = "ret", sacre = "healer",
@@ -27,7 +34,7 @@ local PROFILE_BY_TREE = {
     finesse = "melee_agi", ombre = "shadow", discipline = "healer", amelioration = "enh", elementaire = "caster_dps",
     restauration = "healer", givre = "caster_dps", feu = "caster_dps", arcanes = "caster_dps",
     affliction = "warlock", destruction = "warlock", sm = "warlock", demonologie = "warlock",
-    farouche = "feral", equilibre = "caster_dps",
+    farouche = "feral", equilibre = "caster_dps", shockadin = "shockadin",
 }
 local CLASS_DEFAULT = {
     WARRIOR = "melee_str", PALADIN = "ret", HUNTER = "hunter", ROGUE = "melee_agi", PRIEST = "shadow",
@@ -43,7 +50,7 @@ local TREE_PROFILE = {
 }
 local PROFILE_NAME = {
     melee_str = "Force", tank = "Tank", melee_agi = "Agilité", hunter = "Chasseur", feral = "Farouche",
-    ret = "Vindicte", enh = "Amélioration", caster_dps = "Sorts", shadow = "Ombre", warlock = "Démoniste", healer = "Soins",
+    ret = "Vindicte", shockadin = "Shockadin", enh = "Amélioration", caster_dps = "Sorts", shadow = "Ombre", warlock = "Démoniste", healer = "Soins",
 }
 -- clés de GetItemStats -> statistique interne
 local STAT_KEYS = {
@@ -166,7 +173,13 @@ function PK:StatPriorityText(build)
     local w = weights(prof)
     local list = {}
     local PRIMARY = { STR = 1, AGI = 1, STA = 1, INT = 1, SPI = 1, SP = 1, HEAL = 1, AP = 1, DEF = 1 }
-    for k, v in pairs(w) do if PRIMARY[k] then list[#list + 1] = { k, v } end end
+    -- sur Forever, un point de puissance des sorts vaut dégâts et soins : on l'affiche en un seul poids
+    local merge = PK.flavor and w.SP and w.HEAL
+    for k, v in pairs(w) do
+        if PRIMARY[k] and not (merge and k == "HEAL") then
+            list[#list + 1] = { k, (merge and k == "SP") and (w.SP + w.HEAL) or v }
+        end
+    end
     table.sort(list, function(a, b) return a[2] > b[2] end)
     local out = {}
     for i = 1, math.min(4, #list) do out[i] = L(STAT_LABEL[list[i][1]]) end
@@ -576,6 +589,8 @@ PK:On("PLAYER_REGEN_ENABLED", function() if queue[1] and not (popup and popup:Is
 local function reset() seen = {}; queue = {}; if popup then popup:Hide() end; scanSoon() end
 PK:On("PLAYER_EQUIPMENT_CHANGED", reset)
 PK:On("PLAYER_LEVEL_UP", reset)
+-- changement de modèle de talents : nouveaux poids, on refait les propositions (sacs, infobulles, récompenses)
+function PK:GearReset() reset() end
 
 ---------------------------------------------------------------------------
 -- 3. Infobulle des objets
