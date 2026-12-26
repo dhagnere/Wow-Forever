@@ -6516,6 +6516,9 @@ local N = {
     ["Exporter tout"] = "Alles exportieren",
     ["Vérifier les bases"] = "Datenbanken prüfen",
     ["Verrouiller"] = "Sperren",
+    ["Garder ouvert sur ce PC"] = "Auf diesem PC offen lassen",
+    ["Déverrouille d'abord l'onglet avec le mot de passe : /tr admin <mot de passe>."] = "Entsperre den Reiter zuerst mit dem Passwort: /tr admin <Passwort>.",
+    ["L'onglet Admin s'ouvrira sans mot de passe sur ce PC. /tr admin verrouiller pour revenir en arrière."] = "Der Admin-Reiter öffnet sich auf diesem PC ohne Passwort. /tr admin verrouiller macht das rückgängig.",
     ["Le site"] = "Website",
     ["Mot de passe incorrect."] = "Falsches Passwort.",
 }

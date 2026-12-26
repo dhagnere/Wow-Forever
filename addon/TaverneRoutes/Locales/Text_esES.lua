@@ -6609,6 +6609,9 @@ local N = {
     ["Exporter tout"] = "Exportar todo",
     ["Vérifier les bases"] = "Comprobar las bases",
     ["Verrouiller"] = "Bloquear",
+    ["Garder ouvert sur ce PC"] = "Mantener abierto en este PC",
+    ["Déverrouille d'abord l'onglet avec le mot de passe : /tr admin <mot de passe>."] = "Desbloquea primero la pestaña con la contraseña: /tr admin <contraseña>.",
+    ["L'onglet Admin s'ouvrira sans mot de passe sur ce PC. /tr admin verrouiller pour revenir en arrière."] = "La pestaña Admin se abrirá sin contraseña en este PC. /tr admin verrouiller para deshacerlo.",
     ["Le site"] = "Sitio",
     ["Mot de passe incorrect."] = "Contraseña incorrecta.",
 }

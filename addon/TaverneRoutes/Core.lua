@@ -377,7 +377,7 @@ SlashCmdList.TAVERNEROUTES = function(input)
         PK:ProfCommand(arg)
     elseif cmd == "admin" then
         if arg == "off" or arg == "verrouiller" or arg == "lock" then
-            PK.adminOpen = nil
+            PK:AdminVerrouiller()
             PK:Print(L("Admin verrouillé."))
         elseif arg ~= "" then
             PK:AdminLogin(arg)

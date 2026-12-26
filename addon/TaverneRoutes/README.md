@@ -394,7 +394,9 @@ Le pied du menu affiche **www.taverne-eternelle.fr** : un clic sélectionne l'ad
   hors jeu (scripts) puis l'addon est réinstallé : un addon ne peut ni télécharger ni modifier les
   fichiers de Questie.
 - **Mot de passe** : saisir un nouveau mot de passe (3 caractères minimum), « Enregistrer ».
-  `/tr admin verrouiller` referme l'accès. La protection empêche l'accès accidentel : un addon
+  « Garder ouvert sur ce PC » (ou `/tr admin ouvert`), une fois l'onglet déverrouillé, évite de retaper le mot de
+  passe : le réglage reste dans la sauvegarde du joueur, l'addon garde sa protection.
+  `/tr admin verrouiller` referme l'accès et efface ce réglage. La protection empêche l'accès accidentel : un addon
   ne peut pas garantir un secret contre quelqu'un qui lit les fichiers du jeu.
 
 **Bouton de la minimap** : clic = afficher / masquer le guide, clic droit = menu, glisser pour le déplacer

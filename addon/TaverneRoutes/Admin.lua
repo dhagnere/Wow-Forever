@@ -31,7 +31,32 @@ local function checkPassword(text)
     return text and hash(text .. SALT) == storedHash()
 end
 
+-- Accès gardé ouvert sur ce compte de jeu : le réglage (adminLibre) vit dans la sauvegarde du joueur, jamais dans
+-- l'addon. Il se pose seulement une fois l'onglet déverrouillé par le mot de passe ; « Verrouiller » l'efface.
+function PK:AdminGarderOuvert(oui)
+    if oui and not PK.adminOpen then
+        PK:Print(L("Déverrouille d'abord l'onglet avec le mot de passe : /tr admin <mot de passe>."))
+        return false
+    end
+    PK.db.adminLibre = oui and true or nil
+    if oui then PK:Print(L("L'onglet Admin s'ouvrira sans mot de passe sur ce PC. /tr admin verrouiller pour revenir en arrière.")) end
+    return true
+end
+
+function PK:AdminVerrouiller()
+    PK.adminOpen = nil
+    PK.db.adminLibre = nil
+end
+
+PK:OnInit(function()
+    if PK.db.adminLibre then PK.adminOpen = true end
+end)
+
 function PK:AdminLogin(password)
+    if password == "ouvert" and (PK.adminOpen or not checkPassword(password)) then
+        PK:AdminGarderOuvert(true)
+        return
+    end
     if checkPassword(password) then
         PK.adminOpen = true
         PK:Print(L("Admin déverrouillé. /tr admin pour l'ouvrir, /tr admin verrouiller pour le fermer."))
@@ -351,11 +376,17 @@ function PK:BuildAdminPage(p, w)
     p.passInfo:SetWidth(w - 380)
 
     p.lock = S.Button(p.unlocked, L("Verrouiller"), 110, function()
-        PK.adminOpen = nil
+        PK:AdminVerrouiller()
         p.password:SetText("")
         p:Refresh()
     end)
     p.lock:SetPoint("TOPRIGHT", 0, -438)
+
+    p.garder = S.Button(p.unlocked, L("Garder ouvert sur ce PC"), 190, function()
+        PK:AdminGarderOuvert(true)
+        p:Refresh()
+    end)
+    p.garder:SetPoint("TOPRIGHT", 0, -410)
 
     function p:RefreshBases()
         local text, warn = basesReport()
@@ -367,6 +398,7 @@ function PK:BuildAdminPage(p, w)
         self.locked:SetShown(not PK.adminOpen)
         self.unlocked:SetShown(PK.adminOpen and true or false)
         self.error:SetText("")
+        self.garder:SetShown(not PK.db.adminLibre)
         if not PK.adminOpen then return end
         self:RefreshBases()
         -- liste des routes (reconstruite seulement si le nombre de guides change)

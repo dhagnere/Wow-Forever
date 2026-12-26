@@ -6491,6 +6491,9 @@ local N = {
     ["Exporter tout"] = "Export all",
     ["Vérifier les bases"] = "Check databases",
     ["Verrouiller"] = "Lock",
+    ["Garder ouvert sur ce PC"] = "Keep open on this PC",
+    ["Déverrouille d'abord l'onglet avec le mot de passe : /tr admin <mot de passe>."] = "Unlock the tab with the password first: /tr admin <password>.",
+    ["L'onglet Admin s'ouvrira sans mot de passe sur ce PC. /tr admin verrouiller pour revenir en arrière."] = "The Admin tab will open without a password on this PC. /tr admin verrouiller to undo.",
     ["Le site"] = "Website",
     ["Mot de passe incorrect."] = "Wrong password.",
 }
