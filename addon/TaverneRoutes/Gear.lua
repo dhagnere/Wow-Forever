@@ -27,7 +27,29 @@ local W = {
     -- qu'une pièce de plaque de Force garde la main sur une pièce de tissu de lanceur de sorts.
     shockadin  = { STR = 1.6, INT = 0.9, AP = 0.8, AGI = 0.6, STA = 0.6, SP = 0.55, HEAL = 0.30, SPI = 0.4, MP5 = 1.5,
                    DPS = 5.0, ARMOR = 0.02, HIT = 8, CRIT = 8, SPELLHIT = 3, SPELLCRIT = 6 },
+    -- Mage : un jeu de poids par modèle. RDPS = dégâts de la baguette, qui finissent les monstres sans mana.
+    -- mage_solo : avant le farm (moins de 20), un monstre à la fois ; Esprit et baguette réduisent les pauses.
+    mage_solo  = { INT = 1.0, SPI = 0.9, STA = 0.8, SP = 1.2, MP5 = 1.5, SPELLHIT = 4, SPELLCRIT = 8, RDPS = 1.5, ARMOR = 0.01 },
+    -- mage_farm (18/0/33) : tenir au milieu du paquet et enchaîner les pulls. Précision 3/3 donne déjà 6 % de toucher.
+    mage_farm  = { INT = 1.3, STA = 1.2, SPI = 0.7, SP = 0.7, MP5 = 2.0, SPELLHIT = 2, SPELLCRIT = 6, RDPS = 0.6, ARMOR = 0.03 },
+    -- mage_feu (12/36/3) : toucher, puissance des sorts, critique (Enflammer, Réchauffement), puis Intelligence.
+    mage_feu   = { SP = 1.3, SPELLHIT = 14, SPELLCRIT = 12, INT = 0.6, SPI = 0.4, STA = 0.4, MP5 = 1.2, RDPS = 0.2 },
+    -- mage_pvp (17/0/34) : survivre à un étourdissement, puis burst. Précision 2/3 atteint déjà les 4 % de toucher
+    -- utiles contre un joueur.
+    mage_pvp   = { STA = 1.3, SP = 1.1, INT = 0.9, SPI = 0.2, MP5 = 0.8, SPELLHIT = 1, SPELLCRIT = 9, RDPS = 0.2, ARMOR = 0.02 },
 }
+-- Part utile des dégâts limités à une école (« dégâts de Feu +12 ») ; école absente = 0. Profil absent d'ici : toutes
+-- les écoles comptent, comme avant.
+local SCHOOLS = {
+    mage_solo = { FROST = 1, FIRE = 0.2 }, mage_farm = { FROST = 1, FIRE = 0.3, ARCANE = 0.2 },
+    mage_feu = { FIRE = 1 }, mage_pvp = { FROST = 1, ARCANE = 0.1 },
+}
+local function schoolShare(profile, key)
+    local s = SCHOOLS[profile:match(">([%w_]+)@") or profile]
+    local school = s and key:match("^ITEM_MOD_(%u+)_DAMAGE_DONE_SHORT$")
+    if not school or school == "SPELL" then return 1 end
+    return s[school] or 0
+end
 local PROFILE_BY_TREE = {
     armes = "melee_str", fureur = "melee_str", protection = "tank", vindicte = "ret", sacre = "healer",
     betes = "hunter", precision = "hunter", survie = "hunter", combat = "melee_agi", assassinat = "melee_agi",
@@ -51,6 +73,7 @@ local TREE_PROFILE = {
 local PROFILE_NAME = {
     melee_str = "Force", tank = "Tank", melee_agi = "Agilité", hunter = "Chasseur", feral = "Farouche",
     ret = "Vindicte", shockadin = "Shockadin", enh = "Amélioration", caster_dps = "Sorts", shadow = "Ombre", warlock = "Démoniste", healer = "Soins",
+    mage_solo = "cible unique", mage_farm = "farm de zone", mage_feu = "Feu", mage_pvp = "PvP",
 }
 -- clés de GetItemStats -> statistique interne
 local STAT_KEYS = {
@@ -113,7 +136,8 @@ local function playerClass() return select(2, UnitClass("player")) end
 -- Poids effectifs : sur Forever, le druide en forme de félin ou d'ours frappe avec les dégâts de son arme
 -- (annonce de Blizzard sur le druide de Forever ; simulateur : 1 DPS d'arme = 14 PA). En Classic, l'arme ne
 -- compte pas en forme. Les lanceurs de sorts tapent aussi avec leur arme à bas niveau : petit poids de départage.
-local CASTERS = { caster_dps = true, shadow = true, warlock = true, healer = true }
+local CASTERS = { caster_dps = true, shadow = true, warlock = true, healer = true,
+    mage_solo = true, mage_farm = true, mage_feu = true, mage_pvp = true }
 local effective = {}
 -- profil de transition « avant>après@t » : poids mêlés, t = 0 (avant) à 1 (après)
 local function blend(profile)
@@ -301,7 +325,8 @@ end
 
 function PK:ItemScore(link, profile, parts)
     if not link then return 0 end
-    local w = weights(profile or self:GearProfile())
+    profile = profile or self:GearProfile()
+    local w = weights(profile)
     local function add(stat, v)
         if parts then parts[stat] = (parts[stat] or 0) + v end
     end
@@ -314,10 +339,11 @@ function PK:ItemScore(link, profile, parts)
         if conv then
             -- Forever : scores de toucher et de critique (10 = 1 % de toucher, 14 = 1 % de critique),
             -- puissance des sorts = dégâts et soins, puissance d'attaque aussi à distance
+            local share = schoolShare(profile, key)
             for _, c in ipairs(conv) do
-                if w[c[1]] then
-                    score = score + w[c[1]] * (tonumber(value) or 0) * c[2]
-                    add(c[1], (tonumber(value) or 0) * c[2])
+                if w[c[1]] and share > 0 then
+                    score = score + w[c[1]] * (tonumber(value) or 0) * c[2] * share
+                    add(c[1], (tonumber(value) or 0) * c[2] * share)
                 end
             end
         else
