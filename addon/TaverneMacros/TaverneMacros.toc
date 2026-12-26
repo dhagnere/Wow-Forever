@@ -1,12 +1,20 @@
 ## Interface: 16001, 11500, 11501, 11502, 11503, 11504, 11505, 11506, 11507, 11508, 11509, 11510
 ## Title: TaverneMacros
-## Notes: Les macros de votre classe, créées en un clic — La Taverne Éternelle
+## Notes: Le carnet de votre classe : macros et talents en un clic, sorts, combat, équipement — La Taverne Éternelle
 ## Author: La Taverne Éternelle
-## Version: 2.4.2
+## Version: 3.0.0
 ## Category: Action Bars
 ## X-Website: https://www.taverne-eternelle.fr/
+## IconTexture: Interface\AddOns\TaverneMacros\Media\logo
+## AddonCompartmentFunc: TaverneMacros_Compartiment
 ## SavedVariablesPerCharacter: TaverneMacrosDB
 
 Macros.lua
 Equipement.lua
 TaverneMacros.lua
+Ombre.lua
+Mage.lua
+Paladin.lua
+Chasseur.lua
+CarnetData.lua
+Carnet.lua

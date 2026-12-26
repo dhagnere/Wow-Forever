@@ -7,7 +7,10 @@ macros au choix ; une macro raciale par race et des macros communes à toutes le
 
 | Commande | Effet |
 |---|---|
-| `/tm` | ouvre la fenêtre de choix : une case par macro, places libres, « Installer la sélection » |
+| `/tm` | ouvre le carnet de votre classe et de votre race (aussi : le logo de la Taverne au bord de la minicarte) |
+| `/tm macros` · `talents` · `sorts` · `combat` · `lieux` · `adversaires` · `equipement` · `race` | ouvre le carnet à cette page |
+| `/tm choix` | l'ancienne fenêtre à cases à cocher |
+| `/tm bouton` | cache ou remet le bouton de la minicarte |
 | `/tm installer` | crée (ou met à jour) les macros cochées et retire les macros de l'addon décochées |
 | `/tm installer tout` | coche et installe toutes les macros de la classe, dans la limite des places |
 | `/tm liste` | affiche les macros de la classe, cochées ou non, et leurs touches |
@@ -16,6 +19,8 @@ macros au choix ; une macro raciale par race et des macros communes à toutes le
 | `/tm nourriture <nom>` | chasseur : nourriture ajoutée à la macro « Nourrir » |
 | `/tm armes 1` · `/tm armes 2` | mémorise les armes portées comme jeu 1 ou jeu 2 (macros « Armes », « Tank/DPS », « Pêche ») ; `/tm armes` les affiche |
 | `/tm monture <lien>` | monture de la macro « Monture » : tapez `/tm monture `, Maj + clic sur la monture (sac ou grimoire), Entrée |
+| `/tm paladin` | macros du paladin Shockadin (voir « Paladin : Shockadin ») |
+| `/tm chasseur` | macros du chasseur Maîtrise des bêtes (voir « Chasseur : Maîtrise des bêtes ») |
 | `/tm retirer` | supprime toutes les macros créées par l'addon |
 
 Un personnage n'a que 18 places de macros : la fenêtre compte celles qui restent et signale en rouge une sélection trop grande.
@@ -26,6 +31,24 @@ l'installation : la macro servira dès qu'il sera connu. Identifiants et noms de
 
 Touches : **Maj**, **Ctrl** et **Alt** choisissent une variante en appuyant sur la macro. « Survol » : la cible sous la souris
 passe avant votre cible, puis vous-même pour un soin ou un renfort.
+
+## Le carnet (3.0.0)
+
+La fenêtre s'ouvre à la page du personnage : classe, race et niveau sont lus dans le jeu. Chasseur, paladin et mage ont
+leur carnet complet (montée, PvE, PvP ou farm) ; les six autres classes ont trois modèles de TaverneRoutes chacune, leurs
+macros, leurs sorts, leur équipement et leurs raciales.
+
+- **Macros** : « Créer et poser » crée celles dont le sort est appris et les range dans les cases vides des barres
+  affichées. Aucun sort, aucune macro du joueur n'est déplacé. Case cochée, les suivantes se posent au fil des niveaux ;
+  une macro enlevée d'une barre à la main n'y revient pas. « Annuler la pose » vide les cases remplies par le carnet.
+  Guerrier et voleur : la macro est posée aussi sur la barre des postures et du camouflage.
+- **Talents** : vos rangs comparés au modèle, dans l'arbre. « Placer mes points » suit l'ordre du modèle, au clic
+  seulement, hors combat.
+- **Sorts** : ce que le maître peut vous apprendre maintenant, puis aux niveaux suivants.
+
+`Carnet.lua` dessine la fenêtre, `CarnetData.lua` en porte le contenu (textes, modèles, sorts, raciales),
+`Media/` contient les images du site et la police Cinzel (licence OFL jointe). Après l'installation, relancer le jeu en
+entier : `/reload` ne charge pas les nouvelles images.
 
 ## Équipement et sacs (2.3.0, toutes classes sauf mention)
 
@@ -112,6 +135,28 @@ changement (c'est pour ça que « Tank/DPS » change de posture d'abord). On cha
 | Rois | Bénédiction des rois (cible amie, sinon vous) | au choix |
 | Auras résist. | Aura de résistance à l'Ombre · Maj : au Givre · Ctrl : au Feu | au choix |
 
+### Paladin : Shockadin, montée, PvE et PvP (2.9.0)
+
+Tenues à part des macros de paladin générales : leur nom commence par « + », ce qui les place en tête de la liste du jeu,
+et elles s'affichent en rose dans la fenêtre `/tm`. Une macro arrive quand son sort est appris, puis s'enrichit.
+
+| Commande | Effet |
+|---|---|
+| `/tm paladin` | macros communes et jeu de montée (31/0/20) |
+| `/tm paladin pve` · `/tm paladin pvp` | macros communes et jeu PvE (23/0/28) ou PvP (21/0/30) |
+| `/tm paladin seul` | retire les macros de paladin générales créées par l'addon ; vos propres macros restent |
+| `/tm paladin retirer` | supprime les macros du Shockadin seules ; `retirer montee`, `pve`, `pvp` ou `communes` : un seul jeu |
+
+| Jeu | Onglet | Macros |
+|---|---|---|
+| Communes (`+`) | général | Frappe, Soin, Epuration, Imposition, Bouclier, Retrait, Protection, Liberté, Bénédiction, Aura, Raciale, Renvoi, Focus, Mana |
+| Montée (`+M`) | personnage | Sceau, Horion, Exorcisme, Marteau, Urgence, Donjon |
+| PvE (`+E`) | personnage | Ouverture, Horion, Sceaux, Consécration, Exorcisme, Courroux |
+| PvP (`+P`) | personnage | Prépa, Marteau, Burst, Horion, Repentir, Courroux, Voix, Deux mains, Bouclier, Détection, Cible |
+
+PvE et PvP prennent ensemble 17 des 18 places du personnage : retirez la montée avant. « +P Deux mains » et « +P Bouclier »
+utilisent les armes mémorisées par `/tm armes 1` et `/tm armes 2`.
+
 ## Chasseur (12 de base, 17 au choix)
 
 | Macro | Effet | |
@@ -145,6 +190,29 @@ changement (c'est pour ça que « Tank/DPS » change de posture d'abord). On cha
 | Tranquilliser | Tir tranquillisant, calme une cible enragée | au choix |
 | Bête | Connaissance des bêtes · Maj : Renvoyer le familier | au choix |
 | Précision | Aura de précision | au choix |
+
+### Chasseur : Maîtrise des bêtes, montée, PvE et PvP (2.10.0)
+
+Tenues à part des macros de chasseur générales : leur nom commence par « + », et elles s'affichent en vert dans la fenêtre
+`/tm`. Une macro arrive quand son sort est appris, puis s'enrichit avec les sorts suivants.
+
+| Commande | Effet |
+|---|---|
+| `/tm chasseur` | macros communes et jeu de montée |
+| `/tm chasseur pve` · `/tm chasseur pvp` | macros communes et jeu PvE ou PvP |
+| `/tm chasseur seul` | retire les macros de chasseur générales créées par l'addon ; vos propres macros restent |
+| `/tm chasseur retirer` | supprime ces macros seules ; `retirer montee`, `pve`, `pvp` ou `communes` : un seul jeu |
+| `/tm nourriture <nom>` | l'aliment donné par « +C Nourrir », mise à jour aussitôt |
+
+| Jeu | Onglet | Macros |
+|---|---|---|
+| Communes (`+C`) | général | Familier, Attaque, Rappel, Nourrir, Feindre, Aspect, Voyage, Raciale (orc), Pistage, Dompter, Focus, Mana |
+| Montée (`+M`) | personnage | Ouverture, Faucon, Morsure, Mêlée, Piège, Visée |
+| PvE (`+E`) | personnage | Burst, Faucon, Visée, Zone, Pull, Givrant, Calme |
+| PvP (`+P`) | personnage | Burst, Intimider, Faucon, Choc, Ailes, Vipère, Piqûre, Piège, Fusée, Effrayer, Cible |
+
+PvE et PvP prennent ensemble les 18 places du personnage : retirez la montée et les macros générales avant. Les communes
+s'appellent « +C » et non « + » comme celles du paladin, car l'onglet général est partagé par tous les personnages.
 
 ## Voleur (9 de base, 14 au choix)
 
@@ -272,6 +340,20 @@ changement (c'est pour ça que « Tank/DPS » change de posture d'abord). On cha
 | Illumination | Illumination des arcanes, pour le groupe | au choix |
 | Armure mage | Armure du mage | au choix |
 
+### Mage : Feu en PvE, Givre en PvP, farm de zone (2.8.0)
+
+`/tm mage` crée les macros communes et le jeu de la spécialisation active ; quand vous activez l'autre, son jeu s'ajoute.
+`/tm mage feu`, `/tm mage givre`, `/tm mage aoe` et `/tm mage tout` choisissent à la main, `/tm mage retirer` supprime ces macros seules.
+Une macro arrive quand son sort est appris. Les jeux Feu et Givre remplissent exactement les 18 places du personnage ; les
+macros communes (« M … ») et de farm (« AoE … ») vont dans l'onglet général. La raciale, le burst et les téléportations suivent la race et la faction.
+
+| Jeu | Macros |
+|---|---|
+| Feu (PvE) | PvE Boule, Burst, Brûlure, Trait, Zone, Vague, Mouton |
+| Givre (PvP) | PvP Éclair, Burst, Javelot, Nova, Mouton, Bloc, Barrière, Reset, Raciale, Détection, Cible |
+| Farm de zone (Givre) | AoE Blizzard, Nova, Choc, Explosion, Barrière, Bloc, Sortie, Reset, Mouton |
+| Communes | M Contresort, Transfert, Focus, Malédiction, Intelligence, Armure, Gardien, Évocation, Baguette, Invocations, Repas, Mana, Téléport |
+
 ## Démoniste (9 de base, 19 au choix)
 
 | Macro | Effet | |
@@ -390,4 +472,3 @@ formes du druide ; elles suivent le niveau et les sorts appris. `/tm touches` le
 qu'il y avait avant. Signal de vie basse : voile rouge qui pulse sous 35 % de vie (`/tm alerte 40`, `/tm alerte non`).
 Une macro ne lance qu'un sort par appui : c'est toujours vous qui jouez.
 
-Les touches prennent la place des macros de l'addon qu'elles remplacent (pour le druide : Colère, Soins, Félin, Ours, Humanoïde, Épines, Racines…) : celles-ci sont supprimées à la pose et `/tm installer` ne les recrée plus. `/tm places` montre qui occupe les 18 places du personnage.

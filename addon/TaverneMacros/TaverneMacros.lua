@@ -1,7 +1,8 @@
 --[[----------------------------------------------------------------------------
     TaverneMacros — les macros de votre classe, créées en un clic.
 
-      /tm                    ouvre la fenêtre de choix (cases à cocher, installation)
+      /tm                    ouvre le carnet de la classe et de la race (Carnet.lua) : macros, talents, sorts
+      /tm choix              ouvre l'ancienne fenêtre à cases à cocher
       /tm installer          crée (ou met à jour) les macros choisies, retire les macros de l'addon décochées
       /tm installer tout     coche et installe toutes les macros de la classe (dans la limite des places)
       /tm liste              affiche les macros de la classe, cochées ou non, et leurs touches
@@ -14,6 +15,8 @@
       /tm retirer            supprime toutes les macros créées par l'addon
       /tm touches            pose Taper (E), Ouvrir (A), Groupe (R) et Sauver (F) sur vos touches (druide)
       /tm touches retirer    remet ce qu'il y avait sur ces touches
+      /tm paladin            macros du paladin Shockadin (Paladin.lua) ; /tm paladin pve, pvp, seul, retirer
+      /tm chasseur           macros du chasseur Maîtrise des bêtes (Chasseur.lua) ; /tm chasseur pve, pvp, seul, retirer
       /tm places             qui occupe les 18 places de macros du personnage
       /tm alerte <n>|non     signal de vie basse (voile rouge) sous n % de vie, 35 par défaut
 
@@ -383,7 +386,9 @@ local function CreerFenetre()
             local etat = (index and index > 0) and " |cff80ff80(installée)|r" or ""
             local genre = m.genre == "raciale" and " |cffaaaaaa· raciale|r" or m.genre == "commune" and " |cffaaaaaa· toutes classes|r"
                 or m.genre == "équipement" and " |cffaaaaaa· équipement et sacs|r" or ""
-            c.libelle:SetText(m.nom .. genre .. (m.base and "" or " |cffaaaaaa· au choix|r") .. etat)
+            -- vedette : macros tenues à part (Shockadin, chasseur), à la teinte de leur classe et sous leur propre étiquette
+            if m.vedette then c.libelle:SetText((m.teinte or "|cfff58cba") .. m.nom .. " · " .. m.vedette .. "|r" .. etat)
+            else c.libelle:SetText(m.nom .. genre .. (m.base and "" or " |cffaaaaaa· au choix|r") .. etat) end
             c.aide:SetText(m.aide)
             c:ClearAllPoints()
             c:SetPoint("TOPLEFT", 4, -y)

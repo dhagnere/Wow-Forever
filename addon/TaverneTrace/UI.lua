@@ -8,14 +8,15 @@ local ICONS = {
     trace = "Interface\\Icons\\INV_Misc_Note_01",
 }
 local DEFAULT_ANGLES = { routes = 210, trace = 330 }
-local DEFAULT_RADIUS = 84
+-- sur le bord de la minicarte, quelle que soit sa taille
+local function bord() return (Minimap:GetWidth() or 140) / 2 + 6 end
 
 local atan2 = math.atan2 or function(y, x) return math.atan(y, x) end
 
 local function placeButton(button, defaultAngle)
     local saved = TT.db.buttons[button.key]
     local angle = saved and saved.angle or math.rad(defaultAngle)
-    local radius = saved and saved.radius or DEFAULT_RADIUS
+    local radius = bord()
     button.angle, button.radius = angle, radius
     button:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * radius, math.sin(angle) * radius)
 end
@@ -35,7 +36,7 @@ local function createMinimapButton(key, defaultAngle, onClick, onRightClick)
 
     local background = button:CreateTexture(nil, "BACKGROUND")
     background:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
-    background:SetSize(32, 32)
+    background:SetSize(24, 24)
     background:SetPoint("CENTER")
 
     local icon = button:CreateTexture(nil, "ARTWORK")
@@ -43,11 +44,18 @@ local function createMinimapButton(key, defaultAngle, onClick, onRightClick)
     icon:SetSize(20, 20)
     icon:SetPoint("CENTER")
     button.icon = icon
+    if button.CreateMaskTexture and icon.AddMaskTexture then -- icône ronde : ses coins dépassaient de l'anneau
+        local masque = button:CreateMaskTexture()
+        masque:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+        masque:SetAllPoints(icon)
+        icon:AddMaskTexture(masque)
+    end
 
     local border = button:CreateTexture(nil, "OVERLAY")
     border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
     border:SetSize(54, 54)
-    border:SetPoint("TOPLEFT", -11, 11)
+    -- l'anneau n'occupe que le coin haut gauche de cette image : calée sur le coin du bouton, elle entoure l'icône
+    border:SetPoint("TOPLEFT")
 
     button:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
 
@@ -97,8 +105,7 @@ local function createMinimapButton(key, defaultAngle, onClick, onRightClick)
             if not (cx and cy) then return end
             cx, cy = cx / scale, cy / scale
             local dx, dy = cx - mx, cy - my
-            local radius = math.sqrt(dx * dx + dy * dy)
-            if radius < 56 then radius = 56 elseif radius > 110 then radius = 110 end
+            local radius = bord()
             local angle = atan2(dy, dx)
             btn.angle, btn.radius = angle, radius
             btn:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * radius, math.sin(angle) * radius)
@@ -109,12 +116,32 @@ local function createMinimapButton(key, defaultAngle, onClick, onRightClick)
         self:SetScript("OnUpdate", nil)
         TT.db.buttons[key] = {
             angle = self.angle or math.rad(defaultAngle),
-            radius = self.radius or DEFAULT_RADIUS,
+            radius = self.radius or bord(),
         }
     end)
 
     placeButton(button, defaultAngle)
     return button
+end
+
+-- deux boutons de la Taverne au même endroit : celui de TaverneTrace glisse le long du bord jusqu'à une place libre
+local function ecarter(button)
+    if not (button and button:IsShown()) then return end
+    local function gene()
+        local x, y = button:GetCenter()
+        for _, nom in ipairs({ "TaverneRoutesMinimapButton", "TaverneMacrosBouton", "TaverneTraceButton_routes" }) do
+            local autre = _G[nom]
+            if autre and autre ~= button and autre:IsShown() then
+                local ax, ay = autre:GetCenter()
+                if x and ax and (x - ax) ^ 2 + (y - ay) ^ 2 < 32 ^ 2 then return true end
+            end
+        end
+    end
+    for _ = 1, 40 do
+        if not gene() then return end
+        button.angle = button.angle + 0.08
+        button:SetPoint("CENTER", Minimap, "CENTER", math.cos(button.angle) * bord(), math.sin(button.angle) * bord())
+    end
 end
 
 function TT:BuildMinimapButtons()
@@ -136,6 +163,9 @@ function TT:BuildMinimapButtons()
         self.buttons.trace:Hide()
     end
     self:RefreshButtons()
+    if C_Timer and C_Timer.After then
+        C_Timer.After(2, function() ecarter(self.buttons.routes) ecarter(self.buttons.trace) end)
+    end
 end
 
 function TT:RefreshButtons()
