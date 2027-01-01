@@ -1,8 +1,8 @@
 --[[----------------------------------------------------------------------------
-    TaverneMacros 3.0.0 (26/12/2026) : le carnet. Il s'ouvre à la page de la classe et de la race du personnage.
+    TaverneMacros 3.0.0 (26/12/2026) : le carnet ; 3.1.0 (01/01/2027) : page Rotation (Rotations.lua). Il s'ouvre à la page de la classe et de la race du personnage.
 
       /tm                    ouvre ou ferme le carnet
-      /tm macros, talents, combat, lieux, adversaires, sorts, equipement, race      ouvre à cette page
+      /tm macros, talents, combat, rotation, lieux, adversaires, sorts, equipement, race      ouvre à cette page
       /tm choix              l'ancienne fenêtre à cases à cocher
       /tm bouton             montre ou cache le bouton de la minicarte
 
@@ -770,6 +770,188 @@ local function CarteTache(p, y, icone, titre, texte, boutons)
     return y + h + 10
 end
 
+-- ---------------------------------------------------------------------------
+-- Rotation conseillée (Rotations.lua), selon la spécialisation et le niveau
+-- ---------------------------------------------------------------------------
+local function Normal(n) return (tostring(n or ""):gsub("\194\160", " ")) end
+local INDEX_SORTS = {}
+--- Sorts de la classe par nom : identifiants du maître, niveau d'apprentissage, talent de l'arbre.
+local function IndexSorts(classe)
+    if INDEX_SORTS[classe] then return INDEX_SORTS[classe] end
+    local ix = {}
+    for _, s in ipairs(ns.CARNET_SORTS[classe] or {}) do
+        if s[6] then
+            local n = Normal(s[6])
+            local e = ix[n] or { ids = {}, niveau = 99, rang = 99 }
+            e.ids[#e.ids + 1] = s[3]
+            if s[1] < e.niveau then e.niveau, e.rang = s[1], s[2] end
+            ix[n] = e
+        end
+    end
+    for i, a in ipairs((ns.CARNET[classe] or {}).arbres or {}) do
+        for _, t in ipairs(a.t) do
+            local n = Normal(t[6])
+            local e = ix[n] or { ids = {} }
+            e.talent, e.arbre = t, i
+            ix[n] = e
+        end
+    end
+    -- un sort du maître vu d'abord à son rang 2 est un sort de départ
+    for _, e in pairs(ix) do if e.rang and e.rang > 1 and not e.talent then e.niveau = 1 end end
+    INDEX_SORTS[classe] = ix
+    return ix
+end
+
+--- Arbre le plus rempli d'une répartition « 31/0/20 ».
+local function ArbrePrincipal(split)
+    local best, bestN, i = 1, -1, 0
+    for n in tostring(split or ""):gmatch("%d+") do
+        i = i + 1
+        if tonumber(n) > bestN then best, bestN = i, tonumber(n) end
+    end
+    return best
+end
+
+--- Spécialisations de la classe, et celle à montrer : choisie à la main, sinon celle du mode du carnet.
+local function Rotations()
+    local liste = ns.ROTATIONS and ns.ROTATIONS[LaClasse()]
+    if not liste then return nil end
+    return liste
+end
+local function SpecDuMode(mode)
+    local liste = Rotations()
+    if not liste then return nil end
+    local force = ns.ROTATIONS_MODES and ns.ROTATIONS_MODES[LaClasse()] and ns.ROTATIONS_MODES[LaClasse()][mode.cle]
+    if force then for _, r in ipairs(liste) do if r.cle == force then return r end end end
+    local arbre = ArbrePrincipal(mode.split)
+    for _, r in ipairs(liste) do if r.arbre == arbre and not r.parMode then return r end end
+    return liste[1]
+end
+local function SpecRotation()
+    local liste = Rotations()
+    if not liste then return nil end
+    local choix = DB().carnet.rotation
+    if choix then for _, r in ipairs(liste) do if r.cle == choix then return r, true end end end
+    return SpecDuMode(Mode()), false
+end
+
+--- Une étape : icône, nom, niveau d'apprentissage et état (« su », « maitre », « talent », « plus tard »).
+local function EtapeRotation(spec, e)
+    local ix = IndexSorts(LaClasse())
+    local info = ix[Normal(e[1])] or { ids = {} }
+    local id, su, tl, ml = info.ids[1], false, nil, nil
+    -- sort du maître : son premier niveau ; talent : le niveau où le modèle du carnet qui joue cette spécialisation
+    -- le place, sinon le premier niveau de son palier. Un sort à la fois talent et appris chez le maître (Contre-attaque,
+    -- rangs supérieurs de Frappe mortelle) prend le plus tôt des deux.
+    if #info.ids > 0 then
+        ml = info.niveau or 1
+        for _, x in ipairs(info.ids) do if ConnuId(x) then su, id = true, x end end
+    end
+    if info.talent then
+        id = su and id or info.talent[5]
+        for _, m in ipairs(Carnet().modes) do
+            if SpecDuMode(m) == spec and m.ordre then
+                for k, n in ipairs(m.ordre) do if n == info.talent[1] then tl = 9 + k break end end
+            end
+            if tl then break end
+        end
+        tl = tl or (10 + 5 * (info.talent[2] - 1))
+        local t = Talents()
+        su = su or (t and (t.rangs[info.talent[1]] or 0) > 0) or ConnuId(info.talent[5])
+    end
+    -- rang 1 d'un sort de départ (absent de la liste du maître) : le grimoire le connaît sous son nom
+    local local_ = id and NomSort(id, e[1]) or e[1]
+    if not su and GetSpellInfo and GetSpellInfo(local_) then su = true end
+    local niveau = e[3] or math.min(tl or 99, ml or 99)
+    if niveau == 99 then niveau = 1 end
+    local etat = su and "su" or niveau > Niveau() and "plus tard" or (tl and tl <= Niveau()) and "talent" or "maitre"
+    return { nom = local_, id = id, texte = e[2], niveau = niveau, etat = etat }
+end
+
+--- Le palier du niveau donné : le dernier dont le niveau est atteint.
+local function PalierAu(spec, niveau)
+    local rang = 1
+    for i, p in ipairs(spec.paliers) do if p[1] <= niveau then rang = i end end
+    return rang
+end
+
+local vuPalier -- palier affiché à la main, oublié en changeant de spécialisation
+function PAGES.rotation(p)
+    local spec, choisie = SpecRotation()
+    local niveau = Niveau()
+    local actuel = PalierAu(spec, niveau)
+    local rang = vuPalier and spec.paliers[vuPalier] and vuPalier or actuel
+    local pal = spec.paliers[rang]
+    local y = p:Titre("Rotation : " .. spec.nom, 0, rang == actuel and ("Au niveau %d, dans l'ordre des priorités. Elle change d'elle-même quand vous montez de niveau."):format(niveau)
+        or ("Palier du niveau %d. Vous êtes niveau %d."):format(pal[1], niveau))
+    -- spécialisations
+    local x = 0
+    for _, r in ipairs(Rotations()) do
+        local l = math.max(96, math.min(170, 24 + 7 * #r.nom))
+        if x + l > W then x, y = 0, y + 34 end
+        p:Bouton(r.nom, x, y, l, r == spec and "fort" or "simple", function() DB().carnet.rotation = r.cle vuPalier = nil Rafraichir(true) end,
+            r == SpecDuMode(Mode()) and "La spécialisation du mode « " .. Mode().nom .. " »." or nil)
+        x = x + l + 8
+    end
+    if choisie then
+        if x + 150 > W then x, y = 0, y + 34 end
+        p:Bouton("Selon le mode", x, y, 150, "muet", function() DB().carnet.rotation = nil vuPalier = nil Rafraichir(true) end, "Revenir à la spécialisation du mode choisi en haut.")
+    end
+    y = y + 40
+    -- paliers
+    x = 0
+    for i, q in ipairs(spec.paliers) do
+        local l = 92
+        if x + l > W then x, y = 0, y + 32 end
+        p:Bouton((i == actuel and "• " or "") .. "Niveau " .. q[1], x, y, l, i == rang and "fort" or "simple", function() vuPalier = i ~= actuel and i or nil Rafraichir() end, q[2])
+        x = x + l + 6
+    end
+    y = y + 44
+    y = y + p:Texte(pal[2], 0, y, W, "sous") + 10
+    local ETAT = { su = { "Appris", "vert" }, maitre = { "Chez le maître", "clair" }, talent = { "Talent à placer", "clair" } }
+    for i, e in ipairs(pal[3]) do
+        local et = EtapeRotation(spec, e)
+        local eteinte = et.etat == "plus tard"
+        local h1 = p:Texte(et.nom, 96, y + 9, W - 96 - 150, "nom", eteinte and "doux" or "clair")
+        local h2 = p:Texte(et.texte, 96, y + 12 + h1, W - 96 - 150, "petit", eteinte and "doux" or "parchemin")
+        local haut = math.max(54, 12 + h1 + h2 + 11)
+        p:Carte(0, y, W, haut, eteinte and C.nuit or C.surface)
+        p:Texte(tostring(i), 0, y + 14, 40, "sous", eteinte and "doux" or "lumiere", "CENTER")
+        p:Icone(et.id and Texture(et.id) or QUESTION, 46, y + 11, 32, et.etat == "su" and C.vert or C.bordVif, eteinte)
+        if et.id then p:Zone(46, y + 11, 32, 32, { entrer = BulleSort(et.id) }) end
+        local st = ETAT[et.etat] or { "Au niveau " .. et.niveau, "doux" }
+        p:Texte(st[1], W - 146, y + 18, 136, "petit", st[2], "CENTER")
+        y = y + haut + 6
+    end
+    if pal[4] then y = y + 6 + p:Texte(pal[4], 0, y + 6, W, "petit") + 6 end
+    -- la suite
+    local suivant = spec.paliers[rang + 1]
+    if suivant then
+        local deja, neufs = {}, {}
+        for _, e in ipairs(pal[3]) do deja[Normal(e[1])] = true end
+        for _, e in ipairs(suivant[3]) do if not deja[Normal(e[1])] then neufs[#neufs + 1] = EtapeRotation(spec, e).nom end end
+        y = y + 14
+        y = y + p:Texte(("Au niveau %d : %s"):format(suivant[1], suivant[2]), 0, y, W, "sous") + 6
+        y = y + p:Texte(#neufs > 0 and "Nouveau dans la rotation : " .. table.concat(neufs, ", ") .. "." or "Les mêmes sorts, dans un autre ordre.", 0, y, W, "corps") + 6
+    end
+    y = y + 8
+    y = y + p:Texte("Une priorité, pas une suite à taper à l'aveugle : le sort du haut qui est prêt passe d'abord. Le carnet ne lance rien à votre place.", 0, y, W, "petit") + 4
+    return y
+end
+
+--- Pour la première page : le palier du moment en une ligne.
+local function RotationDuMoment()
+    local spec = SpecRotation()
+    if not spec then return nil end
+    local pal = spec.paliers[PalierAu(spec, Niveau())]
+    local noms = {}
+    for i, e in ipairs(pal[3]) do
+        if i > 4 then break end
+        noms[#noms + 1] = EtapeRotation(spec, e).nom
+    end
+    return spec, pal, noms
+end
+
 function PAGES.maintenant(p)
     local mode, niveau, c = Mode(), Niveau(), Carnet()
     local y = p:Titre("À faire au niveau " .. niveau, 0)
@@ -815,6 +997,13 @@ function PAGES.maintenant(p)
         local l = {}
         for _, s in ipairs(apres) do if s.niveau == apres[1].niveau then l[#l + 1] = s.nom end end
         y = CarteTache(p, y, Texture(apres[1].id), "Prochain passage chez le maître : niveau " .. apres[1].niveau, table.concat(l, ", ") .. ".", { { "Voir la liste", "simple", function() Aller("sorts") end } })
+    end
+    -- rotation du moment
+    local rs, rp, rn = RotationDuMoment()
+    if rs then
+        local e1 = EtapeRotation(rs, rp[3][1])
+        y = CarteTache(p, y, e1.id and Texture(e1.id) or QUESTION, ("Rotation %s : %s"):format(rs.nom, rp[2]), table.concat(rn, " › ") .. ".",
+            { { "Voir la rotation", "simple", function() Aller("rotation") end } })
     end
     -- lieux, familier, arme du moment
     for _, b in ipairs(c.blocs or {}) do
@@ -1185,7 +1374,7 @@ function PAGES.race(p)
 end
 
 local SOMMAIRE = {
-    { "maintenant", "En ce moment" }, { "macros", "Macros" }, { "talents", "Talents" }, { "combat", "Combat" }, { "lieux", "Lieux", function(c) return c.blocs end, function(c) return c.lieux end },
+    { "maintenant", "En ce moment" }, { "macros", "Macros" }, { "talents", "Talents" }, { "combat", "Combat" }, { "rotation", "Rotation", function() return ns.ROTATIONS and ns.ROTATIONS[LaClasse()] end }, { "lieux", "Lieux", function(c) return c.blocs end, function(c) return c.lieux end },
     { "adversaires", "Adversaires", function(c) return c.face end }, { "sorts", "Sorts" }, { "equipement", "Équipement" }, { "race", "Race" },
 }
 
@@ -1469,7 +1658,7 @@ _G.TaverneMacros_Compartiment = function() Ouvrir() end -- menu des addons du je
 -- ---------------------------------------------------------------------------
 -- Commandes et événements
 -- ---------------------------------------------------------------------------
-local VERS = { carnet = "maintenant", maintenant = "maintenant", macros = "macros", talents = "talents", talent = "talents", combat = "combat", lieux = "lieux", adversaires = "adversaires",
+local VERS = { carnet = "maintenant", maintenant = "maintenant", macros = "macros", talents = "talents", talent = "talents", combat = "combat", rotation = "rotation", lieux = "lieux", adversaires = "adversaires",
     sorts = "sorts", equipement = "equipement", ["équipement"] = "equipement", race = "race" }
 local suite = SlashCmdList.TAVERNEMACROS
 SlashCmdList.TAVERNEMACROS = function(msg, ...)
@@ -1526,4 +1715,5 @@ f:SetScript("OnEvent", function(_, ev)
 end)
 
 ns.Carnet = { Ouvrir = Ouvrir, Aller = function(p) Aller(p) end, Mode = Mode, Listes = Listes, Etat = Etat, Creer = Creer, Supprimer = Supprimer, CreerTout = CreerTout, RetirerListe = RetirerListe,
-    Talents = Talents, Plan = Plan, Placer = Placer, SortsDuMaitre = SortsDuMaitre, CreerEtPoser = CreerEtPoser, RetirerDesBarres = RetirerDesBarres, Poser = Poser, Cases = Cases, PAGES = PAGES }
+    Talents = Talents, Plan = Plan, Placer = Placer, SortsDuMaitre = SortsDuMaitre, CreerEtPoser = CreerEtPoser, RetirerDesBarres = RetirerDesBarres, Poser = Poser, Cases = Cases, PAGES = PAGES,
+    Rotation = { Spec = SpecRotation, SpecDuMode = SpecDuMode, PalierAu = PalierAu, Etape = EtapeRotation, DuMoment = RotationDuMoment } }

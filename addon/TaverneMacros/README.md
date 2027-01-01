@@ -8,7 +8,7 @@ macros au choix ; une macro raciale par race et des macros communes à toutes le
 | Commande | Effet |
 |---|---|
 | `/tm` | ouvre le carnet de votre classe et de votre race (aussi : le logo de la Taverne au bord de la minicarte) |
-| `/tm macros` · `talents` · `sorts` · `combat` · `lieux` · `adversaires` · `equipement` · `race` | ouvre le carnet à cette page |
+| `/tm macros` · `talents` · `sorts` · `combat` · `rotation` · `lieux` · `adversaires` · `equipement` · `race` | ouvre le carnet à cette page |
 | `/tm choix` | l'ancienne fenêtre à cases à cocher |
 | `/tm bouton` | cache ou remet le bouton de la minicarte |
 | `/tm installer` | crée (ou met à jour) les macros cochées et retire les macros de l'addon décochées |
@@ -45,6 +45,11 @@ macros, leurs sorts, leur équipement et leurs raciales.
 - **Talents** : vos rangs comparés au modèle, dans l'arbre. « Placer mes points » suit l'ordre du modèle, au clic
   seulement, hors combat.
 - **Sorts** : ce que le maître peut vous apprendre maintenant, puis aux niveaux suivants.
+- **Rotation** (3.1.0) : la priorité conseillée pour votre spécialisation, au palier de votre niveau (Armes, Fureur,
+  Protection… pour les neuf classes, plus Shockadin et Givre de zone). La spécialisation suit le mode choisi en haut ;
+  les boutons la changent, « Selon le mode » la rend. Chaque sort dit s'il est appris, à apprendre chez le maître, à
+  placer en talent, ou à quel niveau il arrive ; dessous, ce que le palier suivant ajoute. La première page en donne le
+  résumé. Contenu dans `Rotations.lua` ; `/tm rotation` ouvre la page.
 
 `Carnet.lua` dessine la fenêtre, `CarnetData.lua` en porte le contenu (textes, modèles, sorts, raciales),
 `Media/` contient les images du site et la police Cinzel (licence OFL jointe). Après l'installation, relancer le jeu en

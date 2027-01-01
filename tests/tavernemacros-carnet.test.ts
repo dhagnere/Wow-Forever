@@ -138,4 +138,55 @@ out[#out + 1] = tostring(BARRE[1] ~= nil and BARRE[2] ~= nil and BARRE[3] == nil
 return table.concat(out, "|")`);
     expect(r).toBe("spell|item|+M Ouverture|/danse|true|true|true");
   });
+
+  // 3.1.0 (01/01/2027) : rotation conseillée par spécialisation, selon le niveau.
+  const ROT = (classe: string, niveau: number, sorts: string, suite: string) => executer(JEU(classe, niveau, sorts), ...ADDON, `
+SlashCmdList.TAVERNEMACROS("rotation")
+local R = NS.Carnet.Rotation
+${suite}`);
+
+  it("paladin : le mode de montée prend la rotation Shockadin, et le palier suit le niveau", () => {
+    const r = ROT("PALADIN", 35, "{}", `
+TaverneMacrosDB.carnet.mode = "montee"
+local spec = R.Spec()
+local out = { spec.cle }
+for _, n in ipairs({ 5, 20, 35, 45 }) do out[#out + 1] = spec.paliers[R.PalierAu(spec, n)][2] end
+return table.concat(out, "|")`);
+    expect(r).toBe("shockadin|Sceau et Jugement|Exorcisme et Consécration|Horion sacré|Sceau d'autorité");
+  });
+
+  it("mage : le mode de zone prend le givre de zone, le mode PvE (12/36/3) le feu", () => {
+    const r = ROT("MAGE", 30, "{}", `
+local out = {}
+for _, m in ipairs(NS.CARNET.MAGE.modes) do out[#out + 1] = m.cle .. "=" .. R.SpecDuMode(m).cle end
+table.sort(out)
+return table.concat(out, " ")`);
+    expect(r).toBe("aoe=givre_zone pve=feu pvp=givre");
+  });
+
+  it("guerrier Armes : Frappe mortelle arrive au niveau où le modèle la place, apprise ou à venir", () => {
+    const r = ROT("WARRIOR", 40, "{}", `
+TaverneMacrosDB.carnet.mode = "warrior_armes_leveling"
+local spec = R.Spec()
+local pal = spec.paliers[R.PalierAu(spec, 40)]
+local e = R.Etape(spec, pal[3][2])
+local out = { spec.cle, pal[2], e.nom, e.niveau, e.etat }
+NIVEAU = 30
+out[#out + 1] = R.Etape(spec, pal[3][2]).etat
+RANGS[105941] = 1 NIVEAU = 40
+out[#out + 1] = R.Etape(spec, pal[3][2]).etat
+return table.concat(out, "|")`);
+    expect(r).toBe("armes|Frappe mortelle|Frappe mortelle|40|talent|plus tard|su");
+  });
+
+  it("un choix à la main passe avant le mode, et « Selon le mode » le rend", () => {
+    const r = ROT("WARRIOR", 20, "true", `
+TaverneMacrosDB.carnet.mode = "warrior_armes_leveling"
+TaverneMacrosDB.carnet.rotation = "protection"
+local a = R.Spec().cle
+TaverneMacrosDB.carnet.rotation = nil
+local spec, pal, noms = R.DuMoment()
+return a .. "|" .. R.Spec().cle .. "|" .. pal[2] .. "|" .. table.concat(noms, ", ")`);
+    expect(r).toBe("protection|armes|Fulgurance|Cri de guerre, Charge, Pourfendre, Fulgurance");
+  });
 });

@@ -2,7 +2,7 @@
 ## Title: TaverneMacros
 ## Notes: Le carnet de votre classe : macros et talents en un clic, sorts, combat, équipement — La Taverne Éternelle
 ## Author: La Taverne Éternelle
-## Version: 3.0.0
+## Version: 3.1.0
 ## Category: Action Bars
 ## X-Website: https://www.taverne-eternelle.fr/
 ## IconTexture: Interface\AddOns\TaverneMacros\Media\logo
@@ -17,4 +17,5 @@ Mage.lua
 Paladin.lua
 Chasseur.lua
 CarnetData.lua
+Rotations.lua
 Carnet.lua
