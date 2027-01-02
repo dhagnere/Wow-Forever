@@ -10,7 +10,7 @@ export const revalidate = 600;
 
 export const metadata: Metadata = {
   title: "Jobwow's videos — the Journal on screen",
-  description: "Jobwow's play sessions on WoW Forever, from 1 to 60, split into chapters by zone and level.",
+  description: "Jobwow's play sessions: WoW Forever from 1 to 60 and the Path of Exile 2 campaign, split into chapters.",
   alternates: { canonical: "/en/notebook/videos/", languages: { fr: "/carnet/videos/", en: "/en/notebook/videos/", "x-default": "/carnet/videos/" } },
 };
 
@@ -24,8 +24,8 @@ export default async function JobwowVideos() {
           <p className="surtitre">Jobwow&apos;s Journal on screen</p>
           <h1>Jobwow&apos;s videos</h1>
           <p className="chapo">
-            Every play session on WoW Forever, from 1 to 60. Each video has chapters for the zones crossed and the levels
-            gained. The weekly story stays in the <Link href="/en/notebook/">Notebook</Link>. The videos are in French.
+            WoW Forever from 1 to 60, Path of Exile 2 act by act. Each video has chapters, so you can jump straight to the boss or
+            zone you want. The weekly story stays in the <Link href="/en/notebook/">Notebook</Link>.
           </p>
         </div>
       </section>

@@ -2,15 +2,59 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { JEUX } from "@/config/jeux";
+import { Decompte } from "./Decompte";
 
-/** `fr` : page encore en français seulement, signalée dans le menu anglais. */
-interface Lien { href: string; label: string; detail?: string; fr?: boolean }
-interface Groupe { label: string; prefixe: string[]; liens: Lien[] }
-type Entree = (Lien & { prefixe: string[]; silfax?: boolean; classe?: string }) | Groupe;
+interface Lien { href: string; label: string; detail?: string }
+interface Groupe { label: string; prefixe: string[]; liens: Lien[]; jeux?: boolean }
+type Entree = (Lien & { prefixe: string[] }) | Groupe;
+type Langue = "fr" | "en";
 
-const MENU: Entree[] = [
-  { href: "/", label: "Accueil", prefixe: [], classe: "nav-accueil" },
+/** Barre de la Taverne, la même partout. Le groupe « jeux » reçoit la liste des jeux visibles. */
+const MENU: Record<Langue, Entree[]> = {
+  fr: [
+  { label: "Les jeux", prefixe: [], jeux: true, liens: [] },
+  { href: "/carnet/videos/", label: "Vidéos", prefixe: ["/carnet/videos"] },
+  { href: "/actualites/", label: "Actualités", prefixe: ["/actualites", "/articles", "/rubriques"] },
+  {
+    label: "Le Comptoir",
+    prefixe: ["/carnet", "/calendrier", "/lettre", "/communaute", "/guildes", "/a-propos"],
+    liens: [
+      { href: "/carnet/", label: "Le Carnet de Jobwow", detail: "Le récit, semaine après semaine" },
+      { href: "/calendrier/", label: "Calendrier", detail: "Raids, Hardcore, été 2027" },
+      { href: "/lettre/", label: "La Lettre de la Taverne", detail: "Chaque dimanche à 10 h" },
+      { href: "/guildes/", label: "Tableau des guildes", detail: "Les guildes francophones qui recrutent" },
+      { href: "/communaute/", label: "Communauté", detail: "Où nous retrouver" },
+      { href: "/a-propos/", label: "Qui est Jobwow ?", detail: "Le tavernier et sa charte" },
+    ],
+  },
+  ],
+  en: [
+  { label: "Games", prefixe: [], jeux: true, liens: [] },
+  { href: "/en/notebook/videos/", label: "Videos", prefixe: ["/en/notebook/videos"] },
+  { href: "/en/news/", label: "News", prefixe: ["/en/news", "/en/topics", "/en/articles"] },
+  {
+    label: "The Bar",
+    prefixe: ["/en/notebook", "/en/newsletter", "/en/guilds", "/en/calendar", "/en/community", "/en/about"],
+    liens: [
+      { href: "/en/notebook/", label: "Jobwow's notebook", detail: "The story, week after week" },
+      { href: "/en/calendar/", label: "Calendar", detail: "Raids, Hardcore, summer 2027" },
+      { href: "/en/newsletter/", label: "The Tavern's newsletter", detail: "Every Sunday at 10 am" },
+      { href: "/en/guilds/", label: "Guild board", detail: "French-speaking guilds recruiting" },
+      { href: "/en/community/", label: "Community", detail: "Where to find us" },
+      { href: "/en/about/", label: "Who is Jobwow?", detail: "The innkeeper and his charter" },
+    ],
+  },
+  ],
+};
+
+/** Barre d'un jeu, sous la première, sur toutes les pages de ce jeu. Un jeu ajouté depuis /admin/jeux n'en a pas. */
+const SALLES: { slug: string; menu: Record<Langue, Entree[]> }[] = [
+  {
+    slug: "wow-forever",
+    menu: {
+  fr: [
   {
     label: "Guides",
     prefixe: ["/guides", "/addon"],
@@ -37,23 +81,8 @@ const MENU: Entree[] = [
       { href: "/base-de-donnees/", label: "Base d'objets", detail: "Tous les objets du jeu, en français" },
     ],
   },
-  {
-    label: "Le Comptoir",
-    prefixe: ["/actualites", "/articles", "/rubriques", "/recherche", "/calendrier", "/lettre", "/communaute", "/guildes"],
-    liens: [
-      { href: "/actualites/", label: "Actualités", detail: "Nouvelles du jour, correctifs, annonces" },
-      { href: "/calendrier/", label: "Calendrier", detail: "Raids, Hardcore, été 2027" },
-      { href: "/lettre/", label: "La Lettre de la Taverne", detail: "Chaque dimanche à 10 h" },
-      { href: "/guildes/", label: "Tableau des guildes", detail: "Les guildes francophones qui recrutent" },
-      { href: "/communaute/", label: "Communauté", detail: "Discord, Page Facebook" },
-    ],
-  },
-  { href: "/carnet/", label: "Le Carnet de Jobwow", prefixe: ["/carnet"], silfax: true },
-];
-
-/** Menu de la version anglaise : mêmes rubriques ; les pages pas encore traduites mènent au site français. */
-const MENU_EN: Entree[] = [
-  { href: "/en/", label: "Home", prefixe: [], classe: "nav-accueil" },
+  ],
+  en: [
   {
     label: "Guides",
     prefixe: ["/en/leveling-guide", "/en/guides", "/en/addon"],
@@ -81,32 +110,35 @@ const MENU_EN: Entree[] = [
       { href: "/en/item-database/", label: "Item database", detail: "Every item in the game" },
     ],
   },
-  {
-    label: "The Bar",
-    prefixe: ["/en/news", "/en/topics", "/en/articles", "/en/newsletter", "/en/guilds", "/en/calendar", "/en/community"],
-    liens: [
-      { href: "/en/news/", label: "News", detail: "Daily news, patches, announcements" },
-      { href: "/en/calendar/", label: "Calendar", detail: "Raids, Hardcore, summer 2027" },
-      { href: "/en/newsletter/", label: "The Tavern's newsletter", detail: "Every Sunday at 10 am" },
-      { href: "/en/guilds/", label: "Guild board", detail: "French-speaking guilds recruiting" },
-      { href: "/en/community/", label: "Community", detail: "Discord, Facebook page" },
-    ],
+  ],
+    },
   },
-  { href: "/en/notebook/", label: "Jobwow's notebook", prefixe: ["/en/notebook"], silfax: true },
+  {
+    slug: "path-of-exile-2",
+    menu: {
+      fr: [
+        { href: "/jeux/path-of-exile-2/#campagne", label: "Campagne", prefixe: [] },
+        { href: "/jeux/path-of-exile-2/#boss", label: "Boss", prefixe: ["/jeux/path-of-exile-2/boss"] },
+        { href: "/jeux/path-of-exile-2/#videos", label: "Journal vidéo", prefixe: [] },
+      ],
+      en: [
+        { href: "/en/games/path-of-exile-2/#campagne", label: "Campaign", prefixe: [] },
+        { href: "/en/games/path-of-exile-2/#boss", label: "Bosses", prefixe: ["/en/games/path-of-exile-2/bosses"] },
+        { href: "/en/games/path-of-exile-2/#videos", label: "Video journal", prefixe: [] },
+      ],
+    },
+  },
 ];
 
-function actif(chemin: string, prefixe: string[], href?: string) {
-  if (href === "/" || href === "/en/") return chemin === href || chemin === href.slice(0, -1);
-  return prefixe.some((p) => chemin.startsWith(p));
-}
+const pageJeu = (slug: string, langue: Langue) => (langue === "en" ? `/en/games/${slug}/` : `/jeux/${slug}/`);
+const prefixes = (menu: Entree[]) => menu.flatMap((e) => e.prefixe);
+const actif = (chemin: string, prefixe: string[]) => prefixe.some((p) => chemin.startsWith(p));
+const salleDe = (chemin: string, langue: Langue) =>
+  SALLES.find((s) => chemin.startsWith(pageJeu(s.slug, langue).slice(0, -1)) || actif(chemin, prefixes(s.menu[langue])));
 
-export function NavPrincipale({ langue = "fr" }: { langue?: "fr" | "en" }) {
-  const chemin = usePathname() ?? "/";
-  const menu = langue === "en" ? MENU_EN : MENU;
-  const enFrancais = langue === "en" ? " (in French)" : "";
+/** Ferme les sous-menus au changement de page, au clic ailleurs et à la touche Échap. */
+function useFermeture(chemin: string) {
   const nav = useRef<HTMLElement>(null);
-
-  // Ferme les sous-menus au changement de page, au clic ailleurs et à la touche Échap.
   useEffect(() => {
     nav.current?.querySelectorAll("details[open]").forEach((d) => d.removeAttribute("open"));
   }, [chemin]);
@@ -123,38 +155,80 @@ export function NavPrincipale({ langue = "fr" }: { langue?: "fr" | "en" }) {
       document.removeEventListener("keydown", fermer);
     };
   }, []);
+  return nav;
+}
 
+function Menu({ menu, langue, etiquette }: { menu: Entree[]; langue: Langue; etiquette: string }) {
+  const chemin = usePathname() ?? "/";
+  const nav = useFermeture(chemin);
+  const [jeux, setJeux] = useState<{ slug: string; nom: string; couleur: string; etat: string }[]>(() => JEUX.filter((j) => j.etat !== "cache"));
+  const charge = useRef(false);
+  const chargerJeux = () => {
+    if (charge.current) return;
+    charge.current = true;
+    fetch("/api/jeux/").then((r) => r.json()).then(setJeux).catch(() => { charge.current = false; });
+  };
+  const racine = langue === "en" ? "/en/games/" : "/jeux/";
+  const ferme = langue === "en" ? "Closed door, up for a vote" : "Porte fermée, au vote";
   return (
-    <nav className="nav" aria-label={langue === "en" ? "Sections" : "Rubriques"} ref={nav}>
+    <nav className="nav" aria-label={etiquette} ref={nav}>
       {menu.map((e) =>
         "liens" in e ? (
           <details
             key={e.label}
             className="nav-groupe"
-            data-actif={actif(chemin, e.prefixe) ? "" : undefined}
+            data-actif={actif(chemin, e.prefixe) && !(e.prefixe.includes("/carnet") && chemin.startsWith("/carnet/videos")) && !(e.prefixe.includes("/en/notebook") && chemin.startsWith("/en/notebook/videos")) ? "" : undefined}
             onToggle={(ev) => {
               // Un seul sous-menu ouvert à la fois.
-              if ((ev.currentTarget as HTMLDetailsElement).open) {
-                nav.current?.querySelectorAll("details[open]").forEach((d) => d !== ev.currentTarget && d.removeAttribute("open"));
-              }
+              if (!(ev.currentTarget as HTMLDetailsElement).open) return;
+              nav.current?.querySelectorAll("details[open]").forEach((d) => d !== ev.currentTarget && d.removeAttribute("open"));
+              if (e.jeux) chargerJeux();
             }}
           >
             <summary>{e.label}</summary>
             <div className="nav-sousmenu">
-              {e.liens.map((l) => (
-                <Link key={l.href} href={l.href} hrefLang={l.fr && langue === "en" ? "fr" : undefined} aria-current={chemin.startsWith(l.href) ? "page" : undefined}>
+              {e.jeux ? (
+                <>
+                  {jeux.map((j) => (
+                    <Link key={j.slug} href={j.etat === "ouvert" ? pageJeu(j.slug, langue) : `${racine}#vote`} style={{ ["--jeu" as string]: j.couleur, borderLeftColor: j.couleur }}>
+                      {j.nom}{j.etat === "ouvert" ? null : <small>{ferme}</small>}
+                    </Link>
+                  ))}
+                  <Link href={racine}>{langue === "en" ? "All the games" : "Tous les jeux"}</Link>
+                </>
+              ) : e.liens.map((l) => (
+                <Link key={l.href} href={l.href} aria-current={chemin === l.href ? "page" : undefined}>
                   {l.label}
-                  {l.detail || (l.fr && enFrancais) ? <small>{l.detail}{l.fr ? enFrancais : ""}</small> : null}
+                  {l.detail ? <small>{l.detail}</small> : null}
                 </Link>
               ))}
             </div>
           </details>
         ) : (
-          <Link key={e.href} href={e.href} aria-current={actif(chemin, e.prefixe, e.href) ? "page" : undefined} className={[e.silfax ? "nav-silfax" : "", e.classe ?? ""].filter(Boolean).join(" ") || undefined} hrefLang={e.fr && langue === "en" ? "fr" : undefined}>
-            {e.label}
-          </Link>
+          <Link key={e.href} href={e.href} aria-current={actif(chemin, e.prefixe) ? "page" : undefined}>{e.label}</Link>
         ),
       )}
     </nav>
+  );
+}
+
+export function NavPrincipale({ langue = "fr" }: { langue?: Langue }) {
+  return <Menu menu={MENU[langue]} langue={langue} etiquette={langue === "en" ? "Sections" : "Rubriques"} />;
+}
+
+/** Seconde barre : le jeu de la page en cours, à sa couleur. */
+export function BarreJeu({ langue = "fr" }: { langue?: Langue }) {
+  const chemin = usePathname() ?? "/";
+  const salle = salleDe(chemin, langue);
+  const jeu = JEUX.find((j) => j.slug === salle?.slug);
+  if (!salle || !jeu) return null;
+  return (
+    <div className="barre-jeu" style={{ ["--jeu" as string]: jeu.couleur }}>
+      <div className="wrap">
+        <Link href={pageJeu(jeu.slug, langue)} className="barre-jeu-nom">{jeu.nom}</Link>
+        <Menu menu={salle.menu[langue]} langue={langue} etiquette={jeu.nom} />
+        {jeu.slug === "wow-forever" ? <Decompte langue={langue} /> : null}
+      </div>
+    </div>
   );
 }

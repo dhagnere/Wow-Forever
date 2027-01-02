@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PartageFacebook } from "@/components/PartageFacebook";
-import { AVIS_MINIMUM, DUREE_REEL_S, etatVideo, imagePostFacebook, lienFrancais, lireParId, longueurX, messageFacebook, nomLangue, texteReseau } from "@/modules/veille";
+import { AVIS_MINIMUM, DUREE_REEL_S, etatVideo, imagePostFacebook, lienFrancais, lireParId, longueurX, messageFacebook, nomLangue, texteReseau, tousLesJeux } from "@/modules/veille";
 import { pageFacebookAvecLien } from "@/config/reseaux";
 import { TexteACopier } from "./Copier";
 import { PILIERS, RUBRIQUES } from "@/config/taxonomie";
@@ -32,7 +32,8 @@ export default async function EditerArticle({ params, searchParams }: { params: 
   if (!Number.isInteger(id)) notFound();
   const a = await lireParId(id);
   if (!a) notFound();
-  const video = await etatVideo(a.id);
+  const [video, tous] = await Promise.all([etatVideo(a.id), tousLesJeux()]);
+  const jeux = tous.map(({ slug, nom }) => ({ slug, nom }));
   const enEchec =
     (!a.facebookPostId && !!a.facebookErreur) || (!a.facebookReelId && !!a.facebookReelErreur) ||
     (!a.instagramMediaId && !!a.instagramErreur) || (!a.tiktokPublishId && !!a.tiktokErreur);
@@ -51,7 +52,7 @@ export default async function EditerArticle({ params, searchParams }: { params: 
           <Editeur
             action={enregistrer.bind(null, a.id)}
             valeurs={{
-              titre: a.titre, chapo: a.chapo, corps: a.corps, avisSilfax: a.avisSilfax, rubrique: a.rubrique,
+              titre: a.titre, chapo: a.chapo, corps: a.corps, avisSilfax: a.avisSilfax, rubrique: a.rubrique, jeu: a.jeu,
               etiquettes: a.etiquettes.join(", "), pilier: a.pilier ?? "", description: a.description,
               accrocheFacebook: a.accrocheFacebook, texteFacebook: a.texteFacebook,
               imageId: a.image?.id ?? null, imageAlt: a.image?.alt ?? "", imageCredit: a.image?.credit ?? "", imageLegende: a.image?.legende ?? "",
@@ -76,6 +77,7 @@ export default async function EditerArticle({ params, searchParams }: { params: 
               };
             })}
             rubriques={RUBRIQUES.map((r) => ({ slug: r.slug, nom: r.nom }))}
+            jeux={jeux.some((j) => j.slug === a.jeu) ? jeux : [...jeux, { slug: a.jeu, nom: a.jeu }]}
             piliers={PILIERS}
             publie={a.statut === "publie"}
             avisMinimum={AVIS_MINIMUM}

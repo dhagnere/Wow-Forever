@@ -133,3 +133,8 @@ export type { CreatureReleve, ObjetReleve, ReleveButin, SerieButin } from "./but
 export { butinReleve, butinReleveInstance, enregistrerReleveButin, lireReleveButin, seriesButin, supprimerSerieButin } from "./butin/releve";
 export type { JournalImporte, JournalTrace, LieuTrace } from "./trace/journal";
 export { comptesLieuxTrace, enregistrerJournalTrace, journauxTrace, lieuxTrace, lireJournalTrace, supprimerJournalTrace } from "./trace/journal";
+
+// Jeux de la Taverne (config/jeux.ts et table « jeux », /admin/jeux) et vote pour la prochaine porte.
+export type { SaisieJeu } from "./jeux/regles";
+export { jeuDeVideo, lireRubriques, reunirJeux, verifierJeu } from "./jeux/regles";
+export { enregistrerJeu, jeuxVisibles, supprimerJeu, tousLesJeux, voixDesJeux, voterPourJeu } from "./jeux/depot";

@@ -44,6 +44,8 @@ describe("formulaire du compte", () => {
 
   it("n'accepte que des clés de guide connues", () => {
     expect(cleGuideValide("alliance:humain:mage")).toBe(true);
+    expect(cleGuideValide("poe2:acte-1")).toBe(true);
+    expect(cleGuideValide("poe2:acte-10")).toBe(false);
     expect(cleGuideValide("horde:mort-vivant:demoniste")).toBe(true);
     expect(cleGuideValide("alliance:humain:mage; DROP TABLE")).toBe(false);
     expect(cleGuideValide("pandarie:humain:mage")).toBe(false);

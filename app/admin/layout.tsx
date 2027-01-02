@@ -18,6 +18,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <Link href="/admin/veille/revue/">Revue du jour</Link>
             <Link href="/admin/reseaux/">Réseaux</Link>
             <Link href="/admin/lettre/">Lettre</Link>
+            <Link href="/admin/jeux/">Jeux</Link>
             <Link href="/admin/comptes/">Comptes</Link>
             <Link href="/admin/videos/">Vidéos</Link>
             <Link href="/admin/probe/">Routes à valider</Link>

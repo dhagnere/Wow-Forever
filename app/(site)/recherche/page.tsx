@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { rechercherPublies } from "@/modules/veille";
 import { Ariane } from "@/components/Ariane";
+import { TrouvesJeux } from "@/components/TrouvesJeux";
 import { Repertoire } from "@/components/Repertoire";
 import { fondBandeau } from "@/lib/ecrans";
 
@@ -17,13 +18,14 @@ export default async function Recherche({ searchParams }: { searchParams: Promis
       <section className="bandeau-page" style={fondBandeau("gnomeregan")}>
         <div className="wrap">
           <Ariane etapes={[{ nom: "Recherche" }]} />
-          <p className="surtitre">Dans les articles du site</p>
+          <p className="surtitre">Dans toute la Taverne</p>
           <h1>{q ? <>Résultats pour <span className="accent">« {q} »</span></> : "Rechercher"}</h1>
-          <p className="chapo">{q ? `${articles.length} article${articles.length > 1 ? "s" : ""} trouvé${articles.length > 1 ? "s" : ""}.` : "Une classe, un donjon, une zone, un mot de l'article : tapez, Jobwow cherche."}</p>
+          <p className="chapo">{q ? `${articles.length} article${articles.length > 1 ? "s" : ""} trouvé${articles.length > 1 ? "s" : ""}.` : "Un jeu, un boss, une classe, un donjon, un mot de l'article : tapez, Jobwow cherche."}</p>
         </div>
       </section>
       <div className="wrap contenu">
         {q ? <span hidden data-recherche={q} data-lieu="site" data-resultats={articles.length} /> : null}
+        {q ? <TrouvesJeux q={q} /> : null}
         <Repertoire articles={articles} total={articles.length} page={1} base="/recherche/" requete={q} />
       </div>
     </>

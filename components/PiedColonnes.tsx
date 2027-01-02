@@ -9,7 +9,16 @@ type Colonne = { titre: string; liens: [string, string][] };
 const COLONNES: Record<"fr" | "en", Colonne[]> = {
   fr: [
     {
-      titre: "Guides",
+      titre: "Les jeux",
+      liens: [
+        ["/jeux/wow-forever/", "WoW Forever"],
+        ["/jeux/path-of-exile-2/", "Path of Exile 2"],
+        ["/jeux/path-of-exile-2/#boss", "Boss de l'acte 1"],
+        ["/jeux/", "Tous les jeux"],
+      ],
+    },
+    {
+      titre: "Guides WoW",
       liens: [
         ["/guides/parcours/", "Guide de 1 à 60"],
         ["/addon/", "Addon TaverneRoutes"],
@@ -21,7 +30,7 @@ const COLONNES: Record<"fr" | "en", Colonne[]> = {
       ],
     },
     {
-      titre: "Explorer",
+      titre: "Explorer Azeroth",
       liens: [
         ["/classes/", "Classes et talents"],
         ["/races/", "Races"],
@@ -60,7 +69,16 @@ const COLONNES: Record<"fr" | "en", Colonne[]> = {
   ],
   en: [
     {
-      titre: "Guides",
+      titre: "Games",
+      liens: [
+        ["/en/games/wow-forever/", "WoW Forever"],
+        ["/en/games/path-of-exile-2/", "Path of Exile 2"],
+        ["/en/games/path-of-exile-2/#boss", "Act 1 bosses"],
+        ["/en/games/", "All the games"],
+      ],
+    },
+    {
+      titre: "WoW guides",
       liens: [
         ["/en/leveling-guide/", "Leveling guide 1-60"],
         ["/en/addon/", "TaverneRoutes addon"],
@@ -72,7 +90,7 @@ const COLONNES: Record<"fr" | "en", Colonne[]> = {
       ],
     },
     {
-      titre: "Explore",
+      titre: "Explore Azeroth",
       liens: [
         ["/en/classes/", "Classes and talents"],
         ["/en/races/", "Races"],

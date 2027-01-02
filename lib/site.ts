@@ -1,6 +1,6 @@
 export const SITE = {
   nom: "La Taverne Éternelle",
-  signature: "L'actualité de WoW Forever, servie chaque matin par Jobwow",
+  signature: "Chaque jeu a sa porte. On les pousse toutes.",
   /** Signature de fin d'article. */
   signatureArticle: "— Jobwow, au comptoir de la Taverne",
   auteur: "Jobwow",
@@ -22,6 +22,7 @@ export const SITE = {
   contact: process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "contact@taverne-eternelle.fr",
   mentionBlizzard:
     "Site de fans indépendant, non affilié à Blizzard Entertainment. World of Warcraft et Warcraft sont des marques de Blizzard Entertainment.",
+  mentionGgg: "Path of Exile est une marque de Grinding Gear Games. Ce site n'est ni affilié à Grinding Gear Games ni approuvé par ce studio.",
 };
 
 const FORMAT_JOUR = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" });

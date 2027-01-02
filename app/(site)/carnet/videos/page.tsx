@@ -11,7 +11,7 @@ export const revalidate = 600;
 
 export const metadata: Metadata = {
   title: "Les vidéos de Jobwow — le Journal en images",
-  description: "Les séances de jeu de Jobwow sur WoW Forever, de 1 à 60, découpées en chapitres par zone et par niveau.",
+  description: "Les séances de jeu de Jobwow : WoW Forever de 1 à 60, la campagne de Path of Exile 2, chapitre par chapitre.",
   alternates: { canonical: "/carnet/videos/", languages: languesDe("/carnet/videos/") },
 };
 
@@ -25,8 +25,8 @@ export default async function VideosJobwow() {
           <p className="surtitre">Le Journal de Jobwow en images</p>
           <h1>Les vidéos de Jobwow</h1>
           <p className="chapo">
-            Chaque séance de jeu sur WoW Forever, de 1 à 60. Les chapitres de chaque vidéo suivent les zones traversées et les
-            niveaux gagnés. Le récit de la semaine reste dans le <Link href="/carnet/">Carnet</Link>.
+            WoW Forever de 1 à 60, Path of Exile 2 acte par acte. Chaque vidéo a ses chapitres, pour aller droit au boss ou à la zone
+            qui vous intéresse. Le récit de la semaine reste dans le <Link href="/carnet/">Carnet</Link>.
           </p>
         </div>
       </section>

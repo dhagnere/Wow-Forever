@@ -77,7 +77,8 @@ export async function lireImage(id: number, variante: "une" | "og"): Promise<Ima
   const colonne = variante === "og" ? "donnees_og" : "donnees";
   const { rows } = await pool().query<{ donnees: Buffer; publique: boolean }>(
     `SELECT m.${colonne} AS donnees,
-            EXISTS (SELECT 1 FROM articles a WHERE (a.image_id = m.id OR a.image_facebook_id = m.id) AND a.statut = 'publie') AS publique
+            EXISTS (SELECT 1 FROM articles a WHERE (a.image_id = m.id OR a.image_facebook_id = m.id) AND a.statut = 'publie')
+            OR EXISTS (SELECT 1 FROM jeux j WHERE j.image_id = m.id AND j.etat <> 'cache') AS publique
      FROM medias m WHERE m.id = $1`,
     [id],
   );
@@ -88,7 +89,7 @@ export async function lireImage(id: number, variante: "une" | "og"): Promise<Ima
 export async function supprimerSiOrpheline(id: number | null): Promise<void> {
   if (!id) return;
   await pool().query(
-    "DELETE FROM medias m WHERE m.id = $1 AND NOT EXISTS (SELECT 1 FROM articles a WHERE a.image_id = m.id OR a.image_facebook_id = m.id)",
+    "DELETE FROM medias m WHERE m.id = $1 AND NOT EXISTS (SELECT 1 FROM articles a WHERE a.image_id = m.id OR a.image_facebook_id = m.id) AND NOT EXISTS (SELECT 1 FROM jeux j WHERE j.image_id = m.id)",
     [id],
   );
 }

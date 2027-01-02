@@ -8,11 +8,11 @@ import { SITE } from "@/lib/site";
 const TXT = {
   fr: {
     titre: "Rejoindre la Taverne",
-    chapo: "Trois façons de ne rien rater de WoW Forever. Choisissez la vôtre, ou les trois.",
+    chapo: "Trois façons de ne rien rater. Choisissez la vôtre, ou les trois.",
     lettre: "La Lettre du dimanche",
     lettreTexte: "Chaque dimanche à 10 h : le billet de Jobwow, les cinq nouvelles de la semaine, un tuyau de jeu. Gratuite, désinscription en un clic.",
     youtube: "Le Journal en vidéo",
-    youtubeTexte: "Les soirées de Jobwow de 1 à 60, en épisodes de 15 à 20 minutes, et des Shorts des meilleurs moments.",
+    youtubeTexte: "WoW Forever, Path of Exile 2 et la suite : les soirées de Jobwow en épisodes, morts comprises.",
     youtubeBouton: "S'abonner à la chaîne",
     facebook: "La Page Facebook",
     facebookTexte: "Les articles du jour, les illustrations et les tournées du tavernier, entre 8 h et 22 h.",
@@ -21,11 +21,11 @@ const TXT = {
   },
   en: {
     titre: "Join the Tavern",
-    chapo: "Three ways to keep up with WoW Forever. Pick yours, or all three.",
+    chapo: "Three ways to keep up. Pick yours, or all three.",
     lettre: "The Sunday newsletter",
     lettreTexte: "Every Sunday at 10 am: Jobwow's note, the week's five news items and a gameplay tip. Free, one-click unsubscribe.",
     youtube: "The video journal",
-    youtubeTexte: "Jobwow's evenings from 1 to 60, in 15 to 20 minute episodes, plus Shorts of the best moments (in French).",
+    youtubeTexte: "WoW Forever, Path of Exile 2 and whatever comes next: Jobwow's evenings in episodes, deaths included.",
     youtubeBouton: "Subscribe to the channel",
     facebook: "The Facebook page",
     facebookTexte: "Daily articles, artwork and the innkeeper's rounds, between 8 am and 10 pm (Paris time).",

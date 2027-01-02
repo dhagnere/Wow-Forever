@@ -18,6 +18,7 @@ interface Ligne {
   facebook_reel_id: string | null; facebook_reel_erreur: string | null;
   instagram_media_id: string | null; instagram_erreur: string | null;
   tiktok_publish_id: string | null; tiktok_erreur: string | null;
+  jeu: string;
 }
 
 function versArticle(l: Ligne): Article {
@@ -34,6 +35,7 @@ function versArticle(l: Ligne): Article {
     instagramErreur: l.instagram_erreur,
     tiktokPublishId: l.tiktok_publish_id,
     tiktokErreur: l.tiktok_erreur,
+    jeu: l.jeu,
     statut: l.statut, score: l.score, origine: l.origine, creeLe: l.cree_le,
     modifieLe: l.modifie_le, publieLe: l.publie_le, facebookPostId: l.facebook_post_id,
     facebookPublieLe: l.facebook_publie_le, facebookTentatives: l.facebook_tentatives, facebookErreur: l.facebook_erreur,
@@ -90,6 +92,8 @@ export type Modifications = Pick<Article, "titre" | "chapo" | "corps" | "avisSil
   imageCredit: string;
   /** Légende affichée sous l'image d'en-tête (facultative). */
   imageLegende?: string;
+  /** Jeu dont parle l'article (config/jeux.ts) ; absent : inchangé. */
+  jeu?: string;
   /** Rangs (à partir de 0) des sources à afficher sur le site ; absent : choix inchangé. */
   sourcesAffichees?: number[];
 };
@@ -117,11 +121,11 @@ export async function modifier(id: number, m: Modifications): Promise<Article> {
     const { rows } = await client.query<Ligne>(
       `UPDATE articles SET slug=$2, titre=$3, chapo=$4, corps=$5, avis_silfax=$6, rubrique=$7, etiquettes=$8,
          pilier=$9, description=$10, accroche_facebook=$11, texte_facebook=$12, image_alt=$13, image_credit=$14,
-         sources=$15, image_legende=COALESCE($16, image_legende), modifie_le=now()
+         sources=$15, image_legende=COALESCE($16, image_legende), jeu=COALESCE($17, jeu), modifie_le=now()
        WHERE id=$1 RETURNING *`,
       [id, slug, m.titre, m.chapo, m.corps, m.avisSilfax, m.rubrique, m.etiquettes, m.pilier,
        m.description, m.accrocheFacebook, m.texteFacebook, m.imageAlt.trim(), m.imageCredit.trim(), JSON.stringify(sources),
-       m.imageLegende === undefined ? null : m.imageLegende.trim().slice(0, 200)],
+       m.imageLegende === undefined ? null : m.imageLegende.trim().slice(0, 200), m.jeu ?? null],
     );
     // Titre, accroche ou rubrique ont pu changer : la vidéo du Reel sera refabriquée au prochain besoin.
     await oublierVideo(id);
@@ -197,6 +201,7 @@ export async function lirePublie(slug: string): Promise<Article | null> {
 }
 
 export interface FiltrePublies {
+  jeu?: string;
   rubrique?: string;
   pilier?: string;
   limite?: number;
@@ -207,9 +212,9 @@ export interface FiltrePublies {
 export async function listerPublies(f: FiltrePublies = {}): Promise<Article[]> {
   const { rows } = await pool().query<Ligne>(
     `SELECT * FROM articles WHERE statut='publie'
-       AND ($1::text IS NULL OR rubrique=$1) AND ($2::text IS NULL OR pilier=$2) AND ($3::int IS NULL OR id<>$3)
+       AND ($1::text IS NULL OR rubrique=$1) AND ($2::text IS NULL OR pilier=$2) AND ($3::int IS NULL OR id<>$3) AND ($6::text IS NULL OR jeu=$6)
      ORDER BY publie_le DESC LIMIT $4 OFFSET $5`,
-    [f.rubrique ?? null, f.pilier ?? null, f.sauf ?? null, f.limite ?? 20, f.decalage ?? 0],
+    [f.rubrique ?? null, f.pilier ?? null, f.sauf ?? null, f.limite ?? 20, f.decalage ?? 0, f.jeu ?? null],
   );
   return rows.map(versArticle);
 }
@@ -436,9 +441,9 @@ export async function lirePublieEn(slug: string): Promise<Article | null> {
 
 export async function listerPubliesEn(f: FiltrePublies = {}): Promise<Article[]> {
   const { rows } = await pool().query<LigneEn>(
-    `${SELECT_EN} AND ($1::text IS NULL OR a.rubrique=$1) AND ($2::text IS NULL OR a.pilier=$2) AND ($3::int IS NULL OR a.id<>$3)
+    `${SELECT_EN} AND ($1::text IS NULL OR a.rubrique=$1) AND ($2::text IS NULL OR a.pilier=$2) AND ($3::int IS NULL OR a.id<>$3) AND ($6::text IS NULL OR a.jeu=$6)
      ORDER BY a.publie_le DESC LIMIT $4 OFFSET $5`,
-    [f.rubrique ?? null, f.pilier ?? null, f.sauf ?? null, f.limite ?? 20, f.decalage ?? 0],
+    [f.rubrique ?? null, f.pilier ?? null, f.sauf ?? null, f.limite ?? 20, f.decalage ?? 0, f.jeu ?? null],
   );
   return rows.map(versArticleEn);
 }

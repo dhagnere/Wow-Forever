@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BOSS_POE2 } from "@/content/poe2";
 import { CLASSES } from "@/content/classes";
 import { cheminAnglais, cheminFrancais, CLASSES_EN, languesDe, lienGuideEn, LIEUX_EN, nomDonjonEn, RACES_EN } from "@/lib/anglais";
 import { tousLesLieux } from "@/lib/cartes";
@@ -13,7 +14,7 @@ import { blocageAjout, blocageRetrait } from "@/lib/calculateur";
 describe("version anglaise", () => {
   it("relie chaque page française traduite à sa page anglaise, et retour", () => {
     const pages = [
-      "/", "/guides/parcours/", "/classes/", "/races/",
+      "/", "/jeux/", "/jeux/wow-forever/", "/jeux/path-of-exile-2/", ...BOSS_POE2.map((b) => `/jeux/path-of-exile-2/boss/${b.slug}/`), "/guides/parcours/", "/classes/", "/races/",
       ...CLASSES.flatMap((c) => [`/classes/${c.slug}/`, `/classes/${c.slug}/talents/`]),
       ...combinaisons().map((c) => `/guides/parcours/${c.race.slug}/${c.classe.slug}/`),
       "/cartes/", "/base-de-donnees/", "/base-de-donnees/objets/", "/base-de-donnees/objets/19019/",

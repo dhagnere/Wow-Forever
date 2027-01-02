@@ -4,7 +4,7 @@ import { guidesDuJoueur, lettresParues, markdownVersHtml } from "@/modules/veill
 import { Ariane } from "@/components/Ariane";
 import { fondBandeau } from "@/lib/ecrans";
 import { joueurConnecte, retourSur } from "@/lib/joueur";
-import { lienGuideEn, nomClasseEn, nomRaceEn } from "@/lib/anglais";
+import { decrireProgression } from "@/lib/progression";
 import { AccesCompte } from "@/app/(site)/compte/Formulaires";
 import { seDeconnecterEn } from "@/app/(site)/compte/actions";
 
@@ -33,7 +33,7 @@ export default async function CompteEn({ searchParams }: Props) {
           <Ariane langue="en" etapes={[{ nom: "My account" }]} />
           <p className="surtitre">La Taverne Éternelle</p>
           <h1>{j ? <>Hello, <span className="accent">{j.pseudo}</span></> : "Your Tavern account"}</h1>
-          <p className="chapo">{j ? "Your progress in the leveling guides." : "A free account to save your progress in the 1-60 leveling guide, quest by quest, on all your devices."}</p>
+          <p className="chapo">{j ? "Your progress in the leveling guides." : "A free account to save your progress in every game, on all your devices."}</p>
         </div>
       </section>
       <div className="wrap contenu">
@@ -43,8 +43,9 @@ export default async function CompteEn({ searchParams }: Props) {
             <div>
               <h2 className="section-titre" style={{ fontSize: 24 }}>What the account gives you</h2>
               <ul className="liste-lettre">
-                <li><strong>Your progress saved</strong> in the <Link href="/en/leveling-guide/">1-60 leveling guide</Link>, quest by quest, on all your devices.</li>
+                <li><strong>Your progress saved</strong> in the <Link href="/en/leveling-guide/">1-60 leveling guide</Link> and in <Link href="/en/games/path-of-exile-2/#campagne">the Path of Exile 2 campaign</Link>, on all your devices.</li>
                 <li><strong>A daily tally</strong>: how many quests you turned in each day.</li>
+                <li><strong>One vote</strong> to choose <Link href="/en/games/">the Tavern&apos;s next game</Link>.</li>
                 <li><strong>The newsletter</strong> every Sunday, if you tick the box.</li>
               </ul>
               <p className="doux">Free, no ads. Your account can be deleted in one click, progress included. The same account works on the French site.</p>
@@ -60,17 +61,17 @@ export default async function CompteEn({ searchParams }: Props) {
               {guides.length ? (
                 <ul className="liste-lettre">
                   {guides.map((g) => {
-                    const [, race, classe] = g.guide.split(":");
+                    const d = decrireProgression(g.guide, g.faites, "en");
                     return (
                       <li key={g.guide}>
-                        <Link href={lienGuideEn(race, classe)}>Leveling guide 1-60 · {nomRaceEn(race)} {nomClasseEn(classe)}</Link>{" "}
-                        <span className="doux">· {g.faites} quest{g.faites === 1 ? "" : "s"} done · last updated {dateEn(g.majLe)}</span>
+                        <Link href={d.lien}>{d.nom}</Link>{" "}
+                        <span className="doux">· {d.bilan} · last updated {dateEn(g.majLe)}</span>
                       </li>
                     );
                   })}
                 </ul>
               ) : (
-                <p>No guide started yet. <Link href="/en/leveling-guide/">Pick my race and class in the 1-60 leveling guide</Link>.</p>
+                <p>No guide started yet. <Link href="/en/games/">Pick a game</Link>.</p>
               )}
             </section>
             <section aria-labelledby="t-lettres">

@@ -3,16 +3,18 @@ import Link from "next/link";
 import { combinaisons, nomRace } from "@/lib/guide";
 import { RUBRIQUES } from "@/config/taxonomie";
 import { CLASSES } from "@/content/classes";
+import { BOSS_POE2 } from "@/content/poe2";
 import { ZONES, DONJONS } from "@/content/monde";
 import { FICHES_ORIGINE } from "@/content/reference";
 import { languesDe } from "@/lib/anglais";
 import { Ariane } from "@/components/Ariane";
 import { fondBandeau } from "@/lib/ecrans";
 
-export const metadata: Metadata = { title: "Plan du site", description: "Toutes les pages de la Taverne Éternelle : guides de 1 à 60, classes, races, zones, cartes, donjons, base d'objets et actualité de WoW Forever.", alternates: { canonical: "/plan-du-site/", languages: languesDe("/plan-du-site/") } };
+export const metadata: Metadata = { title: "Plan du site", description: "Toutes les pages de la Taverne Éternelle : WoW Forever, Path of Exile 2, guides de 1 à 60, classes, races, zones, cartes, donjons, base d'objets et actualité de WoW Forever.", alternates: { canonical: "/plan-du-site/", languages: languesDe("/plan-du-site/") } };
 
 export default function PlanDuSite() {
   const blocs: { titre: string; liens: [string, string][] }[] = [
+    { titre: "Les jeux", liens: [["/jeux/", "Tous les jeux"], ["/jeux/wow-forever/", "WoW Forever"], ["/jeux/path-of-exile-2/", "Path of Exile 2"], ...BOSS_POE2.map((b) => [`/jeux/path-of-exile-2/boss/${b.slug}/`, b.nom] as [string, string])] },
     { titre: "Actualités", liens: [["/actualites/", "Toutes les actualités"], ...RUBRIQUES.filter((r) => r.famille === "fil").map((r) => [`/rubriques/${r.slug}/`, r.nom] as [string, string])] },
     { titre: "Classes", liens: [["/classes/", "Les neuf classes"], ...CLASSES.map((c) => [`/classes/${c.slug}/`, c.nom] as [string, string])] },
     { titre: "Races", liens: [["/races/", "Toutes les races"], ["/races/skyborne/", "Skyborne, la nouvelle race"]] },

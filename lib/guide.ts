@@ -109,7 +109,8 @@ export function combinaisons(): { race: RaceGuide; classe: (typeof CLASSES)[numb
 export const cleGuide = (race: RaceGuide, classe: string) => `${race.faction}:${race.slug}:${classe}`;
 
 export function libelleGuide(cle: string): { nom: string; lien: string } {
-  const [, race, classe] = cle.split(":");
+  const [famille, race, classe] = cle.split(":");
+  if (famille === "poe2") return { nom: `Path of Exile 2 · ${race.replace("acte-", "acte ")}`, lien: "/jeux/path-of-exile-2/#campagne" };
   const r = raceGuide(race);
   const c = CLASSES.find((x) => x.slug === classe);
   return { nom: `Guide de 1 à 60 · ${r ? nomRace(r) : race} ${c?.nom.toLowerCase() ?? classe}`, lien: `/guides/parcours/${race}/${classe}/` };

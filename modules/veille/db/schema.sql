@@ -477,3 +477,30 @@ CREATE TABLE IF NOT EXISTS trace_lieux (
   PRIMARY KEY (genre, ident, carte, x, y)
 );
 CREATE INDEX IF NOT EXISTS trace_lieux_ident_idx ON trace_lieux (genre, ident);
+
+-- Site multi-jeux : jeux ajoutés ou retouchés depuis /admin/jeux (ceux du code sont dans config/jeux.ts ; même slug = remplacement).
+CREATE TABLE IF NOT EXISTS jeux (
+  slug          TEXT PRIMARY KEY CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND char_length(slug) <= 60),
+  nom           TEXT NOT NULL,
+  accroche      TEXT NOT NULL DEFAULT '',
+  accroche_en   TEXT NOT NULL DEFAULT '',
+  etat          TEXT NOT NULL DEFAULT 'cache' CHECK (etat IN ('cache', 'annonce', 'ouvert')),
+  ordre         INTEGER NOT NULL DEFAULT 100,
+  couleur       TEXT NOT NULL DEFAULT '#f0b04e' CHECK (couleur ~ '^#[0-9a-f]{6}$'),
+  image_id      INTEGER REFERENCES medias (id) ON DELETE SET NULL,
+  image_alt     TEXT NOT NULL DEFAULT '',
+  credit        TEXT NOT NULL DEFAULT '',
+  mots_video    TEXT[] NOT NULL DEFAULT '{}',
+  rubriques     JSONB NOT NULL DEFAULT '[]'::jsonb,
+  maj_le        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- Vote pour la prochaine porte : une voix par compte, modifiable. Effacée avec le compte.
+CREATE TABLE IF NOT EXISTS jeux_votes (
+  joueur_id  INTEGER PRIMARY KEY REFERENCES joueurs (id) ON DELETE CASCADE,
+  jeu        TEXT NOT NULL,
+  vote_le    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS jeux_votes_jeu_idx ON jeux_votes (jeu);
+-- Jeu dont parle un article ; les articles déjà parus concernent tous WoW Forever.
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS jeu TEXT NOT NULL DEFAULT 'wow-forever';
+CREATE INDEX IF NOT EXISTS articles_jeu ON articles (jeu, publie_le DESC);

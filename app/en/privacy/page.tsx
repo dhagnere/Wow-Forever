@@ -52,9 +52,9 @@ export default function Privacy() {
 
           <h2>Your player account</h2>
           <p>
-            The account is optional. It lets you log in, save your progress in the 1-60 leveling guide and, if you tick the box, receive the newsletter.
-            We keep your username, your email address, a fingerprint of your password (never the password itself), the quests you ticked and the number
-            of quests done each day. This data is hosted by Scalingo, in France, and serves no other purpose.
+            The account is optional. It lets you log in, save your progress in each game, vote for the site&apos;s next game and, if you tick the box, receive the newsletter.
+            We keep your username, your email address, a fingerprint of your password (never the password itself), the quests and steps you ticked,
+            their number each day and the game you voted for (only the vote totals are public). This data is hosted by Scalingo, in France, and serves no other purpose.
           </p>
           <p>
             Staying logged in requires a cookie, <code>taverne_joueur</code>, set only when you log in and valid for thirty days. It is only used to

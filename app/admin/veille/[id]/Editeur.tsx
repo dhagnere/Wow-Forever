@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef, useState, useTransition } from "reac
 import type { EtatEdition } from "../actions";
 
 interface Valeurs {
-  titre: string; chapo: string; corps: string; avisSilfax: string; rubrique: string; etiquettes: string;
+  titre: string; chapo: string; corps: string; avisSilfax: string; rubrique: string; jeu: string; etiquettes: string;
   pilier: string; description: string; accrocheFacebook: string; texteFacebook: string;
   imageId: number | null; imageAlt: string; imageCredit: string; imageLegende: string; imageFacebookId: number | null;
   avisPropose: string;
@@ -269,7 +269,7 @@ function ImageFacebookProposee({ images, toutes, actuelle }: { images: ImageProp
 }
 
 export function Editeur({
-  action, proposerAvis, proposerLegende, proposerTexteFacebook, valeurs, rubriques, piliers, publie, avisMinimum, sources, imagesProposees = [],
+  action, proposerAvis, proposerLegende, proposerTexteFacebook, valeurs, rubriques, jeux, piliers, publie, avisMinimum, sources, imagesProposees = [],
   toutesImages = [],
 }: {
   imagesProposees?: ImageProposeeEditeur[];
@@ -281,6 +281,7 @@ export function Editeur({
   proposerAvis: (contenu: { titre: string; chapo: string; corps: string }) => Promise<{ avis?: string; erreur?: string }>;
   valeurs: Valeurs;
   rubriques: { slug: string; nom: string }[];
+  jeux: { slug: string; nom: string }[];
   piliers: readonly string[];
   publie: boolean;
   avisMinimum: number;
@@ -380,6 +381,12 @@ export function Editeur({
           <label htmlFor="rubrique">Rubrique</label>
           <select id="rubrique" name="rubrique" defaultValue={valeurs.rubrique}>
             {rubriques.map((r) => <option key={r.slug} value={r.slug}>{r.nom}</option>)}
+          </select>
+        </div>
+        <div className="champ">
+          <label htmlFor="jeu">Jeu</label>
+          <select id="jeu" name="jeu" defaultValue={valeurs.jeu}>
+            {jeux.map((j) => <option key={j.slug} value={j.slug}>{j.nom}</option>)}
           </select>
         </div>
         <div className="champ">

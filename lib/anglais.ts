@@ -159,6 +159,7 @@ const GUIDES: [string, string][] = [
   ["/a-propos/", "/en/about/"],
   ["/plan-du-site/", "/en/sitemap/"],
   ["/recherche/", "/en/search/"],
+  ["/jeux/", "/en/games/"],
 ];
 
 /** Rubriques des articles : slug français → slug, nom et description en anglais (/en/topics/<slug>/). */
@@ -203,6 +204,10 @@ export function cheminAnglais(chemin: string): string | null {
   const g = GUIDES.find(([fr]) => fr === c);
   if (g) return g[1];
   if (c === "/actualites/") return "/en/news/";
+  const b = /^\/jeux\/path-of-exile-2\/boss\/([a-z0-9-]+)\/$/.exec(c);
+  if (b) return `/en/games/path-of-exile-2/bosses/${b[1]}/`;
+  const j = /^\/jeux\/([a-z0-9-]+)\/$/.exec(c);
+  if (j) return `/en/games/${j[1]}/`;
   const gu = /^\/guildes\/([a-z0-9-]+)\/$/.exec(c);
   if (gu && gu[1] !== "modifier") return `/en/guilds/${gu[1]}/`;
   let r = /^\/rubriques\/([a-z-]+)\/$/.exec(c);
@@ -239,6 +244,10 @@ export function cheminFrancais(chemin: string): string {
   const g = GUIDES.find(([, en]) => en === c);
   if (g) return g[0];
   if (c === "/en/news/") return "/actualites/";
+  const b = /^\/en\/games\/path-of-exile-2\/bosses\/([a-z0-9-]+)\/$/.exec(c);
+  if (b) return `/jeux/path-of-exile-2/boss/${b[1]}/`;
+  const j = /^\/en\/games\/([a-z0-9-]+)\/$/.exec(c);
+  if (j) return `/jeux/${j[1]}/`;
   const gu = /^\/en\/guilds\/([a-z0-9-]+)\/$/.exec(c);
   if (gu && gu[1] !== "edit") return `/guildes/${gu[1]}/`;
   let r = /^\/en\/topics\/([a-z-]+)\/$/.exec(c);

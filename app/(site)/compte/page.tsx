@@ -5,7 +5,7 @@ import { Ariane } from "@/components/Ariane";
 import { fondBandeau } from "@/lib/ecrans";
 import { joueurConnecte, retourSur } from "@/lib/joueur";
 import { dateLongue } from "@/lib/site";
-import { libelleGuide } from "@/lib/guide";
+import { decrireProgression } from "@/lib/progression";
 import { AccesCompte, FormulaireMotDePasse, FormulaireSuppression } from "./Formulaires";
 import { basculerLettre, seDeconnecter } from "./actions";
 
@@ -36,7 +36,7 @@ export default async function Compte({ searchParams }: Props) {
           <p className="surtitre">La Taverne Éternelle</p>
           <h1>{j ? <>Bonjour, <span className="accent">{j.pseudo}</span></> : "Votre compte à la Taverne"}</h1>
           <p className="chapo">
-            {j ? "Votre progression dans les guides, la Lettre et vos réglages." : "Un compte gratuit pour sauvegarder votre progression dans le guide de 1 à 60, et recevoir la Lettre si vous le souhaitez."}
+            {j ? "Votre progression dans les guides, la Lettre et vos réglages." : "Un compte gratuit pour sauvegarder votre progression dans chaque jeu, et recevoir la Lettre si vous le souhaitez."}
           </p>
         </div>
       </section>
@@ -47,8 +47,9 @@ export default async function Compte({ searchParams }: Props) {
             <div>
               <h2 className="section-titre" style={{ fontSize: 24 }}>Ce que le compte vous apporte</h2>
               <ul className="liste-lettre">
-                <li><strong>Votre progression sauvegardée</strong> dans le <Link href="/guides/parcours/">guide de 1 à 60</Link>, quête par quête, sur tous vos appareils.</li>
+                <li><strong>Votre progression sauvegardée</strong> dans le <Link href="/guides/parcours/">guide de 1 à 60</Link> de WoW Forever et dans <Link href="/jeux/path-of-exile-2/#campagne">la campagne de Path of Exile 2</Link>, sur tous vos appareils.</li>
                 <li><strong>Le bilan de chaque jour</strong> : combien de quêtes vous avez bouclées.</li>
+                <li><strong>Une voix</strong> pour choisir <Link href="/jeux/">le prochain jeu</Link> de la Taverne.</li>
                 <li><strong>La Lettre</strong> du dimanche, si vous cochez la case.</li>
               </ul>
               <p className="doux">Gratuit, sans publicité. Votre compte s&apos;efface en un clic, progression comprise.</p>
@@ -65,13 +66,13 @@ export default async function Compte({ searchParams }: Props) {
                 <ul className="liste-lettre">
                   {guides.map((g) => (
                     <li key={g.guide}>
-                      <Link href={libelleGuide(g.guide).lien}>{libelleGuide(g.guide).nom}</Link>{" "}
-                      <span className="doux">· {g.faites} quêtes faites · dernière mise à jour le {dateLongue(g.majLe.toISOString().slice(0, 10))}</span>
+                      <Link href={decrireProgression(g.guide, g.faites).lien}>{decrireProgression(g.guide, g.faites).nom}</Link>{" "}
+                      <span className="doux">· {decrireProgression(g.guide, g.faites).bilan} · dernière mise à jour le {dateLongue(g.majLe.toISOString().slice(0, 10))}</span>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p>Aucun guide commencé. <Link href="/guides/parcours/">Choisir ma race et ma classe dans le guide de 1 à 60</Link>.</p>
+                <p>Aucun guide commencé. <Link href="/jeux/">Choisir un jeu</Link>.</p>
               )}
             </section>
             <section aria-labelledby="t-lettre">

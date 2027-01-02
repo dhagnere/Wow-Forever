@@ -16,7 +16,7 @@ const nomEcranEn = (slug: SlugEcran) => {
 export function Visuel({ hauteur, texte, teinte, ecran, langue = "fr" }: { hauteur: number | string; texte?: string; teinte?: string; ecran?: SlugEcran; langue?: "fr" | "en" }) {
   const style: CSSProperties = { height: hauteur };
   if (teinte && !ecran) {
-    style.background = `radial-gradient(ellipse at 30% 25%, ${teinte}55, transparent 55%), linear-gradient(160deg, #3a2e24, #2b1d14 70%)`;
+    style.background = `radial-gradient(ellipse at 30% 25%, ${teinte}55, transparent 55%), linear-gradient(160deg, #221e2e, #0b0a10 70%)`;
   }
   return (
     <span className={ecran ? "visuel visuel-ecran" : "visuel"} style={style} aria-hidden={texte ? undefined : true}>

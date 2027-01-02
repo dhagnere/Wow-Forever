@@ -5,9 +5,9 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
-  title: { default: `${SITE.nom} — WoW Forever en français, de 1 à 60`, template: `%s · ${SITE.nom}` },
+  title: { default: `${SITE.nom} : guides, boss et journal vidéo, un jeu à la fois`, template: `%s · ${SITE.nom}` },
   description:
-    "WoW Forever en français : guide de 1 à 60 quête par quête, classes et talents, donjons, base d'objets et actualité du jeu servie chaque matin par Jobwow.",
+    "Le site multi-jeux de Jobwow : WoW Forever de 1 à 60 quête par quête, la campagne de Path of Exile 2 boss par boss, des vidéos et l'actualité, en français.",
   applicationName: SITE.nom,
   // Image de partage par défaut ; une page qui déclare la sienne (article, vidéo) la remplace.
   openGraph: { siteName: SITE.nom, locale: "fr_FR", type: "website", images: [IMAGE_PARTAGE] },
@@ -32,7 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Source+Sans+3:wght@400;600;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800&family=Alegreya+Sans:ital,wght@0,400;0,700;0,800;1,400&display=swap"
         />
       </head>
       <body>{children}</body>

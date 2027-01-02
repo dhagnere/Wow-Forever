@@ -49,9 +49,9 @@ export default function Confidentialite() {
 
         <h2>Votre compte joueur</h2>
         <p>
-          Le compte est facultatif. Il sert à vous connecter, à sauvegarder votre progression dans le guide de 1 à 60 et, si vous cochez la case,
+          Le compte est facultatif. Il sert à vous connecter, à sauvegarder votre progression dans chaque jeu, à voter pour le prochain jeu du site et, si vous cochez la case,
           à recevoir la Lettre. Nous gardons votre pseudo, votre adresse électronique, une empreinte de votre mot de passe (jamais le mot de passe
-          lui-même), les quêtes que vous avez cochées et le nombre de quêtes faites chaque jour. Ces données sont hébergées chez Scalingo, en France,
+          lui-même), les quêtes et les étapes que vous avez cochées, leur nombre chaque jour et le jeu pour lequel vous avez voté (seul le total des voix est public). Ces données sont hébergées chez Scalingo, en France,
           et ne servent à rien d&apos;autre.
         </p>
         <p>

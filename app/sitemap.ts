@@ -1,10 +1,12 @@
 import type { MetadataRoute } from "next";
-import { listerGuildesPourPlan, listerObjetsPourPlan, listerPourPlan, listerTraduitsPourPlan } from "@/modules/veille";
+import { listerGuildesPourPlan, listerObjetsPourPlan, listerPourPlan, listerTraduitsPourPlan, jeuxVisibles } from "@/modules/veille";
 import { RUBRIQUES } from "@/config/taxonomie";
 import { CLASSES } from "@/content/classes";
 import { combinaisons } from "@/lib/guide";
 import { ZONES, DONJONS } from "@/content/monde";
 import { FICHES_ORIGINE } from "@/content/reference";
+import { BOSS_POE2 } from "@/content/poe2";
+import { SLUGS_JEUX_DU_CODE } from "@/config/jeux";
 import { SITE } from "@/lib/site";
 import { cheminAnglais } from "@/lib/anglais";
 import { tousLesLieux } from "@/lib/cartes";
@@ -25,7 +27,7 @@ function avecTraduction(chemin: string, extra: Partial<MetadataRoute.Sitemap[num
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const fixes = [
-    "/", "/actualites/", "/classes/", "/races/", "/races/skyborne/", "/zones/", "/donjons/", "/guides/bien-demarrer/",
+    "/", "/jeux/", "/jeux/wow-forever/", "/jeux/path-of-exile-2/", ...BOSS_POE2.map((b) => `/jeux/path-of-exile-2/boss/${b.slug}/`), "/actualites/", "/classes/", "/races/", "/races/skyborne/", "/zones/", "/donjons/", "/guides/bien-demarrer/",
     "/guides/zones-de-depart/", "/guides/zones-par-niveau/", "/guides/liste-des-donjons/", "/guides/parcours/", "/guides/quetes-de-classe/", "/addon/",
     "/base-de-donnees/", "/base-de-donnees/objets/", "/cartes/", ...tousLesLieux().map((l) => `/cartes/${l}/`), "/calendrier/", "/lettre/", "/communaute/", "/guildes/", "/guildes/inscrire/", "/soutenir/", "/contact/", "/confidentialite/", "/carnet/", "/carnet/videos/", "/a-propos/", "/plan-du-site/", "/mentions-legales/",
     ...RUBRIQUES.map((r) => `/rubriques/${r.slug}/`),
@@ -46,5 +48,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Fiches d'objets : qualité « bonne » et au-delà, pour ne pas noyer le plan sous les objets gris et blancs.
   const objets = (await listerObjetsPourPlan().catch(() => [])).flatMap((o) => avecTraduction(`/base-de-donnees/objets/${o.id}/`));
   const guildes = (await listerGuildesPourPlan().catch(() => [])).flatMap((g) => avecTraduction(`/guildes/${g.slug}/`, { lastModified: g.majLe }));
-  return [...fixes, ...articles, ...guildes, ...objets];
+  const jeux = (await jeuxVisibles()).filter((j) => j.etat === "ouvert" && !SLUGS_JEUX_DU_CODE.includes(j.slug)).flatMap((j) => avecTraduction(`/jeux/${j.slug}/`));
+  return [...fixes, ...jeux, ...articles, ...guildes, ...objets];
 }

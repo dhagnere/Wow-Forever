@@ -41,7 +41,7 @@ export function validerInscription(d: { pseudo?: unknown; courriel?: unknown; mo
   return { ok: true, valeur: { pseudo, courriel, motDePasse, lettre: d.lettre === "oui" || d.lettre === true } };
 }
 
-/** Identifiant d'un guide : faction, race et classe (« alliance:humain:mage »). */
+/** Identifiant d'un guide : faction, race et classe (« alliance:humain:mage »), ou acte de Path of Exile 2 (« poe2:acte-1 »). */
 export function cleGuideValide(cle: string): boolean {
-  return /^(alliance|horde):[a-z-]{3,20}:[a-z]{4,12}$/.test(cle);
+  return /^(alliance|horde):[a-z-]{3,20}:[a-z]{4,12}$/.test(cle) || /^poe2:acte-[1-9]$/.test(cle);
 }

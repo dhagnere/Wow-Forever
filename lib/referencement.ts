@@ -1,7 +1,7 @@
 import { SITE } from "@/lib/site";
 
 /** Image de partage par défaut (Facebook, Discord, X, Google Discover) : 1200 × 630, faite par `npm run visuels:partage`. */
-export const IMAGE_PARTAGE = { url: "/images/partage-taverne-1200x630.jpg", width: 1200, height: 630, alt: "La Taverne Éternelle : WoW Forever en français, de 1 à 60" };
+export const IMAGE_PARTAGE = { url: "/images/partage-taverne-1200x630.jpg", width: 1200, height: 630, alt: "La Taverne Éternelle, le site de jeux de Jobwow" };
 
 /** Données structurées de l'éditeur du site, reliées aux comptes officiels (Page Facebook, chaîne YouTube, Discord). */
 export function donneesOrganisation(): Record<string, unknown> {

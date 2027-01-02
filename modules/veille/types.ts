@@ -22,6 +22,8 @@ export interface Article {
   /** Avis proposé par l'IA, à relire et reprendre par Jobwow. Jamais publié tel quel. */
   avisPropose: string;
   rubrique: SlugRubrique;
+  /** Jeu dont parle l'article (slug de config/jeux.ts ou de /admin/jeux). */
+  jeu: string;
   etiquettes: string[];
   pilier: Pilier | null;
   description: string;

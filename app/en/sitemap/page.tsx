@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { RUBRIQUES } from "@/config/taxonomie";
 import { CLASSES } from "@/content/classes";
+import { BOSS_POE2 } from "@/content/poe2";
 import { ZONES, DONJONS } from "@/content/monde";
 import { FICHES_ORIGINE } from "@/content/reference";
 import { ZONES_EN } from "@/content/monde-en";
@@ -17,6 +18,7 @@ export const metadata: Metadata = {
 export default function SitemapEn() {
   const rubriques = (famille: string) => RUBRIQUES.filter((r) => r.famille === famille).map((r) => [pageRubriqueEn(r.slug), RUBRIQUES_EN[r.slug]?.nom ?? r.nom] as [string, string]);
   const blocs: { titre: string; liens: [string, string][] }[] = [
+    { titre: "Games", liens: [["/en/games/", "All the games"], ["/en/games/wow-forever/", "WoW Forever"], ["/en/games/path-of-exile-2/", "Path of Exile 2"], ...BOSS_POE2.map((b) => [`/en/games/path-of-exile-2/bosses/${b.slug}/`, b.nom] as [string, string])] },
     { titre: "News", liens: [["/en/news/", "All news"], ...rubriques("fil"), ["/en/calendar/", "Calendar"], ["/en/newsletter/", "The newsletter"]] },
     { titre: "Classes", liens: [["/en/classes/", "The nine classes"], ...CLASSES.map((c) => [`/en/classes/${CLASSES_EN[c.slug].slug}/`, CLASSES_EN[c.slug].nom] as [string, string])] },
     { titre: "Races", liens: [["/en/races/", "All races"], ["/en/races/skyborne/", "Skyborne, the new race"]] },
